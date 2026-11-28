@@ -8,6 +8,7 @@ news_weather.py — 날씨판 뉴스 층: 판단 시각 직전 뉴스를 읽어 
    · 네이버 뉴스 검색(시장 키워드 — 증시·코스피·뉴욕증시·연준·금리·환율·유가·외국인·엔비디아·반도체·관세·전쟁·중국 등, 최신순)
    · [특징주] 뉴스(feature_news.db, 리나 수집)
    · MTN 아침 방송 요약(mtn_morning.db — 1차만, 05:54 받아쓰기)
+   · ★ 11-29 대장 세이브티커 마감 리포트(ODT)·장전 리포트(PDF) — 대장이 새벽 5~6시 ~/다운로드에 받아 두면 1차만(saveticker_files.py)
   결과는 money_weather.db news_board(날짜·차수·창·점수·요약·사건·뜨는/식는 분야·건수·출처)에 남김.
 날씨판 반영(검증 전이라 보수적): 1차 뉴스 점수 ≤ -2(분명한 악재)면 주식·코인 태세를 한 칸 더 조심. 좋은 뉴스로 올려 주지는 않음.
 2차(11:30 창)는 기록·표시만(2차 점검 자체가 아직 봇 제어 안 함). 점수 기록이 쌓이면 지수 성적과 맞춰 검증 후 비중을 정함.
@@ -98,14 +99,14 @@ def mtn_summary(day: str) -> str:
         return ""
 
 
-def judge(items: list, mtn: str, phase: int, start, end) -> dict:
+def judge(items: list, mtn: str, phase: int, start, end, save: str = "") -> dict:
     """Claude Haiku로 영향 판단 → dict. 실패하면 {"score": 0, "error": ...}."""
-    if not items and not mtn:
+    if not items and not mtn and not save:
         return {"score": 0, "summary": "창 안 뉴스 없음", "events": [], "hot": [], "cold": []}
     lines = "\n".join(f"- [{t}] {title}" + (f" — {d}" if d else "") + f" ({src})" for t, title, d, src in items[:220])
     today = datetime.date.today()
     prompt = f"""오늘은 {today.isoformat()}({'월화수목금토일'[today.weekday()]})이야. 한국 주식·코인 자동매매 봇의 '시장 날씨' 판단을 돕는 중이야.
-아래는 {start:%m-%d %H:%M} ~ {end:%m-%d %H:%M} 사이 뉴스 제목(출처 포함){'와 MTN 아침 방송 요약' if mtn else ''}이야.
+아래는 {start:%m-%d %H:%M} ~ {end:%m-%d %H:%M} 사이 뉴스 제목(출처 포함){'와 MTN 아침 방송 요약' if mtn else ''}{'와 세이브티커 장전·마감 리포트' if save else ''}이야.
 이 뉴스들이 '오늘 한국 증시(코스피·코스닥)와 코인 시장'에 미칠 영향을 판단해 줘.
 - 점수: -2(분명한 큰 악재: 전쟁·폭락·긴급 규제·대형 쇼크) · -1(악재 우세) · 0(혼재·영향 작음) · +1(호재 우세) · +2(분명한 큰 호재)
 - 개별 종목 소식은 시장 전체 영향이 클 때만. 스포츠·연예 등 무관한 뉴스는 무시. 뉴스에 없는 내용은 지어내지 마.
@@ -114,7 +115,7 @@ JSON만 답해: {{"score": 정수, "summary": "한두 문장", "events": [{{"tit
 
 뉴스:
 {lines}
-""" + (f"\nMTN 아침 방송 요약:\n{mtn}\n" if mtn else "")
+""" + (f"\nMTN 아침 방송 요약:\n{mtn}\n" if mtn else "") + (f"\n{save}\n" if save else "")
     try:
         import anthropic
         res = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=4000, output_config={"effort": "medium"},
@@ -135,9 +136,18 @@ def run(phase: int, now: datetime.datetime = None) -> dict:
     start, end = window(phase, now)
     items = naver_news(start, end) + feature_news(start, end)
     mtn = mtn_summary(now.date().isoformat()) if phase == 1 else ""
-    d = judge(items, mtn, phase, start, end)
+    save = ""
+    if phase == 1:
+        try:
+            import saveticker_files
+            save = saveticker_files.morning_material(now.date())
+            saveticker_files.archive_close()
+        except Exception as e:
+            print(f"⚠️ 세이브티커 자료 읽기 실패(빼고 진행): {e}")
+    d = judge(items, mtn, phase, start, end, save)
     d.update(phase=phase, start=start.strftime("%m-%d %H:%M"), end=end.strftime("%m-%d %H:%M"), n=len(items),
-             sources=sorted({s.split("(")[0] for *_, s in items} | ({"MTN 아침 요약"} if mtn else set())))
+             sources=sorted({s.split("(")[0] for *_, s in items} | ({"MTN 아침 요약"} if mtn else set())
+                            | ({"세이브티커 리포트"} if save else set())))
     try:
         c = sqlite3.connect(MW_DB, timeout=10)
         c.execute("CREATE TABLE IF NOT EXISTS news_board (date TEXT, phase INTEGER, win TEXT, score INTEGER, summary TEXT, "

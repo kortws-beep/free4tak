@@ -20,7 +20,6 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -148,15 +147,18 @@ def ingest_saveticker(pdf_dir=PDF_DIR) -> int:
     st = _state()
     done = set(st.get("pdf", []))
     n = 0
-    for path in sorted(glob.glob(os.path.join(pdf_dir, "*년*월*일*.pdf"))):
+    import saveticker_files
+    paths = sorted(glob.glob(os.path.join(pdf_dir, "*년*월*일*.pdf")))
+    paths += [p for _, p in saveticker_files.close_files(pdf_dir) if p not in paths]   # ★ 11-29 마감 리포트(ODT)도
+    for path in paths:
         base = os.path.basename(path)
-        day = _pdf_date(path)
+        day = _pdf_date(path) or saveticker_files.date_in_name(path)
         if not day or base in done:
             continue
-        try:
-            text = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, timeout=60).stdout
-        except Exception as e:
-            print(f"⚠️ PDF 읽기 실패 {base}: {e}")
+        if "마감" in base:
+            day = day + datetime.timedelta(days=1)     # 마감 리포트 날짜 = 미국 장 날 → 한국에서 보는 다음 날 기준으로 시각 계산
+        text = saveticker_files.text_of(path)
+        if not text:
             continue
         for date, tm, title, stars, detail in parse_saveticker(text, day):
             if stars < 2:

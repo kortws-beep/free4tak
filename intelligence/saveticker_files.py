@@ -1,0 +1,110 @@
+"""
+saveticker_files.py — 대장이 받아 두는 세이브티커 자료 읽기 (2026-11-29, 대장)
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+대장: "날씨 판단하기 전에 장전 리포트(PDF)·장마감 리포트(ODT)를 새벽 5~6시에 다운로드 폴더에 받아 두면 참조가 되지 않을까?"
+세이브티커는 봇 접속을 막아 서버가 직접 못 읽음(우회 안 함) → 대장이 받아 둔 파일만 읽는다.
+  · 장전 리포트: ~/다운로드 'YYYY년 M월 D일 (요일).pdf' — 정규장 날만, 전날 밤 미국 지표·시황
+  · 마감 리포트: ~/다운로드 '...마감...' 이 들어간 .odt(또는 .txt) — 파일 이름에 날짜(26년 11월 27일 / 2026년 11월 27일 / 2026-11-27)
+    대장이 텍스트를 LibreOffice로 저장. 미장 마감 날짜(미국 날짜) 기준.
+쓰는 곳: news_weather.py 1차(07:10 날씨판) 판단 재료 · event_hub [경제지표] 수집 · logs/saveticker_close/날짜.txt 보관.
+"""
+import datetime
+import glob
+import os
+import re
+import subprocess
+import zipfile
+
+PDF_DIR = os.path.expanduser("~/다운로드")
+ARCHIVE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "saveticker_close")
+
+
+def date_in_name(name: str):
+    b = os.path.basename(name)
+    m = re.search(r"(\d{4}|\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일", b) or re.search(r"(20\d{2})[-.](\d{1,2})[-.](\d{1,2})", b)
+    if not m:
+        return None
+    y = int(m.group(1))
+    y = y + 2000 if y < 100 else y
+    try:
+        return datetime.date(y, int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def text_of(path: str) -> str:
+    try:
+        if path.lower().endswith(".pdf"):
+            return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, timeout=60).stdout
+        if path.lower().endswith(".odt"):
+            with zipfile.ZipFile(path) as z:
+                xml = z.read("content.xml").decode("utf-8", "ignore")
+            xml = re.sub(r"<text:(p|h)[^>]*>", "\n", xml)
+            xml = re.sub(r"<text:tab/>", "\t", xml)
+            xml = re.sub(r"<text:s(?: text:c=\"(\d+)\")?/>", lambda m: " " * int(m.group(1) or 1), xml)
+            txt = re.sub(r"<[^>]+>", "", xml)
+            return (txt.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace("&quot;", '"')
+                    .replace("&apos;", "'")).strip()
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    except Exception as e:
+        print(f"⚠️ 세이브 파일 읽기 실패 {os.path.basename(path)}: {e}")
+        return ""
+
+
+def preopen_pdf(day: datetime.date, pdf_dir: str = PDF_DIR):
+    """그날(한국) 장전 리포트 PDF 경로(없으면 None)."""
+    for p in glob.glob(os.path.join(pdf_dir, "*.pdf")):
+        if "마감" not in os.path.basename(p) and date_in_name(p) == day:
+            return p
+    return None
+
+
+def close_files(pdf_dir: str = PDF_DIR) -> list:
+    """마감 리포트 파일들 [(미장 날짜, 경로)] 날짜순."""
+    out = []
+    for ext in ("odt", "txt", "pdf"):
+        for p in glob.glob(os.path.join(pdf_dir, f"*.{ext}")):
+            if "마감" in os.path.basename(p):
+                d = date_in_name(p)
+                if d:
+                    out.append((d, p))
+    return sorted(out)
+
+
+def latest_close(day: datetime.date, pdf_dir: str = PDF_DIR, within: int = 4):
+    """한국 day 아침에 볼 마감 리포트 = day 전(미국 전 거래일) 중 가장 최근 것, within일 안. (날짜, 경로) 또는 None."""
+    c = [(d, p) for d, p in close_files(pdf_dir) if day - datetime.timedelta(days=within) <= d < day]
+    return c[-1] if c else None
+
+
+def archive_close(pdf_dir: str = PDF_DIR) -> int:
+    """마감 리포트를 logs/saveticker_close/날짜.txt로 보관(이미 있으면 건너뜀)."""
+    os.makedirs(ARCHIVE, exist_ok=True)
+    n = 0
+    for d, p in close_files(pdf_dir):
+        dst = os.path.join(ARCHIVE, f"{d.isoformat()}.txt")
+        if os.path.exists(dst):
+            continue
+        t = text_of(p)
+        if t:
+            with open(dst, "w", encoding="utf-8") as f:
+                f.write(f"[출처 파일] {os.path.basename(p)}\n{t}")
+            n += 1
+    return n
+
+
+def morning_material(day: datetime.date = None, pdf_dir: str = PDF_DIR, limit: int = 3500) -> str:
+    """날씨판 1차 재료: 마감 리포트(앞부분 시황 위주) + 장전 리포트 PDF(앞부분). 없으면 ''."""
+    day = day or datetime.date.today()
+    parts = []
+    lc = latest_close(day, pdf_dir)
+    if lc:
+        t = re.sub(r"\n{3,}", "\n\n", text_of(lc[1]))
+        parts.append(f"[세이브티커 마감 리포트 — 미국 {lc[0].month}/{lc[0].day} 장]\n{t[:limit]}")
+    pre = preopen_pdf(day, pdf_dir)
+    if pre:
+        t = re.sub(r"[ \t]{2,}", " ", re.sub(r"\n{2,}", "\n", text_of(pre)))
+        parts.append(f"[세이브티커 장전 리포트 — 한국 {day.month}/{day.day}]\n{t[:limit]}")
+    return "\n\n".join(parts)
