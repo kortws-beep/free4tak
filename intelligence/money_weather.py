@@ -119,7 +119,18 @@ def import_macro_calendar() -> int:
     except Exception as e:
         print(f"⚠️ [자금날씨] 매크로 일정 읽기 실패: {e}")
         return 0
-    return sum(add_event(d, k, desc, src or "macro_calendar.db", scope="금리", impact="높음") for d, k, desc, src in rows)
+    # ★ 11-28 대장 "미국 일정은 한국 시간 기준" — FOMC 발표(美 14:00 ET)는 한국 다음 날 새벽(서머타임 03:00 · 아니면 04:00)
+    def _kst(d, k):
+        if k != "FOMC":
+            return d, ""
+        x = datetime.date.fromisoformat(d) + datetime.timedelta(days=1)
+        return x.isoformat(), ("03:00" if 3 <= x.month <= 10 or (x.month == 11 and x.day <= 7) else "04:00")
+    n = 0
+    for d, k, desc, src in rows:
+        kd, tm = _kst(d, k)
+        n += add_event(kd, k, desc + (f" — 美 현지 {d[5:]} 발표" if k == "FOMC" else ""), src or "macro_calendar.db",
+                       time_kst=tm, scope="금리", impact="높음")
+    return n
 
 
 def upcoming(days: int = 14, today: str = None) -> list:

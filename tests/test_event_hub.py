@@ -67,7 +67,7 @@ class Hub(unittest.TestCase):
 
     def test_windows_ces(self):
         w = [x for x in event_hub.windows(datetime.date(2026, 11, 28)) if x["event"] == "CES" and x["sector"] == "반도체"][0]
-        self.assertEqual((w["date"], w["buy"], w["sell"], w["verdict"]), ("2027-01-05", "2026-12-03", "2026-12-29", "ok"))
+        self.assertEqual((w["date"], w["buy"], w["sell"], w["verdict"]), ("2027-01-06", "2026-12-03", "2026-12-29", "ok"))   # 표시 날짜는 한국 시간(美 1/5 → 1/6)
 
 
     def test_cluster_same_events(self):
@@ -85,6 +85,13 @@ class Hub(unittest.TestCase):
 
     def test_stars_scale(self):
         self.assertEqual([event_hub._stars(z) for z in (0.5, 1.2, 1.9, 2.6)], [0, 1, 2, 3])
+
+
+    def test_kst_dates(self):
+        import event_calendar
+        self.assertEqual(event_calendar.kst("CES", datetime.date(2027, 1, 5)), datetime.date(2027, 1, 6))
+        self.assertEqual(event_calendar.kst("광군절", datetime.date(2026, 11, 11)), datetime.date(2026, 11, 11))
+        self.assertIn("한국 시간", event_hub.mtn_prompt("x", "2026-11-28"))
 
 
 if __name__ == "__main__":

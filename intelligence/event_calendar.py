@@ -67,11 +67,20 @@ def events(y0=2016, y1=2027) -> dict:
     return out
 
 
+# ★ 11-28 대장 "미국 쪽 일정은 한국 시간 기준으로" — 미국 현지 날짜 행사(낮·저녁 진행)는 한국에선 다음 날 새벽에 결과가 나옴.
+#   events()는 검증(backtest — 첫 한국 거래일 ≥ 현지 날짜)과 맞추려고 현지 날짜 그대로 두고, 달력 저장·표시는 kst()로 하루 밀어서.
+US_EVENTS = {"CES", "GTC", "JPM헬스케어", "AACR", "ASCO", "ESMO", "블랙프라이데이"}
+
+
+def kst(name: str, d: datetime.date) -> datetime.date:
+    return d + datetime.timedelta(days=1) if name in US_EVENTS else d
+
+
 def upcoming(today: datetime.date = None, days: int = 21) -> list:
     """앞으로 days일 안의 이벤트 [(date, 이름)] 날짜순."""
     today = today or datetime.date.today()
     end = today + datetime.timedelta(days=days)
-    return sorted((d, k) for k, ds in events(today.year, today.year + 1).items() for d in ds if today <= d <= end)
+    return sorted((kst(k, d), k) for k, ds in events(today.year, today.year + 1).items() for d in ds if today <= kst(k, d) <= end)
 
 
 if __name__ == "__main__":

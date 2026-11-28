@@ -99,8 +99,10 @@ def seed_rules(y0=None, y1=None) -> int:
     n = 0
     for name, dates in event_calendar.events(y0, y1).items():
         for d in dates:
-            n += add(d.isoformat(), "정기", name, "event_calendar.py(규칙·공식 일정, 학회·전시는 ±수일)",
-                     recurrence=RULE_REC.get(name, "yearly"), sectors=RULE_SECTORS.get(name, ""), origin="규칙", impact="중간")
+            us = name in event_calendar.US_EVENTS
+            n += add(event_calendar.kst(name, d).isoformat(), "정기", name, "event_calendar.py(규칙·공식 일정, 학회·전시는 ±수일)",
+                     recurrence=RULE_REC.get(name, "yearly"), sectors=RULE_SECTORS.get(name, ""), origin="규칙", impact="중간",
+                     detail=f"미국 현지 {d.month}/{d.day} → 한국 시간 다음 날 새벽부터" if us else "")
     try:   # FOMC·금통위도 주기 칸 채우기
         c = _conn()
         c.execute("UPDATE events SET recurrence='monthly', origin=COALESCE(NULLIF(origin,''),'매크로 일정') "
@@ -171,6 +173,8 @@ def ingest_saveticker(pdf_dir=PDF_DIR) -> int:
 def mtn_prompt(text: str, today: str) -> str:
     return (
         f"오늘은 {today}(한국 시각)야. 아래는 MTN 아침 증시 방송을 받아쓴 원문이야(음성 인식이라 오타 있음).\n"
+        "★ 날짜는 전부 **한국 시간** 기준으로 적어 — 미국 일정(FOMC·실적·지표·청문회 등)은 한국에서 결과를 보는 날로: "
+        "미국 장 마감 뒤·미국 낮~밤 발표면 한국 날짜로 다음 날(예: 美 12/9 FOMC 발표 → 12-10). 방송이 이미 한국 시간으로 말했으면 그대로.\n"
         "방송에서 **실제로 말한** 시장 일정·사건만 뽑아 JSON 배열로만 답해. 설명 문장 없이 JSON만.\n"
         "각 항목: {\"date\":\"YYYY-MM-DD\"(방송에서 말한 날짜 — '오늘'은 위 날짜, '이번 주 목요일'처럼 말하면 계산, 날짜를 모르면 null),"
         " \"title\":\"짧은 이름(예: 엔비디아 실적 발표, 美 10월 CPI, 젠슨황 복귀)\","
@@ -266,7 +270,7 @@ def windows(today: datetime.date = None, ahead: int = 120) -> list:
             anchor = d
             if ev == "연말배당":
                 anchor = d - datetime.timedelta(days=1)
-            out.append({"event": ev, "date": d.isoformat(), "sector": sec, "verdict": verdict, "why": why,
+            out.append({"event": ev, "date": event_calendar.kst(ev, d).isoformat(), "sector": sec, "verdict": verdict, "why": why,
                         "buy": _back(anchor, b).isoformat(), "sell": _back(anchor, s).isoformat()})
     return sorted(out, key=lambda x: x["buy"])
 
