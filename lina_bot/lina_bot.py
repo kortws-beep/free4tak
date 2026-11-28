@@ -2533,6 +2533,10 @@ async def event_hub_loop():
         if _event_hub_state["seed_day"] != today:
             await asyncio.to_thread(event_hub.seed_rules)
             _event_hub_state["seed_day"] = today
+        if now.strftime("%H") >= "16" and _event_hub_state.get("sector_day") != today:
+            import sector_engine           # ★ 11-29 섹터 장부 다시 읽기 + 오늘 들어온 종목(후보·리나 등록) 기록 — 장 끝나고 하루 한 번
+            print(f"🗂️ [섹터 엔진] {await asyncio.to_thread(sector_engine.daily)}")
+            _event_hub_state["sector_day"] = today
         msg = await asyncio.to_thread(event_hub.run_daily)
         print(f"📅 [이벤트 허브] {msg}")
     except Exception as e:
@@ -3525,6 +3529,21 @@ async def on_message(message):
                 await send_safe_message(message.channel, rubber_ball.format_rows(rows))
             except Exception as e:
                 await send_safe_message(message.channel, f"❌ 고무공 후보 계산 오류: {e}")
+        return
+
+    if message.content.strip().startswith("!분류") or message.content.strip() == "!미분류":
+        # ★ 11-29 대장 "종목이 들어오면 어느 분야·어느 위치인지 파악할 수 있게" — 섹터 엔진 장부(intelligence/sector_engine.py)
+        async with message.channel.typing():
+            try:
+                import sector_engine
+                q = message.content.strip()[3:].strip()
+                if message.content.strip() == "!미분류" or not q:
+                    msg = await asyncio.to_thread(lambda: sector_engine.format_unplaced(sector_engine.unplaced(20)))
+                else:
+                    msg = await asyncio.to_thread(lambda: sector_engine.format_locate(sector_engine.locate(q)))
+                await send_safe_message(message.channel, msg)
+            except Exception as e:
+                await send_safe_message(message.channel, f"❌ 분류 조회 오류: {e}")
         return
 
     if message.content.strip() == "!방패":

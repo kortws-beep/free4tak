@@ -63,6 +63,7 @@ CATALOG = [
     ("backtest/data/minute_cache.db", "bars", "date", 5, "한투 1분봉 캐시(신호 종목 16:05 수집 포함)"),
     # ── 자금시장 날씨판(11-17~, 키키 07:10) ──
     ("intelligence/money_weather.db", "global_daily", "date", 5, "글로벌 자금 지표(미국 지수·SOX·VIX·금리·달러·금·유가·BTC 등)"),
+    ("intelligence/sector_engine.db", "seen", "last_seen", 5, "섹터 엔진 — 들어온 종목(후보·리나 등록, 11-29~)"),
     ("intelligence/money_weather.db", "events", "created_at", 60, "이벤트 달력(실적·IPO·FOMC·금통위·규칙 달력·세이브티커·MTN — 출처 필수, 11-28 주기·섹터 칸)"),
     ("intelligence/money_weather.db", "board_daily", "date", 5, "날씨판 1차(07:10) 기록 — 키키 관제 근거"),
     ("intelligence/money_weather.db", "midday_check", "date", 5, "2차 점검(11:50) 미국 야간선물·오전 흐름 기록"),
