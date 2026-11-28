@@ -5,7 +5,7 @@ saveticker_files.py — 대장이 받아 두는 세이브티커 자료 읽기 (2
 대장: "날씨 판단하기 전에 장전 리포트(PDF)·장마감 리포트(ODT)를 새벽 5~6시에 다운로드 폴더에 받아 두면 참조가 되지 않을까?"
 세이브티커는 봇 접속을 막아 서버가 직접 못 읽음(우회 안 함) → 대장이 받아 둔 파일만 읽는다.
   · 장전 리포트: ~/다운로드 'YYYY년 M월 D일 (요일).pdf' — 정규장 날만, 전날 밤 미국 지표·시황
-  · 마감 리포트: ~/다운로드 '...마감...' 이 들어간 .odt(또는 .txt) — 파일 이름에 날짜(26년 11월 27일 / 2026년 11월 27일 / 2026-11-27)
+  · 마감 리포트: ~/다운로드 '...마감...' 이 들어간 .odf·.odt(또는 .txt) — 대장 이름 규칙 '20261127마감.odf'(26년 11월 27일·2026-11-27도 됨)
     대장이 텍스트를 LibreOffice로 저장. 미장 마감 날짜(미국 날짜) 기준.
 쓰는 곳: news_weather.py 1차(07:10 날씨판) 판단 재료 · event_hub [경제지표] 수집 · logs/saveticker_close/날짜.txt 보관.
 """
@@ -22,7 +22,8 @@ ARCHIVE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 def date_in_name(name: str):
     b = os.path.basename(name)
-    m = re.search(r"(\d{4}|\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일", b) or re.search(r"(20\d{2})[-.](\d{1,2})[-.](\d{1,2})", b)
+    m = (re.search(r"(\d{4}|\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일", b) or re.search(r"(20\d{2})[-.](\d{1,2})[-.](\d{1,2})", b)
+         or re.search(r"(20\d{2})(\d{2})(\d{2})", b))          # ★ 11-29 대장 이름 규칙 '20261129마감.odf'
     if not m:
         return None
     y = int(m.group(1))
@@ -37,7 +38,7 @@ def text_of(path: str) -> str:
     try:
         if path.lower().endswith(".pdf"):
             return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, timeout=60).stdout
-        if path.lower().endswith(".odt"):
+        if path.lower().endswith((".odt", ".odf")) and zipfile.is_zipfile(path):     # .odf로 저장해도 같은 오픈문서 묶음
             with zipfile.ZipFile(path) as z:
                 xml = z.read("content.xml").decode("utf-8", "ignore")
             xml = re.sub(r"<text:(p|h)[^>]*>", "\n", xml)
@@ -64,7 +65,7 @@ def preopen_pdf(day: datetime.date, pdf_dir: str = PDF_DIR):
 def close_files(pdf_dir: str = PDF_DIR) -> list:
     """마감 리포트 파일들 [(미장 날짜, 경로)] 날짜순."""
     out = []
-    for ext in ("odt", "txt", "pdf"):
+    for ext in ("odt", "odf", "txt", "pdf"):
         for p in glob.glob(os.path.join(pdf_dir, f"*.{ext}")):
             if "마감" in os.path.basename(p):
                 d = date_in_name(p)

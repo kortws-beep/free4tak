@@ -23,21 +23,25 @@ class Save(unittest.TestCase):
         self.assertEqual(S.date_in_name("SAVE 마감 리포트｜ 26년 11월 27일 (금).odt"), datetime.date(2026, 11, 27))
         self.assertEqual(S.date_in_name("2026년 11월 30일 (월).pdf"), datetime.date(2026, 11, 30))
         self.assertEqual(S.date_in_name("마감_2026-12-01.txt"), datetime.date(2026, 12, 1))
+        self.assertEqual(S.date_in_name("20261129마감.odf"), datetime.date(2026, 11, 29))
         self.assertIsNone(S.date_in_name("메모.odt"))
 
     def test_material(self):
         d = tempfile.mkdtemp(dir=_td.name)
         _odt(os.path.join(d, "SAVE 마감 리포트 26년 11월 27일.odt"),
              ["금일 미국 증시는 상승 마감했습니다.", "[경제지표]", "22:30 - 미국 - 10월 도매재고 ★ 0.9% ▲ (예상: 0.5% 이전: 0.7%)"])
+        with open(os.path.join(d, "20261126마감.odf"), "w", encoding="utf-8") as f:    # 압축 아닌 그냥 글이어도 읽음
+            f.write("목요일 휴장 전 마감")
+        self.assertIn("휴장", S.text_of(os.path.join(d, "20261126마감.odf")))
         with open(os.path.join(d, "메모.txt"), "w") as f:
             f.write("x")
         self.assertIn("상승 마감", S.text_of(os.path.join(d, "SAVE 마감 리포트 26년 11월 27일.odt")))
         self.assertEqual(S.latest_close(datetime.date(2026, 11, 30), d)[0], datetime.date(2026, 11, 27))   # 월요일 아침 → 금요일 마감
-        self.assertIsNone(S.latest_close(datetime.date(2026, 11, 27), d))                                   # 같은 날 것은 아직 아님
+        self.assertEqual(S.latest_close(datetime.date(2026, 11, 27), d)[0], datetime.date(2026, 11, 26))  # 같은 날 것은 아직 아님 → 전날 것
         m = S.morning_material(datetime.date(2026, 11, 30), d)
         self.assertIn("마감 리포트 — 미국 11/27", m)
         S.ARCHIVE = os.path.join(d, "arch")
-        self.assertEqual(S.archive_close(d), 1)
+        self.assertEqual(S.archive_close(d), 2)
         self.assertEqual(S.archive_close(d), 0)
 
 
