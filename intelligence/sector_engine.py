@@ -9,6 +9,8 @@ sector_engine.py — 우리만의 섹터 엔진 뼈대: 종목 → '어느 분�
   · 자동으로 다시 읽는 출처(매일): ① 한투 관심그룹(대장 분류 — '반도체_전공정장비' → 반도체/전공정장비)
     ② semi_map.py(반도체 공정별, 부산달팽이 14부) ③ robot_map.py(로봇 밸류체인·고객사) ④ 아래 MANUAL(대화로 정한 것)
   · 주달 테마 DB(kr_theme_stocks)·★11-30 인포스탁 테마(키움 ka10106·ka10107, infostock_themes.py)는 '참고 테마'로 같이 보여줌
+  · ★ 11-30 대장 우선순위: ① 우리 장부(섹터·위치 — 새로 부각되는 종목 중심으로 키움) ② 인포스탁 테마 ③ 주달 테마
+    (인포스탁도 아주 예전 테마가 섞여 있음 · 실제 거래 종목의 테마는 한정돼 있으니 우리 분류가 기준)
   · 들어오는 종목 기록(seen): sbot·daybot 후보, 리나 등록 — 자리가 없는 종목은 '미분류 대기열'로 → 하나씩 자리 정해 주기
 매매에 안 씀(아직) — 백테스트·이벤트(달력)와 맞물려 종목 선정에 쓰려고 분류를 쌓는 단계.
 실행: venv/bin/python intelligence/sector_engine.py [종목명|코드]   (인자 없으면 다시 읽기 + 요약)
@@ -380,7 +382,9 @@ def suggest(code: str, name: str, db: str = None, top: int = 3) -> list:
     score, why = {}, {}
     for t in [x for x in themes if not GENERIC.search(x)]:
         mem = tm["by_t"].get(t, set()) - {name}
-        w = 1.0 / max(1, len(mem)) ** 0.5
+        # ★ 11-30 대장 우선순위: 1 우리 장부(투표 대상 자체) · 2 인포스탁 · 3 주달 — 주달 테마 표는 반만
+        src_w = 1.0 if t.startswith("IS:") else 0.5
+        w = src_w / max(1, len(mem)) ** 0.5
         for n in mem:
             for sec, pos in placed.get(n.replace(" ", ""), ()):
                 key = (sec, "")                         # 위치까지 맞히긴 어려워 섹터 단위로 투표
@@ -389,7 +393,7 @@ def suggest(code: str, name: str, db: str = None, top: int = 3) -> list:
         for pat, sec in THEME_HINT:
             if re.search(pat, t):
                 key = (sec, "")
-                score[key] = score.get(key, 0) + 0.8
+                score[key] = score.get(key, 0) + 0.8 * src_w
                 why.setdefault(key, set()).add(t)
     out = sorted(((k[0], k[1], round(v, 2), "테마: " + ", ".join(sorted(why[k])[:3])) for k, v in score.items()),
                  key=lambda x: -x[2])
