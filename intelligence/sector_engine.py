@@ -256,6 +256,37 @@ def collect_today(db: str = None) -> int:
     return note_seen(items, db)
 
 
+def backfill_seen(db: str = None) -> int:
+    """★ 11-29 지난 후보 소급(sbot 11-16~·daybot 10-06~) — 종목별 처음·마지막 날, 들어온 날 수."""
+    agg = {}
+    for path, tag in ((os.path.join(_BASE, "sbot_trade_history.db"), "sbot 후보"), (os.path.join(_BASE, "daybot_trade_history.db"), "daybot 후보")):
+        try:
+            k = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            for code, name, d in k.execute("SELECT DISTINCT code, stock_name, substr(ts,1,10) FROM candidate_log WHERE code IS NOT NULL"):
+                a = agg.setdefault(code, {"name": name, "days": set(), "from": tag})
+                a["days"].add(d)
+                a["name"] = name or a["name"]
+                if d >= max(a["days"]):
+                    a["from"] = tag
+            k.close()
+        except sqlite3.Error:
+            pass
+    c = _conn(db)
+    try:
+        for code, a in agg.items():
+            ds = sorted(a["days"])
+            r = c.execute("SELECT first_seen, last_seen, cnt FROM seen WHERE code=?", (code,)).fetchone()
+            if r is None:
+                c.execute("INSERT INTO seen VALUES (?,?,?,?,?,?)", (code, a["name"], ds[0], ds[-1], len(ds), a["from"]))
+            else:
+                c.execute("UPDATE seen SET first_seen=?, last_seen=?, cnt=?, name=? WHERE code=?",
+                          (min(r[0], ds[0]), max(r[1], ds[-1]), max(r[2], len(ds)), a["name"], code))
+        c.commit()
+    finally:
+        c.close()
+    return len(agg)
+
+
 def unplaced(limit: int = 30, db: str = None) -> list:
     """들어왔는데 자리 없는 종목(자주 들어온 순)."""
     c = _conn(db)
@@ -289,6 +320,8 @@ THEME_HINT = [(r"반도체|HBM|D램|낸드|파운드리|소캠", "반도체"), (
               (r"여행|항공|카지노|면세", "여행레저"), (r"보안|사이버", "보안"), (r"가상화폐|블록체인|비트코인|STO", "코인"),
               (r"지주사|홀딩스", "지주사"), (r"철강", "철강")]
 _THEME_CACHE = {}
+# 두루뭉술한 테마(지수 편입·그룹·정책·배당)는 투표에서 뺌 — 'SK스퀘어 → 방어주'처럼 흐려져서(11-29 소급 때 발견)
+GENERIC = re.compile(r"MSCI|코스피|코스닥|KRX|그룹$|밸류업|고배당|배당|우선주|스팩|정치|대선|총선|테마없음|신규상장|외국인|저PBR")
 
 
 def _theme_members() -> dict:
@@ -326,7 +359,7 @@ def suggest(code: str, name: str, db: str = None, top: int = 3) -> list:
     finally:
         c.close()
     score, why = {}, {}
-    for t in themes:
+    for t in [x for x in themes if not GENERIC.search(x)]:
         mem = tm["by_t"].get(t, set()) - {name}
         w = 1.0 / max(1, len(mem)) ** 0.5
         for n in mem:
