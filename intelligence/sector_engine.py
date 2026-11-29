@@ -386,12 +386,20 @@ def import_review(path: str, source: str = None, db: str = None) -> dict:
         # ★ 11-30 대장 "엑셀로 — 윈도우에서 키움 [0659] 인포스탁 테마 보며 작업" · 열: 종목·코드·섹터·위치·인포스탁 테마·…
         from openpyxl import load_workbook
         ws = load_workbook(path, read_only=True, data_only=True).worksheets[0]
+        col = {}
         for i, r in enumerate(ws.iter_rows(values_only=True)):
-            if i == 0 or not r or not r[0]:
+            if i == 0:   # 제목 이름으로 칸 찾기(대장이 칸 순서를 바꿔도 됨)
+                for j, h in enumerate(r):
+                    h = str(h or "")
+                    for key, pat in (("name", "종목"), ("code", "코드"), ("sec", "섹터"), ("pos", "위치"), ("tag", "인포스탁")):
+                        if pat in h and key not in col:
+                            col[key] = j
                 continue
-            name, code = str(r[0]).strip(), str(r[1] or "").strip().zfill(6)
-            sec, pos = str(r[2] or "").strip(), str(r[3] or "").strip()
-            tags = str(r[4] or "").strip() if len(r) > 4 else ""
+            if not r or not r[col.get("name", 0)]:
+                continue
+            g = lambda k, d="": str(r[col[k]] or "").strip() if k in col and col[k] < len(r) else d
+            name, code = g("name"), g("code").zfill(6)
+            sec, pos, tags = g("sec"), g("pos"), g("tag")
             if not sec or sec.startswith("?"):
                 skip += 1
                 continue
