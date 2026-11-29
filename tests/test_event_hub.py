@@ -94,5 +94,12 @@ class Hub(unittest.TestCase):
         self.assertIn("한국 시간", event_hub.mtn_prompt("x", "2026-11-28"))
 
 
+    def test_after_windows_gwanggun(self):
+        ws = {x["sector"]: x for x in event_hub.windows(datetime.date(2027, 10, 20)) if x["event"] == "광군절"}
+        sell_on, rebuy = ws["화장품 전체(셀온)"], ws["화장품(재매수)"]
+        self.assertEqual((sell_on["buy"], sell_on["sell"], sell_on["verdict"]), ("2027-11-10", "2027-11-12", "avoid"))  # 27-11-11 목
+        self.assertEqual((rebuy["buy"], rebuy["sell"], rebuy["after"]), ("2027-11-12", "2027-11-17", True))
+
+
 if __name__ == "__main__":
     unittest.main()

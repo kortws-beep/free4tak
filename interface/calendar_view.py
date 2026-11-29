@@ -32,7 +32,7 @@ HTML = """<!DOCTYPE html>
 <h1>📅 이벤트 달력</h1>
 <div class="sub" id="sub">불러오는 중…</div>
 <div class="grid2">
- <div class="card"><h2>🎯 미리 사기 창 <span class="small">(이벤트 2~4주 전 매수 → 셀온 전 · 섹터 ETF 10년 검증)</span></h2><div id="wins"></div></div>
+ <div class="card"><h2>🎯 미리 사기 창 <span class="small">(이벤트 2~4주 전 매수 → 셀온 전 · 이벤트 뒤 셀온 피하기·재매수 · 섹터 ETF 10년 검증)</span></h2><div id="wins"></div></div>
  <div class="card"><h2>⏳ 앞으로 30일</h2><div id="next"></div></div>
 </div>
 <div class="card">
@@ -75,7 +75,7 @@ fetch('api/calendar?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=
  document.getElementById('sub').textContent=`오늘 ${d.today} · 이벤트 ${d.events.length}건 (${d.start}~${d.end})`;
  const now=d.today;
  document.getElementById('wins').innerHTML=(d.windows||[]).filter(w=>w.sell>=now).map(w=>{const on=now>=w.buy&&now<=w.sell;
-  return `<div class="row ${V[w.verdict][1]} ${on?'now':''}"><span>${V[w.verdict][0]} <b>${esc(w.event)}</b> ${md(w.date)} · ${esc(w.sector)}</span>
+  return `<div class="row ${V[w.verdict][1]} ${on?'now':''}"><span>${V[w.verdict][0]} <b>${esc(w.event)}</b> ${md(w.date)} · ${esc(w.sector)}${w.after?' <span class="small">(이벤트 뒤)</span>':''}</span>
   <span class="small">${w.verdict==='avoid'?'피하기':'사기'} ${md(w.buy)} → ${w.verdict==='avoid'?'':'팔기 '}${md(w.sell)}${on?' · <b>지금 창 안</b>':''}</span></div><div class="small">${esc(w.why)}</div>`}).join('')||'<div class="small">다가오는 창 없음</div>';
  const end=new Date(Date.parse(now)+30*864e5).toISOString().slice(0,10);
  const nx=d.upcoming||[];   // ★ 11-28 대장 "정리 필요" — 같은 일(이름만 다른 MTN 반복 언급)은 한 줄로, 기간·언급 횟수 표시

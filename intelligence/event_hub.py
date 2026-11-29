@@ -44,6 +44,10 @@ WINDOWS = [
     ("실적시즌", "반도체", 15, 3, "maybe", "+1%p · 47번 중 60%"),
     ("블랙프라이데이", "화장품·한국콜마", 15, 3, "avoid", "미리 사면 -3.6~-8%p(이긴 해 18~36%)"),
     ("광군절", "한국콜마", 15, 3, "avoid", "-2~-4%p(이긴 해 25~50%)"),
+    # ★ 11-29 대장 경험칙 검증(광군제 12회) — 이벤트 '뒤' 창은 음수: -1 = 이벤트 뒤 첫 거래일 다음 날(이틀째)
+    ("광군절", "아모레퍼시픽·실리콘투(브랜드·유통)", 5, 1, "maybe", "1주 전→전날 아모레 +1.4%p(8/12)·실리콘투 +3.0%p(4/6) — ODM(콜마)은 반대"),
+    ("광군절", "화장품 전체(셀온)", 1, -1, "avoid", "직후 셀온: 전날→이틀째 화장품ETF -2.1·코스맥스 -3.4·실리콘투 -4.9%p, 이긴 해 2~5/12"),
+    ("광군절", "화장품(재매수)", -1, -4, "maybe", "이틀째→닷새째 +0.6~+2.4%p(가짜 날짜보다 70~91%, 이긴 해 절반) — '아마존·티몰 1위' 기사 나오는 구간(대장)"),
     ("618", "화장품·아모레퍼시픽", 20, 3, "avoid", "-3.4~-7.4%p(이긴 해 8~36%)"),
     ("ESMO", "바이오·헬스케어", 10, 1, "avoid", "-3%p(이긴 해 10~20%)"),
     ("연말배당", "KT&G·KT·LG유플러스(배당락)", 10, 1, "avoid", "배당락 하루 -3~-8% — 단기 방패로 들지 말 것"),
@@ -273,12 +277,27 @@ def windows(today: datetime.date = None, ahead: int = 120) -> list:
             if ev == "연말배당":
                 anchor = d - datetime.timedelta(days=1)
             out.append({"event": ev, "date": event_calendar.kst(ev, d).isoformat(), "sector": sec, "verdict": verdict, "why": why,
-                        "buy": _back(anchor, b).isoformat(), "sell": _back(anchor, s).isoformat()})
+                        "buy": _shift(anchor, b).isoformat(), "sell": _shift(anchor, s).isoformat(), "after": b < 0})
     return sorted(out, key=lambda x: x["buy"])
 
 
 # 한국장 쉬는 날(주말 외) — 미리 사기 창 날짜 계산용 근사. 새해 휴장일은 확정되면 추가.
 KR_CLOSED = {"2026-12-25", "2026-12-31", "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-01", "2027-05-05"}
+
+
+def _shift(d: datetime.date, n: int) -> datetime.date:
+    """n>0: n거래일 전(_back) · n<=0: d 당일(휴장이면 다음 거래일)에서 |n|거래일 뒤 — 이벤트 '뒤' 창(11-29 광군제 셀온·재매수)."""
+    if n > 0:
+        return _back(d, n)
+    cur = d
+    while cur.weekday() >= 5 or cur.isoformat() in KR_CLOSED:
+        cur += datetime.timedelta(days=1)
+    k = 0
+    while k < -n:
+        cur += datetime.timedelta(days=1)
+        if cur.weekday() < 5 and cur.isoformat() not in KR_CLOSED:
+            k += 1
+    return cur
 
 
 def _back(d: datetime.date, n: int) -> datetime.date:
