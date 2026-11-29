@@ -377,6 +377,29 @@ def suggest(code: str, name: str, db: str = None, top: int = 3) -> list:
     return out[:top]
 
 
+def import_review(path: str, source: str = None, db: str = None) -> dict:
+    """★ 11-29 대장이 고친 정리표(~/다운로드/섹터분류_검토_*.txt) → 장부. 줄 형식 '종목(코드) = 섹터 / 위치  # 메모'.
+    '?'로 시작하거나 섹터가 '?'·빈칸이면 건너뜀. 출처 = '대장 일괄 MM-DD'(매일 다시 읽어도 안 지워짐)."""
+    source = source or f"대장 일괄 {datetime.date.today():%m-%d}"
+    ok, skip = 0, 0
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if not line or line.startswith("?"):
+                skip += bool(line)
+                continue
+            m = re.match(r"(.+?)\((\w{6})\)\s*=\s*([^/]*)(?:/(.*))?$", line)
+            if not m:
+                skip += 1
+                continue
+            name, code, sec, pos = m.group(1).strip(), m.group(2), m.group(3).strip(), (m.group(4) or "").strip()
+            if not sec or sec == "?":
+                skip += 1
+                continue
+            ok += place(code, name, sec, pos, "", "", source, db=db)
+    return {"ok": ok, "skip": skip}
+
+
 def summary(db: str = None) -> str:
     c = _conn(db)
     try:

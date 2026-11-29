@@ -40,5 +40,14 @@ class Engine(unittest.TestCase):
         self.assertEqual(S.suggest("000009", "없는종목", db=DB), [])
 
 
+    def test_import_review(self):
+        path = os.path.join(_td.name, "rev.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# 머리말\n성호전자(043260) = 통신 / 광통신   # 8회\n?루닛(328130) = 미용·의료기기 /\n"
+                    "엘리스(0158S0) = 소프트웨어·AI /\n모름(000000) = ? /\n이상한 줄\n")
+        r = S.import_review(path, source="대장 일괄 11-29", db=DB)
+        self.assertEqual(r, {"ok": 2, "skip": 3})
+
+
 if __name__ == "__main__":
     unittest.main()
