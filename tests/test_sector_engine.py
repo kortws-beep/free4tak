@@ -27,5 +27,18 @@ class Engine(unittest.TestCase):
         self.assertEqual([r[0] for r in S.unplaced(db=DB)], ["000002"])
 
 
+    def test_suggest(self):
+        import datetime
+        S._THEME_CACHE.update(day=datetime.date.today().isoformat(),
+                              by_t={"반도체 후공정": {"가", "다", "라"}, "LCD 장비": {"가"}},
+                              by_n={"가": {"반도체 후공정", "LCD 장비"}, "다": {"반도체 후공정"}, "라": {"반도체 후공정"}})
+        S.place("000003", "다", "반도체", "후공정", source="대장 11-29", db=DB)
+        S.place("000004", "라", "반도체", "후공정", source="대장 11-29", db=DB)
+        sg = S.suggest("000001", "가", db=DB)
+        self.assertEqual(sg[0][0], "반도체")
+        self.assertIn("반도체 후공정", sg[0][3])
+        self.assertEqual(S.suggest("000009", "없는종목", db=DB), [])
+
+
 if __name__ == "__main__":
     unittest.main()

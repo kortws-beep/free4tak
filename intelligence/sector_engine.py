@@ -12,7 +12,7 @@ sector_engine.py — 우리만의 섹터 엔진 뼈대: 종목 → '어느 분�
   · 들어오는 종목 기록(seen): sbot·daybot 후보, 리나 등록 — 자리가 없는 종목은 '미분류 대기열'로 → 하나씩 자리 정해 주기
 매매에 안 씀(아직) — 백테스트·이벤트(달력)와 맞물려 종목 선정에 쓰려고 분류를 쌓는 단계.
 실행: venv/bin/python intelligence/sector_engine.py [종목명|코드]   (인자 없으면 다시 읽기 + 요약)
-리나: !분류 종목명  ·  !미분류
+리나: !분류 종목명  ·  !미분류  ·  !분류 종목 = 섹터 / 위치(대장 확정)
 """
 import datetime
 import json
@@ -272,10 +272,76 @@ def format_unplaced(rows) -> str:
         return "🗂️ 미분류 대기열 비었음 — 들어온 종목 모두 자리 있음"
     L = [f"🗂️ **미분류 대기열** {len(rows)}개 (들어왔는데 섹터·위치 없음, 자주 들어온 순)"]
     for code, name, cnt, first, frm in rows:
-        th = themes_of(name)[:3]
-        L.append(f"   • {name}({code}) {cnt}회 · 처음 {first[5:]} · {frm}{' · 주달: ' + ', '.join(th) if th else ''}")
-    L.append("   → 자리 정해 주면 장부에 넣을게(예: '○○는 로봇 / 감속기')")
+        sg = suggest(code, name)
+        hint = f" → 추천: {sg[0][0]}({sg[0][3]})" + (f" / {sg[1][0]}" if len(sg) > 1 else "") if sg else " → 추천 없음(주달 테마 없음)"
+        L.append(f"   • {name}({code}) {cnt}회 · 처음 {first[5:]} · {frm}{hint}")
+    L.append("   → 확정: `!분류 종목 = 섹터 / 위치` (예: `!분류 원익 = 지주사 / 원익그룹`)")
     return "\n".join(L)
+
+
+# ── 미분류 자동 추천 ───────────────────────────────────────
+# ★ 11-29 대장 "아는 게 나오면 정해 주고, 모르면 검색" — 누리가 먼저 후보를 붙여 두면 대장은 맞다/아니다만.
+#   ① 같은 주달 테마에 묶인 종목들이 이미 앉은 자리에 투표(테마가 작을수록 1표가 무거움) ② 테마 이름으로 섹터 짐작.
+THEME_HINT = [(r"반도체|HBM|D램|낸드|파운드리|소캠", "반도체"), (r"로봇|휴머노이드", "로봇"), (r"2차전지|배터리|전고체|리튬|양극재|음극재", "2차전지"),
+              (r"바이오|신약|제약|비만|탈모|항암", "바이오"), (r"화장품|뷰티", "화장품"), (r"의료기기|미용", "미용·의료기기"),
+              (r"원자력|원전|SMR", "원전"), (r"전력|변압기|전선|송전", "전력"), (r"조선|LNG선", "조선"), (r"방산|방위", "방산"),
+              (r"우주|위성|항공우주", "우주"), (r"태양광|풍력|ESS|신재생", "신재생"), (r"통신|5G|광통신", "통신"), (r"엔터|K-?POP|드라마|콘텐츠", "엔터"),
+              (r"여행|항공|카지노|면세", "여행레저"), (r"보안|사이버", "보안"), (r"가상화폐|블록체인|비트코인|STO", "코인"),
+              (r"지주사|홀딩스", "지주사"), (r"철강", "철강")]
+_THEME_CACHE = {}
+
+
+def _theme_members() -> dict:
+    """{테마: set(이름)} · {이름: set(테마)} (하루 캐시)."""
+    today = datetime.date.today().isoformat()
+    if _THEME_CACHE.get("day") == today:
+        return _THEME_CACHE
+    by_t, by_n = {}, {}
+    try:
+        k = sqlite3.connect(f"file:{KR_DB}?mode=ro", uri=True)
+        for t, s in k.execute("SELECT DISTINCT theme_name, stock_name FROM kr_theme_stocks"):
+            if t in ("테마없음", ""):
+                continue
+            n = re.sub(r"(KOSPI|KOSDAQ|KONEX).*$", "", s).strip()
+            by_t.setdefault(t, set()).add(n)
+            by_n.setdefault(n, set()).add(t)
+        k.close()
+    except sqlite3.Error:
+        pass
+    _THEME_CACHE.update(day=today, by_t=by_t, by_n=by_n)
+    return _THEME_CACHE
+
+
+def suggest(code: str, name: str, db: str = None, top: int = 3) -> list:
+    """[(섹터, 위치, 점수, 이유)] 점수 높은 순."""
+    tm = _theme_members()
+    themes = tm["by_n"].get((name or "").strip(), set())
+    if not themes:
+        return []
+    c = _conn(db)
+    try:
+        placed = {}
+        for cd, nm, sec, pos in c.execute("SELECT code, name, sector, position FROM placement"):
+            placed.setdefault(nm.replace(" ", ""), set()).add((sec, (pos or "").replace(" ", "")))
+    finally:
+        c.close()
+    score, why = {}, {}
+    for t in themes:
+        mem = tm["by_t"].get(t, set()) - {name}
+        w = 1.0 / max(1, len(mem)) ** 0.5
+        for n in mem:
+            for sec, pos in placed.get(n.replace(" ", ""), ()):
+                key = (sec, "")                         # 위치까지 맞히긴 어려워 섹터 단위로 투표
+                score[key] = score.get(key, 0) + w
+                why.setdefault(key, set()).add(t)
+        for pat, sec in THEME_HINT:
+            if re.search(pat, t):
+                key = (sec, "")
+                score[key] = score.get(key, 0) + 0.8
+                why.setdefault(key, set()).add(t)
+    out = sorted(((k[0], k[1], round(v, 2), "테마: " + ", ".join(sorted(why[k])[:3])) for k, v in score.items()),
+                 key=lambda x: -x[2])
+    return out[:top]
 
 
 def summary(db: str = None) -> str:

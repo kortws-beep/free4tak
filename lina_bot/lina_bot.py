@@ -3537,7 +3537,19 @@ async def on_message(message):
             try:
                 import sector_engine
                 q = message.content.strip()[3:].strip()
-                if message.content.strip() == "!미분류" or not q:
+                if "=" in q and message.content.strip() != "!미분류":
+                    # ★ 11-29 대장 확정: '!분류 종목 = 섹터 / 위치' → 장부(출처 '대장 날짜', 매일 다시 읽어도 안 지워짐)
+                    nm, rhs = [x.strip() for x in q.split("=", 1)]
+                    sec, _, pos = [x.strip() for x in rhs.partition("/")]
+                    d = await asyncio.to_thread(sector_engine.locate, nm)
+                    if not d.get("code") or not sec:
+                        msg = f"❌ '{nm}' 종목을 못 찾았거나 섹터가 비었어 — 예: `!분류 원익 = 지주사 / 원익그룹`"
+                    else:
+                        ok = await asyncio.to_thread(sector_engine.place, d["code"], d["name"], sec, pos, "", "",
+                                                     f"대장 {datetime.date.today():%m-%d}")
+                        msg = (("✅ 장부에 넣었어\n" if ok else "❌ 저장 실패\n")
+                               + await asyncio.to_thread(lambda: sector_engine.format_locate(sector_engine.locate(nm))))
+                elif message.content.strip() == "!미분류" or not q:
                     msg = await asyncio.to_thread(lambda: sector_engine.format_unplaced(sector_engine.unplaced(20)))
                 else:
                     msg = await asyncio.to_thread(lambda: sector_engine.format_locate(sector_engine.locate(q)))
