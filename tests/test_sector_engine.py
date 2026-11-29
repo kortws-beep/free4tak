@@ -64,5 +64,16 @@ class Engine(unittest.TestCase):
         self.assertTrue(any(x["tags"] == "인포스탁: 플랜트, 탄소포집" for x in d["places"]))
 
 
+    def test_infostock_themes_of(self):
+        import infostock_themes as I
+        c = S._conn(DB)
+        c.execute("CREATE TABLE IF NOT EXISTS infostock_theme (code TEXT PRIMARY KEY, name TEXT, updated_at TEXT)")
+        c.execute("CREATE TABLE IF NOT EXISTS infostock_member (theme_code TEXT, stk_cd TEXT, updated_at TEXT, PRIMARY KEY(theme_code, stk_cd))")
+        c.executemany("INSERT OR REPLACE INTO infostock_theme VALUES (?,?,?)", [("1", "클라우드 컴퓨팅", ""), ("2", "보안주(정보)", "")])
+        c.executemany("INSERT OR REPLACE INTO infostock_member VALUES (?,?,?)", [("1", "443670", ""), ("2", "443670", "")])
+        c.commit(); c.close()
+        self.assertEqual(I.themes_of("443670", db=DB), ["보안주(정보)", "클라우드 컴퓨팅"])
+
+
 if __name__ == "__main__":
     unittest.main()

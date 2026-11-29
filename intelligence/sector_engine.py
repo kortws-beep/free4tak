@@ -8,7 +8,7 @@ sector_engine.py — 우리만의 섹터 엔진 뼈대: 종목 → '어느 분�
   · 섹터(큰 분야) / 위치(공정·밸류체인·사업모델) / 꼬리표(고객사 등) / 한 줄 설명 / 출처
   · 자동으로 다시 읽는 출처(매일): ① 한투 관심그룹(대장 분류 — '반도체_전공정장비' → 반도체/전공정장비)
     ② semi_map.py(반도체 공정별, 부산달팽이 14부) ③ robot_map.py(로봇 밸류체인·고객사) ④ 아래 MANUAL(대화로 정한 것)
-  · 주달 테마 DB(kr_theme_stocks)는 '참고 테마'로만 같이 보여줌(테마는 수백 개라 분류 장부엔 안 넣음)
+  · 주달 테마 DB(kr_theme_stocks)·★11-30 인포스탁 테마(키움 ka10106·ka10107, infostock_themes.py)는 '참고 테마'로 같이 보여줌
   · 들어오는 종목 기록(seen): sbot·daybot 후보, 리나 등록 — 자리가 없는 종목은 '미분류 대기열'로 → 하나씩 자리 정해 주기
 매매에 안 씀(아직) — 백테스트·이벤트(달력)와 맞물려 종목 선정에 쓰려고 분류를 쌓는 단계.
 실행: venv/bin/python intelligence/sector_engine.py [종목명|코드]   (인자 없으면 다시 읽기 + 요약)
@@ -182,7 +182,12 @@ def locate(q: str, db: str = None) -> dict:
     finally:
         c.close()
     places = [dict(zip(("sector", "position", "tags", "descr", "source"), r)) for r in rows]
-    return {"code": code, "name": name, "places": places, "themes": themes_of(name)}
+    try:
+        import infostock_themes
+        info = infostock_themes.themes_of(code or "", db)
+    except Exception:
+        info = []
+    return {"code": code, "name": name, "places": places, "themes": themes_of(name), "infostock": info}
 
 
 def format_locate(d: dict) -> str:
@@ -204,6 +209,8 @@ def format_locate(d: dict) -> str:
                 L.append(f"     {p['descr'][:90]}")
     else:
         L.append("   • 아직 자리 없음(미분류) — 정해 주면 장부에 넣을게")
+    if d.get("infostock"):
+        L.append(f"   🏷️ 인포스탁 테마: {', '.join(d['infostock'][:10])}{' …' if len(d['infostock']) > 10 else ''}")
     if d["themes"]:
         L.append(f"   📚 주달 테마: {', '.join(d['themes'][:10])}{' …' if len(d['themes']) > 10 else ''}")
     return "\n".join(L)
@@ -341,6 +348,18 @@ def _theme_members() -> dict:
         k.close()
     except sqlite3.Error:
         pass
+    try:   # ★ 11-30 인포스탁 테마(키움, 최신)도 같이 — 이름 충돌 피하려고 'IS:' 붙임
+        c = _conn()
+        rows = c.execute("SELECT t.name, m.stk_cd FROM infostock_member m JOIN infostock_theme t ON t.code=m.theme_code").fetchall()
+        c.close()
+        m = _master()["code"]
+        for t, cd in rows:
+            n = m.get(cd)
+            if n:
+                by_t.setdefault("IS:" + t, set()).add(n)
+                by_n.setdefault(n, set()).add("IS:" + t)
+    except sqlite3.Error:
+        pass
     _THEME_CACHE.update(day=today, by_t=by_t, by_n=by_n)
     return _THEME_CACHE
 
@@ -439,7 +458,18 @@ def summary(db: str = None) -> str:
 def daily() -> str:
     r = rebuild()
     n = collect_today()
-    return f"섹터 장부 {r['codes']}종목·{r['sectors']}섹터, 새로 들어온 종목 {n}"
+    extra = ""
+    try:   # ★ 11-30 인포스탁 테마는 일주일에 한 번(월요일) 또는 비어 있으면
+        c = _conn()
+        c.execute("CREATE TABLE IF NOT EXISTS infostock_theme (code TEXT PRIMARY KEY, name TEXT, updated_at TEXT)")
+        last = (c.execute("SELECT MAX(updated_at) FROM infostock_theme").fetchone() or [None])[0]
+        c.close()
+        if not last or datetime.date.today().weekday() == 0 and last[:10] < datetime.date.today().isoformat():
+            import infostock_themes
+            extra = f", 인포스탁 {infostock_themes.collect()}"
+    except Exception as e:
+        extra = f", 인포스탁 갱신 실패: {e}"
+    return f"섹터 장부 {r['codes']}종목·{r['sectors']}섹터, 새로 들어온 종목 {n}{extra}"
 
 
 if __name__ == "__main__":

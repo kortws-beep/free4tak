@@ -81,6 +81,7 @@
 | `intelligence/hk_consensus.db` · reports | 한경 컨센서스 리포트(목표가·의견) | 리나 30분마다 | 🔁 |
 | `intelligence/news_sentiment.db` + 루트 `news_YYYYMMDD.csv` | 키워드 뉴스·감성 분석 | cron 07:50 `news_crawler.py` | 🔒 |
 | `~/다운로드` 세이브티커 장전 PDF·**마감 리포트 ODT**(11-29~) + `logs/saveticker_close/날짜.txt` | 대장이 새벽 5~6시 받아 둠 — 07:10 날씨판 1차 뉴스 층 재료(`intelligence/saveticker_files.py`), [경제지표]는 이벤트 허브로, 마감 리포트는 날짜별 텍스트 보관 | 대장 수동 다운로드 · news_weather·event_hub | 파일 이름 | 🔁 |
+| `intelligence/sector_engine.db` · infostock_theme / infostock_member | **인포스탁 테마(11-30~)** 265개·구성 종목(약 2,370종목) — 키움 REST ka10106(테마 목록)·ka10107(테마 종목, 본문 {"code"}) POST /api/dostk/thme | `intelligence/infostock_themes.py`(섹터 엔진 daily, 월요일 주 1회 덮어씀) | updated_at | 🔁 |
 | `intelligence/sector_engine.db` · placement / seen | **섹터 엔진 장부(11-29~)** — 종목 → 섹터·위치(공정·밸류체인·사업모델)·꼬리표(고객사)·설명·출처. 자동 출처(한투관심그룹·semi_map·robot_map·누리정리)는 매일 다시 읽음, 사람이 정한 건 그대로. seen = 들어온 종목(sbot·daybot 후보·리나 등록) → 자리 없으면 미분류 대기열 | `intelligence/sector_engine.py`(리나 16시 이후 하루 한 번), `!분류 종목`·`!미분류` | source | 🔁 |
 | `intelligence/event_hub_state.json` | event_hub가 이미 읽은 세이브티커 PDF·MTN 날짜(중복 방지) | event_hub | — | 🔁 |
 | `backtest/data/etf_daily.db` · daily | 섹터 ETF·방패 개별주·관심그룹 종목 10년 종가(네이버) — 이벤트 검증용 캐시 | `backtest/event_sector_validate.py`·`event_stock_check.py` | code | 🔁 |
