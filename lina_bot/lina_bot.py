@@ -3341,6 +3341,31 @@ async def on_message(message):
     #   (형제 Opus 리뷰로 발견된 권한체크 누락 수정).
     if message.author.id != OWNER_DISCORD_ID: return
 
+    # ★ 11-30 대장 "산야로 파일 옮기면 간단" — 섹터 정리표 엑셀 주고받기
+    #   `!정리표` → 리나가 최신 정리표(~/다운로드/섹터분류_검토_*.xlsx)를 첨부로 올림
+    #   대장이 '섹터분류…xlsx'를 올리면 → ~/다운로드에 저장(원본 안 덮음) → 장부에 일괄 반영 → 결과 답
+    if message.content.strip() == "!정리표":
+        import glob as _glob
+        fs = sorted(_glob.glob(os.path.expanduser("~/다운로드/섹터분류_검토_*.xlsx")), key=os.path.getmtime)
+        if fs:
+            await message.channel.send(f"📊 섹터 정리표 — 노란 칸(섹터·위치·인포스탁 테마) 고쳐서 여기 다시 올려 줘", file=discord.File(fs[-1]))
+        else:
+            await send_safe_message(message.channel, "❌ 정리표 파일이 없어(~/다운로드/섹터분류_검토_*.xlsx)")
+        return
+    _xl = [a for a in message.attachments if a.filename.lower().endswith(".xlsx") and "섹터분류" in a.filename]
+    if _xl:
+        try:
+            import sector_engine
+            base, _ = os.path.splitext(_xl[0].filename)
+            dst = os.path.expanduser(f"~/다운로드/{base}_대장수정_{datetime.datetime.now(KST):%m%d_%H%M}.xlsx")
+            await _xl[0].save(dst)
+            r = await asyncio.to_thread(sector_engine.import_review, dst)
+            await send_safe_message(message.channel, f"✅ 정리표 받았어 → 장부 반영 {r['ok']}개 · 건너뜀(?·빈칸) {r['skip']}개\n"
+                                                     f"   저장: {os.path.basename(dst)}\n" + await asyncio.to_thread(sector_engine.summary))
+        except Exception as e:
+            await send_safe_message(message.channel, f"❌ 정리표 반영 오류: {e}")
+        return
+
     # 💡 [신규] 대장의 수동 맵핑 추가 명령어 (!맵핑)
     if message.content.startswith("!맵핑 "):
         try:
