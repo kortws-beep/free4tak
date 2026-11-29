@@ -6,7 +6,9 @@ event_trail_check.py — 이벤트 창을 '종가로 들고 있기' vs '리나 �
   +3% 찍으면 추적 시작(고점 -4% 선) → +5%에서 30% 익절 → 나머지 고점 -3% 선. 손절 없음(리나 일반 규칙). 창 끝날 때 남은 건 종가.
   같은 날 고가·저가 순서는 모름 → 보수적으로 '그날 저가가 먼저(전날까지 고점 기준 선)' 처리 후 고가로 고점 갱신.
 일봉 고가·저가: 네이버 siseJson(10년). 대상: 검증 통과·후보 창(CES 반도체·IT, 광군제 화장품 창 등).
-실행: venv/bin/python backtest/event_trail_check.py
+★ --variants: 트레일링 폭·'매도일까지 보유' 비교(11-29 결과: 긴 창은 매도일까지 보유 +5.5%·10/8 +5.1% > 리나 일반 +3.3%,
+  짧은 창은 리나 일반 +1.45% > 매도일까지 보유 +0.97% → 이벤트 모드 = 긴 창은 보유, 짧은 창은 일반 규칙)
+실행: venv/bin/python backtest/event_trail_check.py [--variants]
 """
 import ast
 import bisect
@@ -49,19 +51,42 @@ def ohlc(code: str) -> list:
     return rows
 
 
-def follow(bars: list, entry: float) -> float:
-    """리나 일반 규칙 수익률(%) — bars = 매수 다음 날부터 매도일까지 [(high, low, close)]."""
+def follow(bars: list, entry: float, start=START, t1=TRAIL1, tp=TP1, ratio=TP1_RATIO, t2=TRAIL2) -> float:
+    """규칙 수익률(%) — bars = 매수 다음 날부터 매도일까지 [(high, low, close)]. 기본값 = 리나 일반 규칙."""
     peak, sold, got = entry, 0.0, 0.0
-    for i, (hi, lo, cl) in enumerate(bars):
-        up = (peak / entry - 1) * 100
-        if up >= START:
-            line = peak * (1 - (TRAIL2 if sold else TRAIL1) / 100)
+    for hi, lo, cl in bars:
+        if (peak / entry - 1) * 100 >= start:
+            line = peak * (1 - (t2 if sold else t1) / 100)
             if lo <= line:
                 return got + (1 - sold) * (line / entry - 1) * 100
         peak = max(peak, hi)
-        if not sold and (peak / entry - 1) * 100 >= TP1:
-            sold, got = TP1_RATIO, TP1_RATIO * TP1
+        if not sold and (peak / entry - 1) * 100 >= tp:
+            sold, got = ratio, ratio * tp
     return got + (1 - sold) * (bars[-1][2] / entry - 1) * 100
+
+
+VARIANTS = {"리나 일반(3·4/5·30%/3)": (3, 4, 5, .3, 3), "넓게 6/5": (3, 6, 5, .3, 5), "넓게 8/6": (5, 8, 8, .3, 6),
+            "넓게 10/8": (5, 10, 10, .3, 8), "30%만 익절, 나머진 매도일": (3, 999, 5, .3, 999), "매도일까지 보유": (999, 999, 999, 0, 999)}
+
+
+def variants():
+    today = datetime.date.today()
+    evs = E.events(2015, today.year)
+    for title, cases in (("긴 창(2~4주)", [c for c in CASES if c[3] <= -10]), ("짧은 창(1주·이벤트 뒤)", [c for c in CASES if c[3] > -10])):
+        print(f"\n== {title}")
+        res = {k: [] for k in VARIANTS}
+        for ev, nm, code, b, s in cases:
+            rows = ohlc(code)
+            ds = [r[0] for r in rows]
+            for d in [x for x in evs[ev] if x < today - datetime.timedelta(days=10)]:
+                i = bisect.bisect_left(ds, d.isoformat())
+                if i >= len(ds) or i + b < 0 or i + s >= len(ds) or abs((datetime.date.fromisoformat(ds[i]) - d).days) > 4:
+                    continue
+                bars = [(r[1], r[2], r[3]) for r in rows[i + b + 1:i + s + 1]]
+                for k, p in VARIANTS.items():
+                    res[k].append(follow(bars, rows[i + b][3], *p))
+        for k, v in res.items():
+            print(f"  {k:26s} 평균 {st.mean(v):+6.2f}% · 이긴 비율 {sum(x > 0 for x in v) / len(v) * 100:3.0f}% · 최악 {min(v):+6.1f}% (n={len(v)})")
 
 
 def main():
@@ -87,4 +112,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    variants() if "--variants" in sys.argv else main()
