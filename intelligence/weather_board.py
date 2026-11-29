@@ -86,6 +86,11 @@ def layer_global(day: str, conn=None) -> tuple:
 def layer_kr(day: str) -> tuple:
     """2층 한국 주식 → (점수, 항목들). 리나 기록(국면·수급·지수)으로, day 전날까지."""
     items = []
+    try:   # ★ 11-30 국면을 먼저 계산·저장 — 주말 뒤 월요일 07:10엔 금요일 국면이 아직 기록표에 없어(07:30 리나가 저장) 목요일 값(25%)을 읽었음
+        import market_regime
+        market_regime.latest()
+    except Exception as e:
+        print(f"⚠️ 국면 미리 계산 실패(기록표 값으로): {e}")
     try:
         c = sqlite3.connect(f"file:{LEADER_DB}?mode=ro", uri=True, timeout=10)
         try:
