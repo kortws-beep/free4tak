@@ -382,6 +382,21 @@ def import_review(path: str, source: str = None, db: str = None) -> dict:
     '?'로 시작하거나 섹터가 '?'·빈칸이면 건너뜀. 출처 = '대장 일괄 MM-DD'(매일 다시 읽어도 안 지워짐)."""
     source = source or f"대장 일괄 {datetime.date.today():%m-%d}"
     ok, skip = 0, 0
+    if path.lower().endswith(".xlsx"):
+        # ★ 11-30 대장 "엑셀로 — 윈도우에서 키움 [0659] 인포스탁 테마 보며 작업" · 열: 종목·코드·섹터·위치·인포스탁 테마·…
+        from openpyxl import load_workbook
+        ws = load_workbook(path, read_only=True, data_only=True).worksheets[0]
+        for i, r in enumerate(ws.iter_rows(values_only=True)):
+            if i == 0 or not r or not r[0]:
+                continue
+            name, code = str(r[0]).strip(), str(r[1] or "").strip().zfill(6)
+            sec, pos = str(r[2] or "").strip(), str(r[3] or "").strip()
+            tags = str(r[4] or "").strip() if len(r) > 4 else ""
+            if not sec or sec.startswith("?"):
+                skip += 1
+                continue
+            ok += place(code, name, sec, pos, ("인포스탁: " + tags) if tags else "", "", source, db=db)
+        return {"ok": ok, "skip": skip}
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.split("#", 1)[0].strip()

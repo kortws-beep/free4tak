@@ -49,5 +49,20 @@ class Engine(unittest.TestCase):
         self.assertEqual(r, {"ok": 2, "skip": 3})
 
 
+    def test_import_xlsx(self):
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["종목", "코드", "섹터", "위치", "인포스탁 테마"])
+        ws.append(["삼성E&A", "028050", "건설", "플랜트", "플랜트, 탄소포집"])
+        ws.append(["루닛", "328130", "?", "", ""])
+        ws.append(["엘리스", "158S0", "소프트웨어·AI", "", ""])      # 엑셀이 앞 0을 먹은 경우 → zfill
+        p = os.path.join(_td.name, "rev.xlsx")
+        wb.save(p)
+        self.assertEqual(S.import_review(p, source="대장 일괄 11-30", db=DB), {"ok": 2, "skip": 1})
+        d = S.locate("028050", db=DB)
+        self.assertTrue(any(x["tags"] == "인포스탁: 플랜트, 탄소포집" for x in d["places"]))
+
+
 if __name__ == "__main__":
     unittest.main()
