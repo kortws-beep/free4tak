@@ -115,6 +115,8 @@ def rebuild(db: str = None) -> dict:
         import robot_map
         cust = {}
         for cu, mem in robot_map.CUSTOMER.items():
+            if cu.startswith("LG"):      # ★ 11-25 대장 "LG가 로봇에 워낙 투자해 안 걸치는 종목이 없을 정도 — LG향은 표시 안 함"
+                continue
             for n in mem:
                 cust.setdefault(n, []).append(f"{cu}향")
         for g, mem in robot_map.GROUPS.items():
