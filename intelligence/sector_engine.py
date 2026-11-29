@@ -31,7 +31,7 @@ for _d in ("core", "intelligence"):
 
 DB_PATH = os.path.join(_HERE, "sector_engine.db")
 KR_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
-AUTO_SOURCES = ("한투관심그룹", "semi_map", "robot_map", "누리정리")
+AUTO_SOURCES = ("한투관심그룹", "semi_map", "robot_map", "누리정리", "인포스탁자동")
 
 # 관심그룹 이름 → (섹터, 위치). '_' 앞이 섹터, 뒤가 위치. 분류가 아닌 그룹은 뺌.
 GROUP_SKIP = {"new", "SUB", "isee5"}
@@ -133,6 +133,32 @@ def rebuild(db: str = None) -> dict:
             c = _code(n, m)
             if c:
                 rows.append((c, n, sec, pos, "", desc, "누리정리"))
+    # ⑤ ★ 11-30 대장 "미분류가 나오면 먼저 인포스탁에서 찾아" — 들어온 종목(seen) 중 다른 출처 자리가 없는 건
+    #   인포스탁 테마 이름으로 섹터가 분명하면 자동으로 앉힘(위치 = 그 인포스탁 테마, 섹터 최대 2개). 대장 확정이 있으면 그게 먼저.
+    try:
+        c0 = _conn(db)
+        manual = {r[0] for r in c0.execute("SELECT DISTINCT code FROM placement WHERE source NOT IN (%s)"
+                                           % ",".join("?" * len(AUTO_SOURCES)), AUTO_SOURCES)}
+        seen = c0.execute("SELECT code, name FROM seen").fetchall()
+        isrows = c0.execute("SELECT m.stk_cd, t.name FROM infostock_member m JOIN infostock_theme t ON t.code=m.theme_code").fetchall()
+        c0.close()
+        have = manual | {r[0] for r in rows}
+        its = {}
+        for cd, t in isrows:
+            its.setdefault(cd, []).append(t)
+        for cd, nm in seen:
+            if cd in have or cd not in its:
+                continue
+            got = []
+            for t in sorted(its[cd]):
+                for pat, sec in THEME_HINT:
+                    if re.search(pat, t) and sec not in [g[0] for g in got]:
+                        got.append((sec, t))
+                        break
+            for sec, t in got[:2]:
+                rows.append((cd, nm, sec, t, "", "인포스탁 테마로 자동(대장 확인 전)", "인포스탁자동"))
+    except sqlite3.Error:
+        pass
     c = _conn(db)
     try:
         q = ",".join("?" * len(AUTO_SOURCES))
@@ -329,7 +355,9 @@ THEME_HINT = [(r"반도체|HBM|D램|낸드|파운드리|소캠", "반도체"), (
               (r"원자력|원전|SMR", "원전"), (r"전력|변압기|전선|송전", "전력"), (r"조선|LNG선", "조선"), (r"방산|방위", "방산"),
               (r"우주|위성|항공우주", "우주"), (r"태양광|풍력|ESS|신재생", "신재생"), (r"통신|5G|광통신", "통신"), (r"엔터|K-?POP|드라마|콘텐츠", "엔터"),
               (r"여행|항공|카지노|면세", "여행레저"), (r"보안|사이버", "보안"), (r"가상화폐|블록체인|비트코인|STO", "코인"),
-              (r"지주사|홀딩스", "지주사"), (r"철강", "철강")]
+              (r"지주사|홀딩스", "지주사"), (r"철강", "철강"), (r"스마트폰|갤럭시|폴더블", "스마트폰부품"), (r"자동차|전기차|자율주행", "자동차"),
+              (r"게임", "게임"), (r"클라우드|인공지능|AI 챗봇|소프트웨어|데이터센터", "소프트웨어·AI"), (r"건설|플랜트|재건", "건설"),
+              (r"은행|증권|보험|핀테크", "금융"), (r"화학|정유|석유", "화학·에너지")]
 _THEME_CACHE = {}
 # 두루뭉술한 테마(지수 편입·그룹·정책·배당)는 투표에서 뺌 — 'SK스퀘어 → 방어주'처럼 흐려져서(11-29 소급 때 발견)
 GENERIC = re.compile(r"MSCI|코스피|코스닥|KRX|그룹$|밸류업|고배당|배당|우선주|스팩|정치|대선|총선|테마없음|신규상장|외국인|저PBR")

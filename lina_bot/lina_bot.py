@@ -3577,7 +3577,14 @@ async def on_message(message):
                 elif message.content.strip() == "!미분류" or not q:
                     msg = await asyncio.to_thread(lambda: sector_engine.format_unplaced(sector_engine.unplaced(20)))
                 else:
-                    msg = await asyncio.to_thread(lambda: sector_engine.format_locate(sector_engine.locate(q)))
+                    def _look():
+                        d = sector_engine.locate(q)
+                        if d.get("code") and not d["places"]:     # ★ 11-30 대장이 찾아본 미분류 종목도 '들어온 종목'으로 → 인포스탁 자동 분류
+                            sector_engine.note_seen([(d["code"], d["name"], "대장 조회")])
+                            sector_engine.rebuild()
+                            d = sector_engine.locate(q)
+                        return sector_engine.format_locate(d)
+                    msg = await asyncio.to_thread(_look)
                 await send_safe_message(message.channel, msg)
             except Exception as e:
                 await send_safe_message(message.channel, f"❌ 분류 조회 오류: {e}")
