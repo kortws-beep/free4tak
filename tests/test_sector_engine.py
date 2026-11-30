@@ -75,5 +75,14 @@ class Engine(unittest.TestCase):
         self.assertEqual(I.themes_of("443670", db=DB), ["보안주(정보)", "클라우드 컴퓨팅"])
 
 
+    def test_funds_excluded(self):
+        self.assertTrue(S._is_fund("KODEX 200선물인버스2"))
+        self.assertTrue(S._is_fund("TIGER 화장품"))
+        self.assertFalse(S._is_fund("SOLUM"))
+        self.assertFalse(S._is_fund("ACE테크"))
+        S.note_seen([("252670", "KODEX 200선물인버스2", "daybot 후보")], db=DB)
+        self.assertNotIn("252670", [r[0] for r in S.unplaced(db=DB)])
+
+
 if __name__ == "__main__":
     unittest.main()

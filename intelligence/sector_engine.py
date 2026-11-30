@@ -247,6 +247,13 @@ def format_locate(d: dict) -> str:
 
 
 # ── 들어오는 종목 기록 → 미분류 대기열 ────────────────────
+FUND_PAT = re.compile(r"^(KODEX|TIGER|RISE|ACE|SOL|PLUS|KBSTAR|HANARO|KOSEF|ARIRANG|TIMEFOLIO|KIWOOM|WON)\b|레버리지|인버스|선물|ETN|2X")
+
+
+def _is_fund(name: str) -> bool:
+    return bool(FUND_PAT.search((name or "").strip()))
+
+
 def note_seen(items, db: str = None) -> int:
     """items = [(code, name, 어디서)] — 처음 보면 넣고, 또 보면 횟수 +1(하루 한 번만 세려고 날짜 비교)."""
     today = datetime.date.today().isoformat()
@@ -254,7 +261,7 @@ def note_seen(items, db: str = None) -> int:
     n = 0
     try:
         for code, name, frm in items:
-            if not code:
+            if not code or _is_fund(name):     # ★ 11-30 대장 "레버리지 등 삭제" — ETF·ETN·레버리지·인버스는 분류 대상 아님
                 continue
             r = c.execute("SELECT last_seen FROM seen WHERE code=?", (code,)).fetchone()
             if r is None:
@@ -300,6 +307,8 @@ def backfill_seen(db: str = None) -> int:
         try:
             k = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
             for code, name, d in k.execute("SELECT DISTINCT code, stock_name, substr(ts,1,10) FROM candidate_log WHERE code IS NOT NULL"):
+                if _is_fund(name):
+                    continue
                 a = agg.setdefault(code, {"name": name, "days": set(), "from": tag})
                 a["days"].add(d)
                 a["name"] = name or a["name"]
