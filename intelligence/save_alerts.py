@@ -8,7 +8,8 @@ save_alerts.py — 세이브티커 알림 받기 → 원래 기사 역추적 →
      같은 알림이 통로를 두 번 지나 2줄로 찍혀서 30초 안 같은 내용은 하나로.
   ② 알림 제목(헤드라인)으로 원래 기사 찾기: 네이버 뉴스 API(원문 주소 줌) + 구글 뉴스 RSS(출처 이름) → 상위 몇 개 저장,
      첫 원문은 본문 앞부분(설명·문단)까지 저장. '(카더라)' 표시는 그대로 살림. 세이브 자체 리포트(장 전·마감·일정)는 역추적 안 함.
-  ③ 날씨판·달력 반영은 아직 안 함(대장: 쌓인 뒤 정확도·중요도 분석 먼저).
+  ③ ★12-01 알림·원문에 나온 종목을 연결(alert_stocks) — 대장 "삼성중공업 부유식 데이터센터 = 삼중 호재, 날씨·달력용만이 아님"
+  ④ 날씨판·달력·봇 반영은 아직 안 함(대장: 쌓인 뒤 정확도·중요도 분석 먼저).
 저장: intelligence/save_alerts.db (alerts · sources). 리나가 켜질 때 듣기 스레드를 띄움. 실행(시험): venv/bin/python intelligence/save_alerts.py
 """
 import datetime
@@ -34,8 +35,14 @@ def _conn(db: str = None):
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, app TEXT, summary TEXT, body TEXT, "
               "headline TEXT, kind TEXT, rumor INTEGER, traced INTEGER DEFAULT 0, trace_note TEXT)")
+    cols = {r[1] for r in c.execute("PRAGMA table_info(alerts)")}
+    for col, typ in (("tries", "INTEGER DEFAULT 0"), ("last_try", "TEXT")):
+        if col not in cols:
+            c.execute(f"ALTER TABLE alerts ADD COLUMN {col} {typ}")
     c.execute("CREATE TABLE IF NOT EXISTS sources (alert_id INTEGER, rank INTEGER, via TEXT, outlet TEXT, title TEXT, url TEXT, "
               "published TEXT, summary TEXT, text TEXT, PRIMARY KEY(alert_id, via, rank))")
+    # ★ 12-01 대장 "삼성중공업 부유식 데이터센터 같은 건 삼중한테 호재 — 날씨·달력용만이 아님" → 알림·원문에 나온 종목 연결
+    c.execute("CREATE TABLE IF NOT EXISTS alert_stocks (alert_id INTEGER, code TEXT, name TEXT, where_ TEXT, PRIMARY KEY(alert_id, code))")
     return c
 
 
@@ -129,7 +136,7 @@ def _strip(s: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
 
 
-def naver_search(q: str, n: int = 3) -> list:
+def naver_search(q: str, n: int = 5) -> list:
     import requests
     cid, sec = os.getenv("NAVER_CLIENT_ID"), os.getenv("NAVER_CLIENT_SECRET")
     if not (cid and sec):
@@ -144,7 +151,7 @@ def naver_search(q: str, n: int = 3) -> list:
     return out
 
 
-def google_news(q: str, n: int = 3) -> list:
+def google_news(q: str, n: int = 5) -> list:
     import requests
     t = requests.get("https://news.google.com/rss/search", params={"q": q, "hl": "ko", "gl": "KR", "ceid": "KR:ko"},
                      headers=UA, timeout=10).text
@@ -172,36 +179,141 @@ def article_text(url: str, limit: int = 3000) -> str:
     return ((html.unescape(desc.group(1)) + "\n") if desc else "") + body[:limit]
 
 
-def trace_pending(db: str = None, limit: int = 10, search=None) -> int:
-    """역추적 안 한 '뉴스' 알림 → 원래 기사 후보 저장. 반환: 처리한 알림 수."""
+STOPW = {"추진", "발표", "관련", "검토", "전망", "확대", "강화", "미국", "한국", "중국", "세계", "최초", "대규모", "속보", "단독", "카더라"}
+
+
+def _keys(text: str) -> set:
+    return {w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text or "") if w not in STOPW}
+
+
+def relevant(head: str, title: str) -> bool:
+    """★ 12-01 헤드라인 핵심 단어가 기사 제목과 충분히 겹치나(삼성중공업 속보에 '주요 제조업 전망'이 걸렸던 것 거르기)."""
+    k = _keys(_clean_query(head))
+    if not k:
+        return False
+    hit = k & _keys(title)
+    return len(hit) >= 2 or len(hit) / len(k) >= 0.5
+
+
+RETRY_MIN, MAX_TRIES = 20, 6        # 못 찾으면 20분마다 다시, 6번(약 2시간) — 해외 속보는 한국 기사가 늦게 나옴
+
+
+def trace_pending(db: str = None, limit: int = 10, search=None, now: datetime.datetime = None) -> int:
+    """역추적 안 한 '뉴스' 알림 → 관련 있는 원래 기사만 저장. 못 찾으면 20분 뒤 다시(최대 6번). 반환: 처리한 알림 수."""
+    now = now or datetime.datetime.now()
     c = _conn(db)
     try:
-        todo = c.execute("SELECT id, headline FROM alerts WHERE traced=0 AND kind='뉴스' ORDER BY id LIMIT ?", (limit,)).fetchall()
+        todo = c.execute("SELECT id, headline, COALESCE(tries,0), last_try FROM alerts WHERE traced=0 AND kind='뉴스' "
+                         "ORDER BY id LIMIT ?", (limit,)).fetchall()
     finally:
         c.close()
     n = 0
-    for aid, head in todo:
+    for aid, head, tries, last in todo:
+        if last and (now - datetime.datetime.fromisoformat(last)).total_seconds() < RETRY_MIN * 60:
+            continue
         q = _clean_query(head)
         found = []
         for via, fn in (search or (("naver", naver_search), ("google", google_news))):
             try:
-                for i, s in enumerate(fn(q)):
-                    found.append((via, i, s))
+                found += [(via, i, s) for i, s in enumerate([x for x in fn(q) if relevant(head, x.get("title", "") + " " + x.get("summary", ""))])]
             except Exception as e:
                 print(f"⚠️ 역추적 {via} 실패: {e}")
+        if not found and tries + 1 < MAX_TRIES:
+            c = _conn(db)
+            c.execute("UPDATE alerts SET tries=?, last_try=? WHERE id=?", (tries + 1, now.isoformat(timespec="seconds"), aid))
+            c.commit()
+            c.close()
+            try:
+                link_stocks(aid, db)
+            except Exception:
+                pass
+            continue
         c = _conn(db)
         try:
             for via, i, s in found:
                 txt = article_text(s["url"]) if (via == "naver" and i == 0 and s.get("url")) else ""
                 c.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?,?,?,?,?)",
                           (aid, i, via, s["outlet"], s["title"], s["url"], s["published"], s["summary"], txt))
-            c.execute("UPDATE alerts SET traced=1, trace_note=? WHERE id=?", (f"검색어 '{q}' → {len(found)}건", aid))
+            c.execute("UPDATE alerts SET traced=1, trace_note=COALESCE(trace_note || ' · ', '') || ? WHERE id=?",
+                      (f"검색어 '{q}' → {len(found)}건", aid))
             c.commit()
         finally:
             c.close()
+        try:
+            link_stocks(aid, db)
+        except Exception as e:
+            print(f"⚠️ 종목 연결 실패: {e}")
         n += 1
         time.sleep(0.5)
     return n
+
+
+# ── ③ 종목 연결(재료 장부) ───────────────────────────────
+_NAMES = {}
+
+
+def _names() -> dict:
+    """{이름: 코드} — 종목 마스터(두 글자 이하·ETF 이름은 빼서 헛걸림 줄임)."""
+    if _NAMES.get("day") != datetime.date.today().isoformat():
+        m = {}
+        try:
+            k = sqlite3.connect(f"file:{os.path.join(os.path.dirname(_HERE), 'lina_bot', 'kr_theme_finance.db')}?mode=ro", uri=True)
+            for code, name in k.execute("SELECT code, name FROM kr_stock_master"):
+                n = (name or "").strip()
+                if len(n) >= 3 and not re.match(r"(KODEX|TIGER|RISE|ACE|SOL|PLUS|KBSTAR|HANARO|KOSEF)\b", n):
+                    m[n] = code
+            k.close()
+        except sqlite3.Error:
+            pass
+        _NAMES.clear()
+        _NAMES.update(day=datetime.date.today().isoformat(), m=m)
+    return _NAMES["m"]
+
+
+def stocks_in(text: str) -> list:
+    """글에 나온 종목 [(코드, 이름)] — 긴 이름 먼저(삼성중공업이 삼성보다 먼저)."""
+    t = text or ""
+    found, used = [], []
+    for n in sorted(_names(), key=len, reverse=True):
+        if n in t and not any(n in u for u in used):
+            found.append((_names()[n], n))
+            used.append(n)
+    return found
+
+
+def link_stocks(aid: int, db: str = None) -> int:
+    c = _conn(db)
+    try:
+        head = (c.execute("SELECT headline FROM alerts WHERE id=?", (aid,)).fetchone() or [""])[0]
+        texts = [("헤드라인", head)] + [("원문", (t or "") + " " + (ti or "")) for t, ti in
+                                        c.execute("SELECT text, title FROM sources WHERE alert_id=? AND via='naver' AND rank=0", (aid,))]
+        n = 0
+        for where, t in texts:
+            for code, name in stocks_in(t):
+                n += c.execute("INSERT OR IGNORE INTO alert_stocks VALUES (?,?,?,?)", (aid, code, name, where)).rowcount
+        c.commit()
+        return n
+    finally:
+        c.close()
+
+
+def add_manual(ts: str, headline: str, outlet: str = "", body: str = "", db: str = None) -> int:
+    """대장이 붙여 준 세이브 속보(알림 놓친 것) 저장 → 종목 연결."""
+    c = _conn(db)
+    try:
+        cur = c.execute("INSERT INTO alerts (ts, app, summary, body, headline, kind, rumor, traced, trace_note) VALUES (?,?,?,?,?,?,?,?,?)",
+                        (ts, "대장 붙여넣기", "SAVE PICK - 속보", body, headline, "뉴스", 1 if "카더라" in headline else 0, 0,
+                         f"세이브 표기 출처: {outlet}" if outlet else None))
+        c.commit()
+        aid = cur.lastrowid
+    finally:
+        c.close()
+    if body:
+        c = _conn(db)
+        c.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?,?,?,?,?)", (aid, 0, "세이브(대장)", outlet, headline, "", ts, "", body[:3000]))
+        c.commit()
+        c.close()
+    return aid
 
 
 def recent(n: int = 20, db: str = None) -> list:
