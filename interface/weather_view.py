@@ -57,11 +57,25 @@ def build() -> dict:
     by = {}
     for d, layer, sc, st in hist:
         by.setdefault(d, {})[layer] = f"{st} ({sc:+d})"
+    # ★ 11-30 대장 화면 혼동 — 위 카드가 키키 AI '한 칸 더 조심' 전 값(방어)을 보여 주는데 봇은 쉼이었음 →
+    #   오늘 07:10에 실제로 걸린 최종 태세(board_daily 저장값)를 먼저, 대장이 풀었으면 '대장 해제'를 붙임
+    final = {}
+    for d, layer, sc, st in hist:
+        if d == day and layer in ("stock_total", "coin_total"):
+            final[layer] = st
+    stock_now = final.get("stock_total") or b["stock_total"][1]
+    coin_now = final.get("coin_total") or b["coin_total"][1]
+    ov_stock = any(v["override"] for k, v in bots.items() if k in weather_control.STOCK_BOTS)
+    ov_coin = any(v["override"] for k, v in bots.items() if k in weather_control.COIN_BOTS)
+    if ov_stock:
+        stock_now = f"{stock_now} → 🟡 대장 해제"
+    if ov_coin:
+        coin_now = f"{coin_now} → 🟡 대장 해제"
     return {
         "date": day, "now": datetime.datetime.now().strftime("%H:%M"),
         "layers": [{"name": n, "score": b[k][0], "state": b[k][1], "items": [list(i) for i in b[k][2]]}
                    for k, n in (("global", "1층 글로벌 자금"), ("kr", "2층 한국 주식"), ("coin", "2층 코인"))],
-        "stock": b["stock_total"][1], "coin": b["coin_total"][1], "bots": bots, "news": _news(day),
+        "stock": stock_now, "coin": coin_now, "bots": bots, "news": _news(day),
         "sectors": [{"grp": g, "score": sc, "state": st, "leader": ld or "",
                      "why": " · ".join(f"{n} {why}" for n, s, why in it if s)} for g, sc, st, it, ld in sec],
         "events": [list(e) for e in money_weather.upcoming(21, day)],
