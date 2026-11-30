@@ -2,6 +2,7 @@ import asyncio
 import os
 import subprocess
 import discord
+import threading
 import datetime
 import sqlite3
 import re
@@ -2543,6 +2544,32 @@ async def event_hub_loop():
         print(f"⚠️ [이벤트 허브] 오류: {e}")
 
 
+_save_alert_state = {"thread": None}
+
+
+@tasks.loop(minutes=2)
+async def save_alert_trace_loop():
+    """★ 12-01 대장 '세이브 알림 역추적해 원소스 저장' — 듣기 스레드(한 번만 띄움) + 2분마다 새 뉴스 알림 원래 기사 찾기. 반영은 아직 X."""
+    try:
+        import save_alerts
+        th = _save_alert_state["thread"]
+        if th is None or not th.is_alive():
+            th = threading.Thread(target=save_alerts.listen_forever, daemon=True, name="save_alerts")
+            th.start()
+            _save_alert_state["thread"] = th
+            print("🔔 [세이브 알림] 듣기 시작")
+        n = await asyncio.to_thread(save_alerts.trace_pending)
+        if n:
+            print(f"🔎 [세이브 알림] 원래 기사 역추적 {n}건")
+    except Exception as e:
+        print(f"⚠️ [세이브 알림] 오류: {e}")
+
+
+@save_alert_trace_loop.before_loop
+async def before_save_alert_trace_loop():
+    await client.wait_until_ready()
+
+
 @event_hub_loop.before_loop
 async def before_event_hub_loop():
     await client.wait_until_ready()
@@ -3266,6 +3293,8 @@ async def on_ready():
             neolttwigi_loop.start()          # ★ 11-20 널뛰기장 매수 후보 알림
         if not event_hub_loop.is_running():
             event_hub_loop.start()           # ★ 11-28 이벤트 수집(세이브티커·MTN) → 📅 달력
+        if not save_alert_trace_loop.is_running():
+            save_alert_trace_loop.start()    # ★ 12-01 세이브 알림 듣기 + 원래 기사 역추적(저장만)
         print(f"✅ [시스템] 투매일 반등 섹터 알림 ({CAP_ALERT_HHMM[:2]}:{CAP_ALERT_HHMM[2:]}, 아침 {CAP_REMIND_HHMM[:2]}:{CAP_REMIND_HHMM[2:]}) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 투매일 알림: {e}")
 
