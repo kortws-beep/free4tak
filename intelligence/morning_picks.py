@@ -64,7 +64,7 @@ def value_block(rows: list) -> dict:
     watch = sorted([r for r in rows if semi_pick.BUY_DD < r["dd"] <= semi_pick.WATCH_DD and semi_pick.grow_ok(r)],
                    key=lambda r: -(r.get("op_diff") or 0))
     pick = lambda r: {k: r.get(k) for k in ("name", "code", "groups", "dd", "op_this", "op_yoy", "op_diff", "y_this", "chg")}
-    return {"good": [pick(r) for r in good[:8]],
+    return {"good": [pick(r) for r in good[:8]], "all_good": [r.get("code") for r in good],
             "swap": [pick(r) for r in rows if r["dd"] <= semi_pick.BUY_DD and not semi_pick.grow_ok(r)][:6],
             "watch": [pick(r) for r in watch[:6]],
             "hold": [list(h) for h in semi_pick.holdings_view(rows)]}
@@ -120,12 +120,43 @@ def run(api=None, parts=ALL_PARTS) -> dict:
             out["shield_at"] = now
         except Exception as e:
             out["shield_err"] = str(e)
+    mark_new(out)
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     os.replace(tmp, OUT)
     save_history(out)
     return out
+
+
+def prev_day_data(today: str, db: str = None) -> dict:
+    """오늘 전 마지막 기록(통째). 없으면 {}."""
+    import sqlite3
+    try:
+        c = sqlite3.connect(db or HIST_DB, timeout=10)
+        r = c.execute("SELECT data FROM picks WHERE date < ? ORDER BY date DESC LIMIT 1", (today,)).fetchone()
+        c.close()
+        return json.loads(r[0]) if r else {}
+    except Exception:
+        return {}
+
+
+def mark_new(d: dict, prev: dict = None) -> dict:
+    """★ 12-02 대장 "새 종목이 들어오면 = 실적 좋은데 갑자기 하락했다는 신호 → 그놈을 분석하면 반등의 실마리"
+    반도체·반작용 💎(고점 -50%↓ & 이익 증가)에 지난 기록엔 없던 종목 → r['new']=True + 블록 'new' 목록. 첫 기록 날은 표시 안 함."""
+    prev = prev_day_data(d.get("date", "")) if prev is None else prev
+    for k in ("semi", "counter"):
+        blk = d.get(k)
+        if not isinstance(blk, dict) or not isinstance(prev.get(k), dict):
+            continue
+        # 화면엔 8개만이라 '전체 💎 코드'(all_good)로 비교 — 순위 밖으로 밀렸다 돌아온 걸 새 진입으로 오해 안 하게
+        before = set(prev[k].get("all_good") or [r.get("code") for r in prev[k].get("good") or []])
+        blk["new"] = []
+        for r in blk.get("good") or []:
+            r["new"] = r.get("code") not in before
+            if r["new"]:
+                blk["new"].append(r.get("name"))
+    return d
 
 
 HIST_DB = os.path.join(_HERE, "morning_picks_history.db")
@@ -168,7 +199,14 @@ def brief(d: dict) -> str:
     strong = sum(1 for g in s.get("groups") or [] if ai is not None and g.get("chg_w") is not None and g["chg_w"] > ai)
     return (f"🎯 오늘의 후보 {d.get('at', '')} — 고무공: {yn(len(d.get('rubber') or []))} · "
             f"반도체: {yn(len((d.get('semi') or {}).get('good') or []))} · 반작용: {yn(len((d.get('counter') or {}).get('good') or []))} · "
-            f"방패: {yn(strong)} (대시보드 🎯 후보)")
+            f"방패: {yn(strong)} (대시보드 🎯 후보)" + new_line(d))
+
+
+def new_line(d: dict) -> str:
+    """🆕 새로 💎 들어온 종목 — 있을 때만 한 줄 더(대장: 분석해 볼 놈)."""
+    n = [f"{lab} {', '.join((d.get(k) or {}).get('new') or [])}" for k, lab in (("semi", "반도체"), ("counter", "반작용"))
+         if (d.get(k) or {}).get("new")]
+    return ("\n🆕 새로 💎 진입(실적 좋은데 갑자기 -50%↓ — 파 볼 놈): " + " · ".join(n)) if n else ""
 
 
 if __name__ == "__main__":

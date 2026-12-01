@@ -76,6 +76,15 @@ class MorningPicks(unittest.TestCase):
                     sys.modules[k] = v
 
 
+    def test_mark_new(self):
+        prev = {"semi": {"good": [{"code": "1"}], "all_good": ["1", "9"]}, "counter": {"good": []}}
+        d = {"date": "2026-12-03", "semi": {"good": [{"code": "1", "name": "가"}, {"code": "9", "name": "순위밖"}, {"code": "2", "name": "나"}]},
+             "counter": {"good": [{"code": "3", "name": "다"}]}}
+        M.mark_new(d, prev)
+        self.assertEqual((d["semi"]["new"], d["counter"]["new"]), (["나"], ["다"]))   # 순위 밖이었다 돌아온 9는 새것 아님
+        self.assertIn("🆕", M.brief(d))
+        self.assertNotIn("🆕", M.brief(M.mark_new({"semi": {"good": [{"code": "1"}]}}, {})))   # 첫 기록 날은 표시 안 함
+
     def test_picks_view_backticks_balanced(self):
         # ★ 12-02 새벽 표시 문구 고치다 백틱 하나 남아 페이지 전체가 '불러오는 중…'에서 멈춤 → 짝 맞는지 확인
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "interface"))
