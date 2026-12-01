@@ -170,7 +170,9 @@ def save_history(d: dict, db: str = None) -> None:
         c = sqlite3.connect(db or HIST_DB, timeout=10)
         c.execute("CREATE TABLE IF NOT EXISTS picks (date TEXT PRIMARY KEY, rubber_n INTEGER, semi_good INTEGER, semi_watch INTEGER, "
                   "counter_good INTEGER, counter_watch INTEGER, shield_avg REAL, ai_avg REAL, data TEXT, updated_at TEXT)")
-        n = lambda k, sub: len(((d.get(k) or {}).get(sub)) or []) if d.get(k) is not None else None
+        # 💎 개수는 화면 8개 제한 말고 전체(all_good) — 온도계가 8에서 멈춰 안 보이면 안 되니까
+        n = lambda k, sub: (len((d.get(k) or {}).get("all_good") or []) if sub == "good" and "all_good" in (d.get(k) or {})
+                            else len(((d.get(k) or {}).get(sub)) or [])) if d.get(k) is not None else None
         sh = d.get("shield") or {}
         c.execute("INSERT OR REPLACE INTO picks VALUES (?,?,?,?,?,?,?,?,?,?)",
                   (d.get("date"), len(d["rubber"]) if d.get("rubber") is not None else None, n("semi", "good"), n("semi", "watch"),
