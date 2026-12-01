@@ -56,6 +56,32 @@ PAIRS = {
 RELIABLE = {"반도체_전공정장비", "반도체_후공정테스트", "S7 대형주", "반도체_HBM패키징", "반도체_기판PCB",
             "반도체_유리기판", "반도체_소재부품", "신재생_ESS"}
 
+# ★ 12-02 대장 '미국 닻(종목 단위)' — 분야 짝꿍(PAIRS)과 별개로, 미국 대표주 하나에 한국 관련주 묶음.
+#   대장 가설(12-02): "미국이 선도하며 주가를 올리면 우리 쪽 연결된 놈들이 따라간다"(조선은 닻이 없어 반등 틀을 못 만듦).
+#   '~향'(공식 공급·지분)과 달리 대장 분류 관련주 묶음 — 출처 표시. 고치려면 여기만.
+STOCK_ANCHORS = {
+    "BE": {"name": "블룸에너지", "theme": "연료전지(SOFC)·AI 데이터센터 현장 전력", "source": "대장 12-02",
+           "kr": [("126340", "비나텍"), ("010120", "LS ELECTRIC"), ("417200", "LS머트리얼즈"),
+                  ("089890", "코세스"), ("178320", "서진시스템")]},
+}
+
+
+def anchors_of(code: str) -> list:
+    """한국 종목코드 → [(미국 티커, 이름, 테마, 출처)] — 그 종목이 묶인 미국 닻."""
+    return [(t, a["name"], a["theme"], a["source"]) for t, a in STOCK_ANCHORS.items() if any(c == code for c, _ in a["kr"])]
+
+
+def anchor_report(get=None) -> str:
+    """리나 `!닻` — 미국 닻별 어젯밤 정규장 등락 + 한국 관련주."""
+    L = ["⚓ **미국 닻 → 한국 관련주** (어젯밤 미국 정규장 종가 기준 · 묶음은 대장 분류)"]
+    for t, a in STOCK_ANCHORS.items():
+        m = last_move(daily(t, get=get))
+        mv = f"{m[1]:+.2f}% ({m[0]})" if m else "시세 못 받음"
+        L.append(f"   {mark(m[1]) if m else ''} **{a['name']}**({t}) {mv} · {a['theme']}")
+        L.append(f"      → {', '.join(n for _, n in a['kr'])}  _({a['source']})_")
+    return "\n".join(L)
+
+
 _cache = {"t": 0, "data": None}
 
 

@@ -52,5 +52,18 @@ class Pairs(unittest.TestCase):
         self.assertTrue(U.RELIABLE <= set(U.PAIRS))
 
 
+
+
+class Anchors(unittest.TestCase):
+    def test_bloom_anchor(self):
+        # ★ 12-02 대장: 블룸에너지 관련주 = 비나텍·LS ELECTRIC·LS머트리얼즈·코세스·서진시스템
+        self.assertEqual([c for c, _ in U.STOCK_ANCHORS["BE"]["kr"]], ["126340", "010120", "417200", "089890", "178320"])
+        self.assertEqual(U.anchors_of("089890")[0][:2], ("BE", "블룸에너지"))
+        self.assertEqual(U.anchors_of("005930"), [])
+        get = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
+                                                  "indicators": {"quote": [{"close": [100.0, 118.0]}]}}]}}
+        self.assertIn("+18.00%", U.anchor_report(get=get))
+
+
 if __name__ == "__main__":
     unittest.main()

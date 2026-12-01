@@ -3712,6 +3712,16 @@ async def on_message(message):
                 await send_safe_message(message.channel, f"❌ 반도체 선별 계산 오류: {e}")
         return
 
+    if message.content.strip() in ("!닻", "!미국닻"):
+        # ★ 12-02 대장 — 미국 닻(블룸에너지 등) 어젯밤 등락 + 한국 관련주 묶음(intelligence/us_pairs.py STOCK_ANCHORS)
+        async with message.channel.typing():
+            try:
+                import us_pairs
+                await send_safe_message(message.channel, await asyncio.to_thread(us_pairs.anchor_report))
+            except Exception as e:
+                await send_safe_message(message.channel, f"❌ 미국 닻 조회 오류: {e}")
+        return
+
     if message.content.strip() == "!반작용":
         # ★ 12-01 대장 — !반도체의 반대: AI 안 묻은 섹터에 같은 기준(-50%↓ & 올해 영업이익 증가) 적용(intelligence/counter_pick.py)
         async with message.channel.typing():

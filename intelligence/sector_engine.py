@@ -239,6 +239,12 @@ def format_locate(d: dict) -> str:
                 L.append(f"     {p['descr'][:90]}")
     else:
         L.append("   • 아직 자리 없음(미분류) — 정해 주면 장부에 넣을게")
+    try:
+        import us_pairs
+        for t, n, th, src in us_pairs.anchors_of(d["code"]):
+            L.append(f"   ⚓ 미국 닻: {n}({t}) 관련 — {th}  _({src})_")
+    except Exception:
+        pass
     if d.get("infostock"):
         L.append(f"   🏷️ 인포스탁 테마: {', '.join(d['infostock'][:10])}{' …' if len(d['infostock']) > 10 else ''}")
     if d["themes"]:
