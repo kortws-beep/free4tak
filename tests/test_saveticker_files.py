@@ -38,6 +38,7 @@ class Save(unittest.TestCase):
         self.assertIn("상승 마감", S.text_of(os.path.join(d, "SAVE 마감 리포트 26년 11월 27일.odt")))
         self.assertEqual(S.latest_close(datetime.date(2026, 11, 30), d)[0], datetime.date(2026, 11, 27))   # 월요일 아침 → 금요일 마감
         self.assertEqual(S.latest_close(datetime.date(2026, 11, 27), d)[0], datetime.date(2026, 11, 26))  # 같은 날 것은 아직 아님 → 전날 것
+        self.assertIsNone(S.latest_close(datetime.date(2026, 12, 1), d))   # ★ 12-02: 어젯밤(11-30) 것 없으면 4일 전 11-27 것 안 씀
         m = S.morning_material(datetime.date(2026, 11, 30), d)
         self.assertIn("마감 리포트 — 미국 11/27", m)
         S.ARCHIVE = os.path.join(d, "arch")

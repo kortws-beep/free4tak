@@ -74,9 +74,20 @@ def close_files(pdf_dir: str = PDF_DIR) -> list:
     return sorted(out)
 
 
+def prev_us_day(day: datetime.date) -> datetime.date:
+    """한국 day 아침 기준 '어젯밤 미국 장' 날짜 — 전날, 월요일이면 금요일(미국 휴장일은 따로 안 봄)."""
+    d = day - datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d
+
+
 def latest_close(day: datetime.date, pdf_dir: str = PDF_DIR, within: int = 4):
-    """한국 day 아침에 볼 마감 리포트 = day 전(미국 전 거래일) 중 가장 최근 것, within일 안. (날짜, 경로) 또는 None."""
-    c = [(d, p) for d, p in close_files(pdf_dir) if day - datetime.timedelta(days=within) <= d < day]
+    """한국 day 아침에 볼 마감 리포트 = 어젯밤 미국 장(prev_us_day) 것만. (날짜, 경로) 또는 None.
+    ★ 12-02 버그: 'within일 안 가장 최근'이라 11-30 마감 파일이 없던 12-01 아침에 11-27(4일 전) 마감을 오늘 것처럼 읽음
+      → 어젯밤 것 아니면 안 씀(세이브가 07:36처럼 늦게 올리는 날은 그냥 빠짐). within은 호환용(안 씀)."""
+    want = prev_us_day(day)
+    c = [(d, p) for d, p in close_files(pdf_dir) if d == want]
     return c[-1] if c else None
 
 
