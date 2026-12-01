@@ -2485,6 +2485,46 @@ _nul_state = {}
 
 # ★ 11-26 대장 "!고무공·!반도체·!방패 오늘 종목을 대시보드 한 세션으로 아침 9시 10분쯤 — 바쁘면 잊어먹고 지나갈 수 있거든"
 #   거래일 09:10(특별일은 밀림)에 한 번 계산·저장(intelligence/morning_picks.json) → 대시보드 🎯 후보 탭 + DM 짧게
+_kar_state = {"date": ""}
+
+
+@tasks.loop(minutes=1)
+async def kiwoom_auto_register_loop():
+    """★ 12-01 대장 '매일 아침 08시 키움 체크 → -10% 이내 들어온 미등록 종목 리나 자동 등록'(SCENARIOS 7-5, lina_bot/kiwoom_auto_register.py)."""
+    if not _is_trading_day():
+        return
+    now = datetime.datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    if _kar_state["date"] == today or now.strftime("%H%M") < "0800":
+        return
+    _kar_state["date"] = today
+    try:
+        import kiwoom_auto_register as kar
+        from kiwoom_api import KiwoomAPI
+        holdings = await asyncio.to_thread(lambda: KiwoomAPI().holdings() or {})
+        if not holdings:
+            print("⚠️ [키움 자동등록] 잔고 조회 실패/빈값 — 오늘 건너뜀")
+            return
+        watches = _load_manual_watches()
+        registered = {k for k in watches if "@" not in k}
+        picks = await asyncio.to_thread(kar.pick, holdings, registered)
+        channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+        if not picks:
+            print(f"🔎 [키움 자동등록] {today} -10% 안 미등록 종목 없음(보유 {len(holdings)}·등록 {len(registered)})")
+            return
+        await send_safe_message(channel, f"🤖 **[키움 자동등록 08:00]** 평단 -10% 안으로 들어온 미등록 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙)\n"
+                                + "\n".join(f"   • {n}({c}) {q}주 · 평단 {a:,.0f} → {px:,.0f} ({pc:+.1f}%)" for c, n, a, q, px, pc in picks))
+        for c, n, a, q, px, pc in picks:
+            await _register_manual_watch(channel, c, float(a), n, q, "kiwoom", src="자동등록-10%")
+    except Exception as e:
+        print(f"⚠️ [키움 자동등록] 오류: {e}")
+
+
+@kiwoom_auto_register_loop.before_loop
+async def before_kiwoom_auto_register_loop():
+    await client.wait_until_ready()
+
+
 _picks_state = {"date": ""}
 
 
@@ -3293,6 +3333,8 @@ async def on_ready():
             neolttwigi_loop.start()          # ★ 11-20 널뛰기장 매수 후보 알림
         if not event_hub_loop.is_running():
             event_hub_loop.start()           # ★ 11-28 이벤트 수집(세이브티커·MTN) → 📅 달력
+        if not kiwoom_auto_register_loop.is_running():
+            kiwoom_auto_register_loop.start()  # ★ 12-01 08:00 키움 -10% 안 미등록 → 리나 자동 등록
         if not save_alert_trace_loop.is_running():
             save_alert_trace_loop.start()    # ★ 12-01 세이브 알림 듣기 + 원래 기사 역추적(저장만)
         print(f"✅ [시스템] 투매일 반등 섹터 알림 ({CAP_ALERT_HHMM[:2]}:{CAP_ALERT_HHMM[2:]}, 아침 {CAP_REMIND_HHMM[:2]}:{CAP_REMIND_HHMM[2:]}) 가동 성공!")
