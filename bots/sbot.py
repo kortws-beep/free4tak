@@ -558,6 +558,7 @@ class SBot:
             b = cur[1] if cur else None
             self._regime = (today, b)
             self._pause_reason = self._down_market_reason(cur)
+            self._regime_reason = self._pause_reason   # 국면 판단만(날씨판 방어는 매번 따로 덧씌움)
             if b is not None:
                 weak = WEAK_MARKET_RATIO < 1 and not market_regime.is_strong(b)
                 msg = (f"📏 시장 국면 {b:.0f}% ({cur[0]} 종가, 20일선 위 종목 비율) — "
@@ -1516,8 +1517,11 @@ class SBot:
         # ★ 11-17 대장 — 키키 관제 날씨판 '방어'면 국면이 괜찮아도 하락장처럼 1슬롯만(core/weather_control.py)
         try:
             import weather_control
-            if not getattr(self, "_pause_reason", "") and weather_control.today_weather(_read_state()) == "방어":
-                self._pause_reason = "하락장(키키 날씨판 방어)"
+            # ★ 12-01 버그: 아침 '방어'가 _pause_reason에 박혀 대장 !날씨해제 후에도 계속 쉼 → 매번 국면 판단에서 다시 계산
+            reason = getattr(self, "_regime_reason", getattr(self, "_pause_reason", ""))
+            if not reason and weather_control.today_weather(_read_state()) == "방어":
+                reason = "하락장(키키 날씨판 방어)"
+            self._pause_reason = reason
         except Exception as e:
             print(f"⚠️ [SWING] 날씨판 확인 오류(막지 않음): {e}")
         if getattr(self, "_pause_reason", ""):
