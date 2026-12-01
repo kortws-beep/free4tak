@@ -36,6 +36,7 @@ docs/reference/semi_map_part14.txt
 *.db-shm
 intelligence/kr_heatmap_groups.json
 intelligence/money_weather_done.txt
+intelligence/money_weather_final.txt
 intelligence/semi_pick_fin.json
 intelligence/semi_pick_high.json
 intelligence/morning_picks.json

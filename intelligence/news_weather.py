@@ -131,9 +131,12 @@ JSON만 답해: {{"score": 정수, "summary": "한두 문장", "events": [{{"tit
         return {"score": 0, "error": str(e)[:200]}
 
 
-def run(phase: int, now: datetime.datetime = None) -> dict:
+def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> dict:
+    """upto_now: ★ 12-02 대장 08:55 최종 판정 — 1차 창 끝을 07:00 대신 지금까지(늦게 올라온 세이브 마감 리포트·08시대 뉴스 포함)."""
     now = now or datetime.datetime.now()
     start, end = window(phase, now)
+    if upto_now and now > end:
+        end = now
     items = naver_news(start, end) + feature_news(start, end)
     mtn = mtn_summary(now.date().isoformat()) if phase == 1 else ""
     save = ""

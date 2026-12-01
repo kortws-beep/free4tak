@@ -988,6 +988,8 @@ async def execute_command(ctx, cmd: str):
 _money_weather_started = False
 MONEY_WEATHER_HHMM = "0710"
 MIDDAY_CHECK_HHMM = "1150"      # ★ 11-17 대장 2차 점검(미국 야간선물 반영) — 기록·표시만
+FINAL_WEATHER_HHMM = "0855"     # ★ 12-02 대장 "봇들은 본장에서 매수하니 08:55에 한 번 더 판정해 최종으로" (세이브 마감 07:36처럼 늦는 날)
+_MW_FINAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intelligence", "money_weather_final.txt")
 
 
 _MW_DONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "intelligence", "money_weather_done.txt")
@@ -1001,9 +1003,42 @@ def _mw_done_read() -> str:
         return ""
 
 
+def _read_txt(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+async def _weather_pipeline(day: str, final: bool = False):
+    """날씨판 한 바퀴: 글로벌 지표 → 1차 뉴스 → 날씨판 → AI 검토(조이기만) → 기록 → 봇 태세. 07:10·08:55(최종) 공용.
+    → (뉴스, 날씨판, AI 검토, 봇 행동). 대장 !날씨해제는 weather_control.apply가 그날 유지."""
+    import money_weather
+    n = await asyncio.to_thread(money_weather.collect)
+    print(f"🌦️ [자금날씨] 글로벌 지표 {n}줄 갱신" + (" (08:55 최종)" if final else ""))
+    # ★ 11-17 대장 "뉴스도 반영" — 1차 뉴스 층(전일 12:00~07:00, 최종 판정은 지금까지)을 먼저 판단해 날씨판에 넣음
+    import news_weather
+    nw = await asyncio.to_thread(news_weather.run, 1, None, final)
+    # ★ 11-17 2단계: 날씨판 계산·기록·채널 전송
+    import weather_board
+    b = await asyncio.to_thread(weather_board.board, day)
+    # ★ 11-17 대장 "키키에 동생(AI)이 능동 판단" — 키키 모델이 날씨판 검토, '더 조심'만 반영(풀기 X)
+    import weather_ai
+    rv = await asyncio.to_thread(weather_ai.review, b, 1)
+    b = weather_ai.apply_to_board(b, rv)
+    await asyncio.to_thread(weather_ai.save, day, 1, rv)
+    await asyncio.to_thread(weather_board.save_board, b)
+    # ★ 11-17 대장 "키키가 실질적인 관리" — 쉼=신규매수 정지, 방어=태세 축소, 보통·공격=자유(core/weather_control.py)
+    import weather_control
+    acts = await asyncio.to_thread(weather_control.apply, b)
+    return nw, b, rv, acts
+
+
 async def money_weather_collector():
     # ★ 11-25 재부팅·재시작 때 07:10 아침 날씨판이 다시 돌아(채널에 또 보내고 대장 해제를 덮어씀) — 한 날짜는 한 번만, 파일에 기억
     done_day = _mw_done_read()
+    final_day = _read_txt(_MW_FINAL)
     mid_day = ""
     while True:
         try:
@@ -1024,31 +1059,49 @@ async def money_weather_collector():
                 if ch:
                     await send_long(ch, money_weather.format_midday(m) + "\n" + news_weather.format_news(nw2) + "\n"
                                     + weather_ai.format_review(rv2, 2))
+            today = now.date().isoformat()
+            if (now.weekday() < 5 and now.strftime("%H%M") >= FINAL_WEATHER_HHMM and now.strftime("%H%M") < "1000"
+                    and done_day == today and final_day != today):
+                # ★ 12-02 대장 — 08:55 최종 판정(07:10 뒤 들어온 세이브 마감 리포트·뉴스 반영). 07:10이 돈 날만.
+                final_day = today
+                try:
+                    with open(_MW_FINAL, "w", encoding="utf-8") as f:
+                        f.write(today)
+                except OSError:
+                    pass
+                import news_weather
+                import weather_board
+                import weather_ai
+                import weather_control
+                from common_utils import read_state as _rs
+                _sb = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sbot_state.json")
+                _cb = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cbot_state.json")
+                before = (weather_control.today_weather(_rs(_sb, default={})), weather_control.today_weather(_rs(_cb, default={})))
+                nw, b, rv, acts = await _weather_pipeline(today, final=True)
+                after = (weather_control.today_weather(_rs(_sb, default={})), weather_control.today_weather(_rs(_cb, default={})))
+                ch = bot.get_channel(CHANNEL_ID)
+                if ch:
+                    if before == after:
+                        await send_long(ch, f"🗼 **08:55 최종 날씨** — 07:10과 같음: 주식 {after[0] or '-'} · 코인 {after[1] or '-'} "
+                                            f"(뉴스 {nw.get('n', 0)}건 · 재료: {', '.join(nw.get('sources') or []) or '-'})")
+                    else:
+                        await send_long(ch, f"🗼 **08:55 최종 날씨 — 바뀜** 주식 {before[0] or '-'}→{after[0] or '-'} · "
+                                            f"코인 {before[1] or '-'}→{after[1] or '-'}\n" + news_weather.format_news(nw) + "\n"
+                                        + weather_board.format_board(b) + "\n" + weather_ai.format_review(rv, 1) + "\n\n"
+                                        + weather_control.format_actions(acts)
+                                        + "\n(해제: `!날씨해제` · 주식만 `!날씨해제 주식` · 코인만 `!날씨해제 코인`)")
             if now.strftime("%H%M") >= MONEY_WEATHER_HHMM and done_day != now.date().isoformat():
-                import money_weather
-                n = await asyncio.to_thread(money_weather.collect)
                 done_day = now.date().isoformat()
                 try:
                     with open(_MW_DONE, "w", encoding="utf-8") as f:
                         f.write(done_day)
                 except OSError:
                     pass
-                print(f"🌦️ [자금날씨] 글로벌 지표 {n}줄 갱신")
-                # ★ 11-17 대장 "뉴스도 반영" — 1차 뉴스 층(전일 12:00~07:00)을 먼저 판단해 날씨판에 넣음
+                nw, b, rv, acts = await _weather_pipeline(done_day)
                 import news_weather
-                nw = await asyncio.to_thread(news_weather.run, 1)
-                # ★ 11-17 2단계: 날씨판 계산·기록·채널 전송(관찰만 — 봇 제어 안 함)
                 import weather_board
-                b = await asyncio.to_thread(weather_board.board, done_day)
-                # ★ 11-17 대장 "키키에 동생(AI)이 능동 판단" — 키키 모델이 날씨판 검토, '더 조심'만 반영(풀기 X)
                 import weather_ai
-                rv = await asyncio.to_thread(weather_ai.review, b, 1)
-                b = weather_ai.apply_to_board(b, rv)
-                await asyncio.to_thread(weather_ai.save, done_day, 1, rv)
-                await asyncio.to_thread(weather_board.save_board, b)
-                # ★ 11-17 대장 "키키가 실질적인 관리" — 쉼=신규매수 정지, 방어=태세 축소, 보통·공격=자유(core/weather_control.py)
                 import weather_control
-                acts = await asyncio.to_thread(weather_control.apply, b)
                 ch = bot.get_channel(CHANNEL_ID)
                 if ch:
                     await send_long(ch, news_weather.format_news(nw))
