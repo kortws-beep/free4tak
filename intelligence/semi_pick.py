@@ -134,6 +134,50 @@ def highs(names: set, days: int = LOOKBACK) -> dict:
         c.close()
 
 
+HIGH_CACHE = os.path.join(_HERE, "semi_pick_high.json")
+SISE = ("https://api.finance.naver.com/siseJson.naver?symbol={}&requestType=1&startTime={}&endTime={}&timeframe=day")
+
+
+def parse_sise_high(text: str):
+    """네이버 siseJson(수정주가) → 기간 최고 종가. 없으면 None."""
+    import re
+    closes = [int(m) for m in re.findall(r'\["\d{8}",\s*\d+,\s*\d+,\s*\d+,\s*(\d+)', text)]
+    return float(max(closes)) if closes else None
+
+
+def highs_adj(codes: list, get=None, today: str = None, days: int = LOOKBACK) -> dict:
+    """{code: 최근 약 6개월 최고 종가(수정주가)} — ★ 12-01 일봉 DB는 무상증자·분할 미수정이라 엘앤씨바이오가 -49%→-74%로
+    부풀려 나옴 → 네이버 수정주가로 바꿈(하루 한 번 파일 저장). 실패한 종목은 빠짐(호출부가 DB값으로 대신)."""
+    today = today or datetime.date.today().isoformat()
+    try:
+        with open(HIGH_CACHE, encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    if cache.get("date") != today:
+        cache = {"date": today, "data": {}}
+    end = datetime.date.fromisoformat(today)
+    start = (end - datetime.timedelta(days=int(days * 7 / 5) + 3)).strftime("%Y%m%d")
+    get = get or (lambda url: requests.get(url, headers=UA, timeout=8).content.decode("utf-8", "ignore"))
+    changed = False
+    for c in codes:
+        if c in cache["data"]:
+            continue
+        try:
+            cache["data"][c] = parse_sise_high(get(SISE.format(c, start, end.strftime("%Y%m%d"))))
+        except Exception as e:
+            print(f"⚠️ [반도체] {c} 고점 조회 실패: {e}")
+            cache["data"][c] = None
+        changed = True
+        time.sleep(0.1)
+    if changed:
+        tmp = HIGH_CACHE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False)
+        os.replace(tmp, HIGH_CACHE)
+    return {c: h for c, h in cache["data"].items() if h}
+
+
 def universe(groups: dict) -> dict:
     """{(code, name): [반도체 분야...]} — S7 대형주 제외."""
     import kr_heatmap
@@ -148,13 +192,16 @@ def universe(groups: dict) -> dict:
     return out
 
 
-def candidates(groups: dict = None, quotes: dict = None, fin: dict = None, hi: dict = None) -> list:
+def candidates(groups: dict = None, quotes: dict = None, fin: dict = None, hi: dict = None, uni_fn=None) -> list:
+    """uni_fn: 대상 고르는 함수(기본 반도체 소부장) — !반작용(counter_pick.py)은 AI 안 묻은 분야로 바꿔 씀."""
     import kr_heatmap
     groups = groups if groups is not None else kr_heatmap.load_groups()
-    uni = universe(groups)
+    uni = (uni_fn or universe)(groups)
     codes = sorted({c for c, _ in uni})
     quotes = quotes if quotes is not None else kr_heatmap.quotes(codes)
-    hi = hi if hi is not None else highs({n for _, n in uni})
+    if hi is None:
+        db_hi, adj = highs({n for _, n in uni}), highs_adj(codes)
+        hi = {n: adj.get(c) or db_hi.get(n) for c, n in uni}
     fin = fin if fin is not None else financials(codes)
     rows = []
     for (code, n), gs in uni.items():
@@ -204,13 +251,14 @@ def _op(r) -> str:
     return f"{r.get('y_this', '올해')}E 영업익 {r['op_this']:,.0f}억({yoy}, {r['op_diff']:+,.0f}억){q}"
 
 
-def format_rows(rows: list, hold: list = None, top: int = 8) -> str:
+def format_rows(rows: list, hold: list = None, top: int = 8, title: str = None, hold_label: str = "반도체") -> str:
     now = datetime.datetime.now().strftime("%H:%M")
     buy = [r for r in rows if r["dd"] <= BUY_DD]
     good = sorted([r for r in buy if grow_ok(r)], key=lambda r: -(r.get("op_diff") or 0))
     swap = [r for r in buy if not grow_ok(r)]
     watch = sorted([r for r in rows if BUY_DD < r["dd"] <= WATCH_DD and grow_ok(r)], key=lambda r: -(r.get("op_diff") or 0))
-    L = [f"🔬 **반도체 소부장 선별** {now} (김태성 전략 · 관심그룹 반도체 분야 {len(rows)}종목 · 6개월 고점 대비 · 매매는 대장 판단)"]
+    L = [(title or "🔬 **반도체 소부장 선별** {now} (김태성 전략 · 관심그룹 반도체 분야 {n}종목 · 6개월 고점 대비 · 매매는 대장 판단)")
+         .format(now=now, n=len(rows))]
     L.append(f"💎 **-50%↓ & 올해 영업이익 증가** — 추가매수 검토 ({len(good)}종목, 증가폭 큰 순)")
     L += [f"   {i}. **{r['name']}**({r['code']}) [{'·'.join(r['groups'][:2])}] 고점 대비 {r['dd']:.0f}% · {_op(r)}"
           + (f" · 오늘 {r['chg']:+.1f}%" if r.get("chg") is not None else "") for i, r in enumerate(good[:top], 1)] or ["   (없음)"]
@@ -219,7 +267,7 @@ def format_rows(rows: list, hold: list = None, top: int = 8) -> str:
     if watch:
         L.append(f"👀 -30~-50% & 이익 증가 — 지켜보기: " + ", ".join(f"{r['name']}({r['dd']:.0f}%)" for r in watch[:6]))
     if hold:
-        L.append("📒 **내 보유(리나 등록) 반도체**")
+        L.append(f"📒 **내 보유(리나 등록) {hold_label}**")
         for n, a, ep, p, loss, b, ok in hold:
             act = ("추가매수 검토" if ok else "교체 검토(이익 감소)") if b == "💎" else \
                   ("지켜보기" if b == "👀" else ("지수 반등 때 자연 회복 — 추가매수 불필요" if b == "🌱" else "보유"))
