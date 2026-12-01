@@ -48,7 +48,8 @@ class MorningPicks(unittest.TestCase):
         import tempfile
         import types
         d = tempfile.mkdtemp()
-        old = (M.OUT, M.counter_block, M.shield)
+        old = (M.OUT, M.counter_block, M.shield, M.HIST_DB)
+        M.HIST_DB = os.path.join(d, "h.db")
         saved = {k: sys.modules.get(k) for k in ("rubber_ball", "semi_pick", "kr_heatmap")}
         M.OUT = os.path.join(d, "p.json")
         sys.modules["rubber_ball"] = types.SimpleNamespace(candidates=lambda api=None: [{"name": "디아이", "code": "1"}])
@@ -63,8 +64,11 @@ class MorningPicks(unittest.TestCase):
             b = M.run(parts=("shield",))                        # 09:10 — 방패만 더함, 새벽 것 유지
             self.assertEqual((b["rubber"][0]["name"], b["counter"]["good"][0]["name"]), ("디아이", "HD현대중공업"))
             self.assertTrue(b.get("shield_at") and b.get("pre_at"))
+            import sqlite3
+            r = sqlite3.connect(M.HIST_DB).execute("SELECT rubber_n, counter_good, semi_good FROM picks").fetchone()
+            self.assertEqual(r, (1, 1, None))                   # 날짜별 개수 기록(반도체는 실패라 비움)
         finally:
-            M.OUT, M.counter_block, M.shield = old
+            M.OUT, M.counter_block, M.shield, M.HIST_DB = old
             for k, v in saved.items():
                 if v is None:
                     sys.modules.pop(k, None)

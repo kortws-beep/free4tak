@@ -124,7 +124,31 @@ def run(api=None, parts=ALL_PARTS) -> dict:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     os.replace(tmp, OUT)
+    save_history(out)
     return out
+
+
+HIST_DB = os.path.join(_HERE, "morning_picks_history.db")
+
+
+def save_history(d: dict, db: str = None) -> None:
+    """★ 12-02 대장 "데이터로 증명돼 가는 거니 신뢰성" — 후보 파일은 매일 덮어써 지난 기록이 없었음 → 날짜별로 통째 + 개수 저장.
+    개수 = '회복 온도계'(💎가 줄면 업종 회복 진행). 실패해도 조용히."""
+    import sqlite3
+    try:
+        c = sqlite3.connect(db or HIST_DB, timeout=10)
+        c.execute("CREATE TABLE IF NOT EXISTS picks (date TEXT PRIMARY KEY, rubber_n INTEGER, semi_good INTEGER, semi_watch INTEGER, "
+                  "counter_good INTEGER, counter_watch INTEGER, shield_avg REAL, ai_avg REAL, data TEXT, updated_at TEXT)")
+        n = lambda k, sub: len(((d.get(k) or {}).get(sub)) or []) if d.get(k) is not None else None
+        sh = d.get("shield") or {}
+        c.execute("INSERT OR REPLACE INTO picks VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  (d.get("date"), len(d["rubber"]) if d.get("rubber") is not None else None, n("semi", "good"), n("semi", "watch"),
+                   n("counter", "good"), n("counter", "watch"), sh.get("avg"), sh.get("ai"),
+                   json.dumps(d, ensure_ascii=False), datetime.datetime.now().isoformat(timespec="seconds")))
+        c.commit()
+        c.close()
+    except Exception as e:
+        print(f"⚠️ [오늘의 후보] 기록 저장 실패: {e}")
 
 
 def load() -> dict:
