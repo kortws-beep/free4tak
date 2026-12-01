@@ -84,6 +84,20 @@ def anchor_report(get=None) -> str:
     return "\n".join(L)
 
 
+ANCHOR_ALERT = 5.0     # ★ 12-02 대장 "블룸이 뜨면 다음 날 관심 갖고 들어가는 거지" — 닻이 ±5% 넘게 움직인 날만 아침 알림
+
+
+def anchor_alert(get=None, th: float = ANCHOR_ALERT) -> str:
+    """어젯밤 미국 닻이 ±th% 넘게 움직였으면 리나 아침 DM 문구, 아니면 ''."""
+    L = []
+    for t, a in STOCK_ANCHORS.items():
+        m = last_move(daily(t, get=get))
+        if m and abs(m[1]) >= th:
+            L.append(f"{'⭐' if m[1] > 0 else '🔻'} **{a['name']}**({t}) {m[1]:+.1f}% ({m[0]}) → 오늘 "
+                     f"{'관심' if m[1] > 0 else '조심'}: {', '.join(n for _, n in a['kr'])}")
+    return ("⚓ **미국 닻 알림** (어젯밤 ±%.0f%%↑ — 대장 분류 관련주)\n" % th + "\n".join(L)) if L else ""
+
+
 _cache = {"t": 0, "data": None}
 
 

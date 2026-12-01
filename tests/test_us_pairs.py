@@ -63,6 +63,10 @@ class Anchors(unittest.TestCase):
         get = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
                                                   "indicators": {"quote": [{"close": [100.0, 118.0]}]}}]}}
         self.assertIn("+18.00%", U.anchor_report(get=get))
+        self.assertIn("오늘 관심: 비나텍", U.anchor_alert(get=get))          # ±5%↑ 날만 알림
+        calm = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
+                                                   "indicators": {"quote": [{"close": [100.0, 103.0]}]}}]}}
+        self.assertEqual(U.anchor_alert(get=calm), "")
 
 
 if __name__ == "__main__":

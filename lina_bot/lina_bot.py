@@ -2501,6 +2501,36 @@ async def before_capitulation_alert_loop():
 _nul_state = {}
 
 
+_anchor_state = {"date": ""}
+
+
+@tasks.loop(minutes=1)
+async def us_anchor_alert_loop():
+    """★ 12-02 대장 '블룸이 뜨면 다음 날 관심' — 거래일 07:20 하루 한 번, 미국 닻이 ±5%↑면 관련주 DM(조용한 날은 안 보냄)."""
+    if not _is_trading_day():
+        return
+    now = datetime.datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    if _anchor_state["date"] == today or now.strftime("%H%M") < "0720" or now.strftime("%H%M") > "1000":
+        return
+    _anchor_state["date"] = today
+    try:
+        import us_pairs
+        msg = await asyncio.to_thread(us_pairs.anchor_alert)
+        if msg:
+            channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+            await send_safe_message(channel, msg)
+        else:
+            print(f"⚓ [미국 닻] {today} 크게 움직인 닻 없음")
+    except Exception as e:
+        print(f"⚠️ [미국 닻] 오류: {e}")
+
+
+@us_anchor_alert_loop.before_loop
+async def before_us_anchor_alert_loop():
+    await client.wait_until_ready()
+
+
 _kar_state = {"date": ""}
 
 
@@ -3364,6 +3394,8 @@ async def on_ready():
             event_hub_loop.start()           # ★ 11-28 이벤트 수집(세이브티커·MTN) → 📅 달력
         if not kiwoom_auto_register_loop.is_running():
             kiwoom_auto_register_loop.start()  # ★ 12-01 08:00 키움 -10% 안 미등록 → 리나 자동 등록
+        if not us_anchor_alert_loop.is_running():
+            us_anchor_alert_loop.start()       # ★ 12-02 07:20 미국 닻 ±5%↑ → 관련주 DM
         if not save_alert_trace_loop.is_running():
             save_alert_trace_loop.start()    # ★ 12-01 세이브 알림 듣기 + 원래 기사 역추적(저장만)
         print(f"✅ [시스템] 투매일 반등 섹터 알림 ({CAP_ALERT_HHMM[:2]}:{CAP_ALERT_HHMM[2:]}, 아침 {CAP_REMIND_HHMM[:2]}:{CAP_REMIND_HHMM[2:]}) 가동 성공!")
