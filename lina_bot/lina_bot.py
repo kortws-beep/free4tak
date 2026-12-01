@@ -1645,6 +1645,9 @@ async def _build_momentum_picks(session: str) -> str:
     return await asyncio.to_thread(_build_momentum_picks_sync, session, mbn_text)
 
 
+_kiwoom_hold_n = {"n": 0}      # ★ 12-02 키움 자동 해제 — 지난번 잔고 종목 수(응답 잘림 감지용)
+
+
 @tasks.loop(minutes=1)
 async def manual_watch_trailing_loop():
     """!리나등록으로 등록된 종목의 트레일링스탑을 매분 체크.
@@ -1685,12 +1688,27 @@ async def manual_watch_trailing_loop():
     #   잔고에 2번 연속 없으면 '대장이 판 걸로 보고' 자동 해제. 잔고 조회 실패·빈 응답이면 판단 안 함(오해제 방지),
     #   등록 5분 안 된 종목은 체결 반영 지연일 수 있어 건너뜀. 3분 중 '나머지 1'분에만 — 0분(3의 배수)엔 sbot_exit_watch가
     #   스윙 계좌 잔고를 봐서 원장 초당 한도에 걸렸던 이력(11-14)이 있어 피함. 키움은 신용·융자 잔고가 섞여 이번엔 제외.
+    #   ★ 12-02 대장 "키움 API 무리 안 가면 해도 돼" — 키움도 같은 방식(3분에 한 번 = 하루 약 140번, 가벼움). 신용·융자 섞임은
+    #   11-12 holdings() 합산으로 해결됨. 추가 안전: 키움 잔고 종목 수가 지난번 절반 밑으로 확 줄면(응답 잘림 의심) 판단 안 함.
     held_by_acct = {}
     if kst_now.minute % 3 == 1:
-        for _a in ("daybot", "swing"):
-            if any(isinstance(_w, dict) and _w.get("account") == _a for _w in watches.values()):
+        for _a in ("daybot", "swing", "kiwoom"):
+            if any(isinstance(_w, dict) and (_w.get("account") or "kiwoom") == _a for _w in watches.values()):
                 try:
-                    _p = await asyncio.to_thread((api if _a == "daybot" else _kis_for("swing")).get_current_positions, True)
+                    if _a == "kiwoom":
+                        from kiwoom_api import KiwoomAPI
+                        _p = await asyncio.to_thread(KiwoomAPI().holdings)
+                        _p = {c: h for c, h in (_p or {}).items() if int(h.get("qty") or 0) > 0}
+                        _prev_n = _kiwoom_hold_n.get("n") or 0
+                        if _p and _prev_n and len(_p) < _prev_n / 2:
+                            print(f"⚠️ [리나등록 추적] 키움 잔고 {_prev_n}→{len(_p)}종목 급감 — 응답 잘림 의심, 자동 해제 판단 건너뜀")
+                            _kiwoom_hold_n["n"] = len(_p)
+                            held_by_acct[_a] = None
+                            continue
+                        if _p:
+                            _kiwoom_hold_n["n"] = len(_p)
+                    else:
+                        _p = await asyncio.to_thread((api if _a == "daybot" else _kis_for("swing")).get_current_positions, True)
                     held_by_acct[_a] = _p if _p else None
                 except Exception as e:
                     print(f"⚠️ [리나등록 추적] {_a} 잔고 확인 실패 — 자동 해제 판단 건너뜀: {e}")
@@ -1700,7 +1718,7 @@ async def manual_watch_trailing_loop():
     changed_codes = set()
     for key, w in list(watches.items()):
         code = _wcode(key, w)
-        _held = held_by_acct.get(w.get("account", "kiwoom"))
+        _held = held_by_acct.get(w.get("account") or "kiwoom")
         if _held is not None:
             try:
                 if code in _held:
