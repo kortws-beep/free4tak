@@ -30,7 +30,9 @@ class Alerts(unittest.TestCase):
         self.assertEqual(got[0][1], "SAVE PICK - 종합 뉴스")
         now = datetime.datetime(2026, 12, 1, 21, 7)
         ids = [A.save_alert(*g, db=DB, now=now) for g in got]
-        self.assertEqual(sum(1 for i in ids if i), 1)                       # 30초 안 같은 알림은 하나
+        self.assertEqual(sum(1 for i in ids if i), 1)                       # 같은 알림은 하나
+        self.assertIsNone(A.save_alert(*got[0], db=DB, now=now + datetime.timedelta(minutes=12)))   # 세이브 재발송(12분 뒤)도 하나
+        self.assertIsNotNone(A.save_alert(*got[0], db=DB, now=now + datetime.timedelta(days=1)))    # 다음 날 같은 제목은 새로
         r = sqlite3.connect(DB).execute("SELECT headline, kind, rumor, traced FROM alerts").fetchone()
         self.assertEqual(r, ("(카더라) SK하이닉스, 미국 D램 공장 12월 착공 추진", "뉴스", 1, 0))
         self.assertIsNone(A.save_alert("Google Chrome", "메일", "새 메일", db=DB, now=now))   # 세이브 아님

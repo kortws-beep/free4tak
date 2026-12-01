@@ -74,13 +74,16 @@ def parse_monitor(lines) -> list:
     return out
 
 
+DUP_SEC = 6 * 3600
+
+
 def headline_of(summary: str, body: str) -> str:
     lines = [x.strip() for x in (body or "").splitlines() if x.strip() and "saveticker.com" not in x]
     return " ".join(lines) or (summary or "")
 
 
 def save_alert(app, summary, body, db: str = None, now: datetime.datetime = None):
-    """세이브 알림만 저장(30초 안 같은 내용은 하나). 반환: 새 alert id 또는 None."""
+    """세이브 알림만 저장(같은 제목 6시간 안이면 하나). 반환: 새 alert id 또는 None."""
     if "saveticker" not in (body or "") and not (summary or "").startswith("SAVE"):
         return None
     now = now or datetime.datetime.now()
@@ -89,8 +92,10 @@ def save_alert(app, summary, body, db: str = None, now: datetime.datetime = None
     kind = "세이브 자체" if SELF_REPORT.search(head) else "뉴스"
     c = _conn(db)
     try:
-        r = c.execute("SELECT id, ts FROM alerts WHERE summary=? AND body=? ORDER BY id DESC LIMIT 1", (summary, body)).fetchone()
-        if r and (now - datetime.datetime.fromisoformat(r[1])).total_seconds() < 30:
+        # ★ 12-01 세이브가 같은 소식을 5~15분 뒤 한 번 더 보냄(첫날 46건 중 22건이 재발송) → 같은 제목은 6시간 안이면 하나
+        #   (매일 오는 '금일 백악관 일정' 같은 제목은 다음 날엔 새로 저장)
+        r = c.execute("SELECT id, ts FROM alerts WHERE headline=? ORDER BY id DESC LIMIT 1", (head,)).fetchone()
+        if r and (now - datetime.datetime.fromisoformat(r[1])).total_seconds() < DUP_SEC:
             return None
         cur = c.execute("INSERT INTO alerts (ts, app, summary, body, headline, kind, rumor, traced) VALUES (?,?,?,?,?,?,?,?)",
                         (now.isoformat(timespec="seconds"), app, summary, body, head, kind, rumor, 1 if kind != "뉴스" else 0))
