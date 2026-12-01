@@ -211,7 +211,7 @@ def candidates(groups: dict = None, quotes: dict = None, fin: dict = None, hi: d
             continue
         h = max(h, price)
         f = fin.get(code) or {}
-        rows.append({"code": code, "name": n, "groups": gs, "price": price, "chg": q.get("chg"),
+        rows.append({"code": code, "name": n, "groups": gs, "price": price, "chg": q.get("chg"), "cap": q.get("cap"),
                      "high": h, "dd": (price / h - 1) * 100, **f})
     rows.sort(key=lambda r: r["dd"])
     return rows

@@ -85,6 +85,17 @@ class MorningPicks(unittest.TestCase):
         self.assertIn("🆕", M.brief(d))
         self.assertNotIn("🆕", M.brief(M.mark_new({"semi": {"good": [{"code": "1"}]}}, {})))   # 첫 기록 날은 표시 안 함
 
+    def test_new_tags_leader_and_cluster(self):
+        rows = [{"code": "A", "name": "대장", "groups": ["조선"], "cap": 100, "dd": -60, "op_this": 10, "op_last": 5, "op_diff": 5},
+                {"code": "B", "name": "둘째", "groups": ["조선"], "cap": 50, "dd": -55, "op_this": 10, "op_last": 5, "op_diff": 4},
+                {"code": "C", "name": "혼자", "groups": ["화장품"], "cap": 10, "dd": -52, "op_this": 10, "op_last": 5, "op_diff": 3},
+                {"code": "D", "name": "화장대장", "groups": ["화장품"], "cap": 90, "dd": -10, "op_this": 10, "op_last": 5, "op_diff": 1}]
+        d = {"date": "2026-12-03", "counter": M.value_block(rows)}
+        M.mark_new(d, {"counter": {"good": [], "all_good": []}})
+        tags = {r["name"]: r.get("new_tags") for r in d["counter"]["good"]}
+        self.assertEqual(tags["대장"], ["⚠️ 조선 대장", "조선 2개 동시"])
+        self.assertEqual(tags["혼자"], [])                    # 화장품 대장(D)은 💎 아님 → 2등주 혼자 = 반등 실마리 쪽
+
     def test_picks_view_backticks_balanced(self):
         # ★ 12-02 새벽 표시 문구 고치다 백틱 하나 남아 페이지 전체가 '불러오는 중…'에서 멈춤 → 짝 맞는지 확인
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "interface"))

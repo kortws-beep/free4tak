@@ -63,7 +63,14 @@ def value_block(rows: list) -> dict:
     good = sorted([r for r in rows if r["dd"] <= semi_pick.BUY_DD and semi_pick.grow_ok(r)], key=lambda r: -(r.get("op_diff") or 0))
     watch = sorted([r for r in rows if semi_pick.BUY_DD < r["dd"] <= semi_pick.WATCH_DD and semi_pick.grow_ok(r)],
                    key=lambda r: -(r.get("op_diff") or 0))
-    pick = lambda r: {k: r.get(k) for k in ("name", "code", "groups", "dd", "op_this", "op_yoy", "op_diff", "y_this", "chg")}
+    # ★ 12-02 대장 "그 섹터 대장이면 섹터가 무너질 거란 분석도" — 분야(관심그룹) 안 시가총액 1등 표시
+    top = {}
+    for r in rows:
+        for g in r.get("groups") or []:
+            if (r.get("cap") or 0) > (top.get(g) or (None, 0))[1]:
+                top[g] = (r.get("code"), r.get("cap") or 0)
+    pick = lambda r: {**{k: r.get(k) for k in ("name", "code", "groups", "dd", "op_this", "op_yoy", "op_diff", "y_this", "chg")},
+                      "leader": [g for g in r.get("groups") or [] if top.get(g, (None,))[0] == r.get("code")]}
     return {"good": [pick(r) for r in good[:8]], "all_good": [r.get("code") for r in good],
             "swap": [pick(r) for r in rows if r["dd"] <= semi_pick.BUY_DD and not semi_pick.grow_ok(r)][:6],
             "watch": [pick(r) for r in watch[:6]],
@@ -152,10 +159,19 @@ def mark_new(d: dict, prev: dict = None) -> dict:
         # 화면엔 8개만이라 '전체 💎 코드'(all_good)로 비교 — 순위 밖으로 밀렸다 돌아온 걸 새 진입으로 오해 안 하게
         before = set(prev[k].get("all_good") or [r.get("code") for r in prev[k].get("good") or []])
         blk["new"] = []
+        newg = {}
         for r in blk.get("good") or []:
             r["new"] = r.get("code") not in before
             if r["new"]:
-                blk["new"].append(r.get("name"))
+                for g in r.get("groups") or []:
+                    newg[g] = newg.get(g, 0) + 1
+        # 해석 재료(대장): 대장주 진입 = 섹터 붕괴 경고 쪽 / 같은 분야 여러 개 동시 = 섹터 문제 / 2~3등주 혼자 = 반등 실마리 쪽
+        for r in blk.get("good") or []:
+            if r.get("new"):
+                tags = [f"⚠️ {g} 대장" for g in r.get("leader") or []]
+                tags += [f"{g} {newg[g]}개 동시" for g in r.get("groups") or [] if newg.get(g, 0) >= 2]
+                r["new_tags"] = tags
+                blk["new"].append(r.get("name") + (f"({' · '.join(tags)})" if tags else ""))
     return d
 
 
