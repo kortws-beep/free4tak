@@ -2538,13 +2538,24 @@ async def morning_picks_loop():
     try:
         import market_hours
         import morning_picks
-        if datetime.datetime.now(KST).strftime("%H%M") < market_hours.shifted(morning_picks.RUN_HHMM):
+        hhmm = datetime.datetime.now(KST).strftime("%H%M")
+        saved = morning_picks.load()
+        # ★ 12-02 대장 "전일 종가 기준이면 프리장 전에" — 06:00 고무공·반도체·반작용 미리(조용히, 대시보드만)
+        if (morning_picks.PRE_HHMM <= hhmm < market_hours.shifted(morning_picks.RUN_HHMM)
+                and not (saved.get("date") == today and saved.get("pre_at")) and _picks_state.get("pre") != today):
+            _picks_state["pre"] = today
+            await asyncio.to_thread(morning_picks.run, None, morning_picks.PRE_PARTS)
+            print(f"🎯 [오늘의 후보] {today} 새벽 계산(고무공·반도체·반작용) — 방패는 09:10")
             return
-        if morning_picks.load().get("date") == today:         # 재시작해도 하루 한 번
+        if hhmm < market_hours.shifted(morning_picks.RUN_HHMM):
+            return
+        if saved.get("date") == today and saved.get("shield_at"):          # 재시작해도 하루 한 번
             _picks_state["date"] = today
             return
         _picks_state["date"] = today
-        d = await asyncio.to_thread(morning_picks.run)
+        # 09:10: 새벽 계산이 있으면 방패만, 없으면(리나가 꺼져 있었으면) 넷 다
+        parts = ("shield",) if (saved.get("date") == today and saved.get("pre_at")) else morning_picks.ALL_PARTS
+        d = await asyncio.to_thread(morning_picks.run, None, parts)
         channel = await client.fetch_channel(REPORT_CHANNEL_ID)
         await send_safe_message(channel, morning_picks.brief(d))
     except Exception as e:

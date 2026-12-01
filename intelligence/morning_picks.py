@@ -76,30 +76,50 @@ def counter_block() -> dict:
     return value_block(counter_pick.candidates())
 
 
-def run(api=None) -> dict:
-    """세 가지 계산 → 파일 저장 → 결과 dict. 하나가 실패해도 나머지는 저장."""
+PRE_HHMM = "0600"           # ★ 12-02 대장 — 고무공·반도체·반작용은 전일 종가 기준이라 새벽(06:00)에 미리
+PRE_PARTS = ("rubber", "semi", "counter")
+ALL_PARTS = PRE_PARTS + ("shield",)
+
+
+def run(api=None, parts=ALL_PARTS) -> dict:
+    """parts 계산 → 파일 저장(같은 날 기록이면 합침) → 결과 dict. 하나가 실패해도 나머지는 저장.
+    ★ 12-02 대장 "전일 종가 기준이면 프리장 전에(06시 한가할 때)": 06:00에 고무공·반도체·반작용(일봉·재무 기준),
+      09:10엔 방패만(오늘 분야 등락이 필요 — 장 열려야 의미) 더해 DM 한 줄."""
     import kr_heatmap
-    out = {"date": datetime.date.today().isoformat(), "at": datetime.datetime.now().strftime("%H:%M")}
-    try:
-        import rubber_ball
-        rows = rubber_ball.candidates(api=api)
-        out["rubber"] = [{k: r.get(k) for k in ("name", "code", "groups", "dd1m", "r3m", "rb_avg", "rb_hit", "mat", "chg")}
-                         for r in rows[:10]]
-    except Exception as e:
-        out["rubber_err"] = str(e)
-    try:
-        import semi_pick
-        out["semi"] = value_block(semi_pick.candidates())
-    except Exception as e:
-        out["semi_err"] = str(e)
-    try:
-        out["counter"] = counter_block()
-    except Exception as e:
-        out["counter_err"] = str(e)
-    try:
-        out["shield"] = shield(kr_heatmap.build(force=True))
-    except Exception as e:
-        out["shield_err"] = str(e)
+    today = datetime.date.today().isoformat()
+    now = datetime.datetime.now().strftime("%H:%M")
+    prev = load()
+    out = prev if prev.get("date") == today else {"date": today}
+    out["at"] = now
+    if set(parts) >= set(PRE_PARTS):
+        out["pre_at"] = now
+    for k in parts:
+        out.pop(f"{k}_err", None)
+    if "rubber" in parts:
+        try:
+            import rubber_ball
+            rows = rubber_ball.candidates(api=api)
+            out["rubber"] = [{k: r.get(k) for k in ("name", "code", "groups", "dd1m", "r3m", "rb_avg", "rb_hit", "mat", "chg")}
+                             for r in rows[:10]]
+        except Exception as e:
+            out["rubber_err"] = str(e)
+    if "semi" in parts:
+        try:
+            import semi_pick
+            out["semi"] = value_block(semi_pick.candidates())
+        except Exception as e:
+            out["semi_err"] = str(e)
+    if "counter" in parts:
+        try:
+            out["counter"] = counter_block()
+        except Exception as e:
+            out["counter_err"] = str(e)
+    if "shield" in parts:
+        try:
+            out["shield"] = shield(kr_heatmap.build(force=True))
+            out["shield_at"] = now
+        except Exception as e:
+            out["shield_err"] = str(e)
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)

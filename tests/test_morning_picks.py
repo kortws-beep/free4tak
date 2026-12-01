@@ -44,5 +44,33 @@ class MorningPicks(unittest.TestCase):
                          (["가"], ["나"], ["다"]))
 
 
+    def test_run_parts_merge(self):
+        import tempfile
+        import types
+        d = tempfile.mkdtemp()
+        old = (M.OUT, M.counter_block, M.shield)
+        saved = {k: sys.modules.get(k) for k in ("rubber_ball", "semi_pick", "kr_heatmap")}
+        M.OUT = os.path.join(d, "p.json")
+        sys.modules["rubber_ball"] = types.SimpleNamespace(candidates=lambda api=None: [{"name": "디아이", "code": "1"}])
+        sys.modules["semi_pick"] = types.SimpleNamespace(candidates=lambda: (_ for _ in ()).throw(RuntimeError("x")))
+        M.counter_block = lambda: {"good": [{"name": "HD현대중공업"}]}
+        M.shield = lambda data=None: {"groups": []}
+        sys.modules["kr_heatmap"] = types.SimpleNamespace(build=lambda force=True: {})
+        try:
+            a = M.run(parts=M.PRE_PARTS)                       # 06:00 새벽 — 방패 없음
+            self.assertTrue(a.get("pre_at") and "shield" not in a and a["rubber"][0]["name"] == "디아이")
+            self.assertIn("semi_err", a)                        # 하나 실패해도 나머지 저장
+            b = M.run(parts=("shield",))                        # 09:10 — 방패만 더함, 새벽 것 유지
+            self.assertEqual((b["rubber"][0]["name"], b["counter"]["good"][0]["name"]), ("디아이", "HD현대중공업"))
+            self.assertTrue(b.get("shield_at") and b.get("pre_at"))
+        finally:
+            M.OUT, M.counter_block, M.shield = old
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+
 if __name__ == "__main__":
     unittest.main()
