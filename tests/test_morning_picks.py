@@ -72,5 +72,13 @@ class MorningPicks(unittest.TestCase):
                     sys.modules[k] = v
 
 
+    def test_picks_view_backticks_balanced(self):
+        # ★ 12-02 새벽 표시 문구 고치다 백틱 하나 남아 페이지 전체가 '불러오는 중…'에서 멈춤 → 짝 맞는지 확인
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "interface"))
+        import picks_view
+        js = picks_view.HTML.split("<script>")[1]
+        self.assertEqual(js.count("`") % 2, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
