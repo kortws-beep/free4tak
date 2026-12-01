@@ -1,5 +1,5 @@
 """
-morning_picks.py — 아침 09:10 '오늘의 후보' 한 장: 고무공 · 반도체(김태성) · 방패 (2026-11-26, 대장)
+morning_picks.py — 아침 09:10 '오늘의 후보' 한 장: 고무공 · 반도체(김태성) · 반작용 · 방패 (2026-11-26, 대장)
 ================================================================
 [이 파일이 하는 일 — 비개발자용 설명]
 대장: "!고무공, !반도체, !방패에서 오늘 나오는 종목들을 대시보드에 한 세션으로 만들어 아침 9시 10분쯤 보여주면 좋겠다 —
@@ -7,6 +7,7 @@ morning_picks.py — 아침 09:10 '오늘의 후보' 한 장: 고무공 · 반�
 대시보드 🎯 후보 탭이 그 파일을 보여줌. 리나 DM에도 짧게 한 번(상위 몇 개만).
   · 🏀 고무공: intelligence/rubber_ball.py (3개월 주도 유지 & 1개월 고점 -15%↓, 되돌림 성격 순)
   · 🔬 반도체: intelligence/semi_pick.py (소부장 6개월 고점 -50%↓ & 올해 영업이익 증가, 교체 후보, 내 보유 판정)
+  · ⚖️ 반작용: intelligence/counter_pick.py (AI 안 묻은 분야에 반도체와 같은 기준 — 12-01 대장 "연속 상승 때 방어용")
   · 🛡️ 방패: 대장 관심그룹 '방패_' 분야 — 오늘 분야 등락·종목별 등락, AI 분야 평균과 비교(AI 빠지는데 방패 버티면 헤지 작동 중)
 매매 신호 아님 — 대장 판단 재료. 저장: intelligence/morning_picks.json(덮어씀)
 실행(수동): venv/bin/python intelligence/morning_picks.py
@@ -56,6 +57,25 @@ def format_shield(s: dict) -> str:
     return "\n".join(L)
 
 
+def value_block(rows: list) -> dict:
+    """!반도체·!반작용 공통 — 💎(고점 -50%↓ & 이익 증가)·교체 후보·내 보유 + 👀 지켜보기."""
+    import semi_pick
+    good = sorted([r for r in rows if r["dd"] <= semi_pick.BUY_DD and semi_pick.grow_ok(r)], key=lambda r: -(r.get("op_diff") or 0))
+    watch = sorted([r for r in rows if semi_pick.BUY_DD < r["dd"] <= semi_pick.WATCH_DD and semi_pick.grow_ok(r)],
+                   key=lambda r: -(r.get("op_diff") or 0))
+    pick = lambda r: {k: r.get(k) for k in ("name", "code", "groups", "dd", "op_this", "op_yoy", "op_diff", "y_this", "chg")}
+    return {"good": [pick(r) for r in good[:8]],
+            "swap": [pick(r) for r in rows if r["dd"] <= semi_pick.BUY_DD and not semi_pick.grow_ok(r)][:6],
+            "watch": [pick(r) for r in watch[:6]],
+            "hold": [list(h) for h in semi_pick.holdings_view(rows)]}
+
+
+def counter_block() -> dict:
+    """★ 12-01 대장 — ⚖️ 반작용(AI 안 묻은 분야, intelligence/counter_pick.py): '오늘처럼 연속 상승 때 방어용'."""
+    import counter_pick
+    return value_block(counter_pick.candidates())
+
+
 def run(api=None) -> dict:
     """세 가지 계산 → 파일 저장 → 결과 dict. 하나가 실패해도 나머지는 저장."""
     import kr_heatmap
@@ -69,14 +89,13 @@ def run(api=None) -> dict:
         out["rubber_err"] = str(e)
     try:
         import semi_pick
-        rows = semi_pick.candidates()
-        good = sorted([r for r in rows if r["dd"] <= semi_pick.BUY_DD and semi_pick.grow_ok(r)], key=lambda r: -(r.get("op_diff") or 0))
-        pick = lambda r: {k: r.get(k) for k in ("name", "code", "groups", "dd", "op_this", "op_yoy", "op_diff", "y_this", "chg")}
-        out["semi"] = {"good": [pick(r) for r in good[:8]],
-                       "swap": [pick(r) for r in rows if r["dd"] <= semi_pick.BUY_DD and not semi_pick.grow_ok(r)][:6],
-                       "hold": [list(h) for h in semi_pick.holdings_view(rows)]}
+        out["semi"] = value_block(semi_pick.candidates())
     except Exception as e:
         out["semi_err"] = str(e)
+    try:
+        out["counter"] = counter_block()
+    except Exception as e:
+        out["counter_err"] = str(e)
     try:
         out["shield"] = shield(kr_heatmap.build(force=True))
     except Exception as e:
@@ -104,7 +123,8 @@ def brief(d: dict) -> str:
     ai = s.get("ai")
     strong = sum(1 for g in s.get("groups") or [] if ai is not None and g.get("chg_w") is not None and g["chg_w"] > ai)
     return (f"🎯 오늘의 후보 {d.get('at', '')} — 고무공: {yn(len(d.get('rubber') or []))} · "
-            f"반도체: {yn(len((d.get('semi') or {}).get('good') or []))} · 방패: {yn(strong)} (대시보드 🎯 후보)")
+            f"반도체: {yn(len((d.get('semi') or {}).get('good') or []))} · 반작용: {yn(len((d.get('counter') or {}).get('good') or []))} · "
+            f"방패: {yn(strong)} (대시보드 🎯 후보)")
 
 
 if __name__ == "__main__":

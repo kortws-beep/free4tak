@@ -33,6 +33,15 @@ class MorningPicks(unittest.TestCase):
         self.assertIn("반도체: 있음(1)", b)
         self.assertIn("방패: 있음(2)", b)          # 두 방패 분야 모두 AI(-3.1%)보다 강함
         self.assertIn("고무공: 없음", M.brief({"rubber": [], "semi": {}, "shield": {}}))
+        self.assertIn("반작용: 있음(2)", M.brief({"counter": {"good": [{"name": "HD현대중공업"}, {"name": "한화오션"}]}}))
+
+    def test_value_block(self):
+        rows = [{"name": "가", "code": "1", "dd": -60, "op_this": 10, "op_last": 5, "op_diff": 5},
+                {"name": "나", "code": "2", "dd": -60, "op_this": -1, "op_last": 5, "op_diff": -6},
+                {"name": "다", "code": "3", "dd": -40, "op_this": 10, "op_last": 5, "op_diff": 5}]
+        b = M.value_block(rows)
+        self.assertEqual(([r["name"] for r in b["good"]], [r["name"] for r in b["swap"]], [r["name"] for r in b["watch"]]),
+                         (["가"], ["나"], ["다"]))
 
 
 if __name__ == "__main__":

@@ -2483,8 +2483,6 @@ async def before_capitulation_alert_loop():
 _nul_state = {}
 
 
-# ★ 11-26 대장 "!고무공·!반도체·!방패 오늘 종목을 대시보드 한 세션으로 아침 9시 10분쯤 — 바쁘면 잊어먹고 지나갈 수 있거든"
-#   거래일 09:10(특별일은 밀림)에 한 번 계산·저장(intelligence/morning_picks.json) → 대시보드 🎯 후보 탭 + DM 짧게
 _kar_state = {"date": ""}
 
 
@@ -2525,6 +2523,8 @@ async def before_kiwoom_auto_register_loop():
     await client.wait_until_ready()
 
 
+# ★ 11-26 대장 "!고무공·!반도체·!방패 오늘 종목을 대시보드 한 세션으로 아침 9시 10분쯤 — 바쁘면 잊어먹고 지나갈 수 있거든"
+#   거래일 09:10(특별일은 밀림)에 한 번 계산·저장(intelligence/morning_picks.json) → 대시보드 🎯 후보 탭 + DM 짧게
 _picks_state = {"date": ""}
 
 
