@@ -160,5 +160,16 @@ class KisBrokerTest(unittest.TestCase):
         self.assertIn("한투(데이봇 계좌)", r["msgs"][0])
 
 
+
+class StopAlertOnce(unittest.TestCase):
+    def test_stop_alert_marks_changed_once(self):
+        # ★ 12-02 일진전기: 손절선 근처에서 매분 알림 — changed가 덮어써져 stop_alert_day 저장 안 되던 버그
+        w = {"name": "일진전기", "entry_price": 75775.0, "qty": 80, "stage": 0, "peak_price": None, "stop_alert": 64409}
+        r1 = A.handle("103590", w, 64300.0, "1145", "1202")
+        self.assertEqual(len(r1["msgs"]), 1)
+        self.assertTrue(r1["changed"])                     # 저장해야 하루 한 번이 지켜짐
+        r2 = A.handle("103590", w, 64400.0, "1146", "1202")
+        self.assertEqual(r2["msgs"], [])                    # 같은 날 다시 안 울림
+
 if __name__ == "__main__":
     unittest.main()

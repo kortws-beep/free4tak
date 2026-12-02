@@ -198,7 +198,9 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
                            + " · 자동 매도 아님, 판단은 대장 🐍🚧")
     before = (w.get("peak_price"), w.get("stage"))
     act = step(w, price)
-    out["changed"] = before != (w.get("peak_price"), w.get("stage"))
+    # ★ 12-02 버그: 위 손절선 알림의 changed=True를 여기서 덮어써 stop_alert_day가 저장 안 됨 → 손절선 근처에서 매분 알림 반복
+    #   (일진전기 11:4x 10번 넘게) → 덮어쓰지 말고 합침
+    out["changed"] = out["changed"] or before != (w.get("peak_price"), w.get("stage"))
     # ★ 11-20 대장 '널뛰기장' 규칙 — `널`로 등록한 종목은 산 날 다음 거래일부터 15:10(장시간 밀리는 날은 그만큼)에
     #   손익 상관없이 남은 물량 전부 정리(오버나잇 금지). 일반 규칙(+3% 추적·고점-4%)은 반등일 +3~4%에선 안 팔려서
     #   이 시각 정리가 있어야 규칙이 완성됨(대장 "꼭 넣어야 이걸 만드는 이유에 부합").
