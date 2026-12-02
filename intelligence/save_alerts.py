@@ -113,18 +113,43 @@ def listen_forever(stop: threading.Event = None):
             p = subprocess.Popen(["dbus-monitor", "--session", RULE], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                  text=True, env=env)
             block = []
-            for ln in p.stdout:
-                if "member=Notify" in ln and "method call" in ln and block:
-                    for app, s, b in parse_monitor(block):
-                        aid = save_alert(app, s, b)
-                        if aid:
-                            print(f"🔔 [세이브 알림] {headline_of(s, b)[:60]}")
+
+            def flush():
+                for app, s, b in parse_monitor(block):
+                    aid = save_alert(app, s, b)
+                    if aid:
+                        print(f"🔔 [세이브 알림] {headline_of(s, b)[:60]}")
+
+            # ★ 12-03 버그: 예전엔 '다음 Notify'가 와야 앞 알림을 저장 → 시각이 한 칸씩 밀리고 마지막 알림은 다음 것 올 때까지 묶임.
+            #   줄 읽기는 따로 돌리고, 새 메시지 머리가 오거나 2초 동안 새 줄이 없으면(한 메시지는 한꺼번에 찍힘) 바로 처리.
+            import queue
+            q = queue.Queue()
+
+            def _reader():
+                for _ln in p.stdout:
+                    q.put(_ln)
+                q.put(None)
+
+            threading.Thread(target=_reader, daemon=True).start()
+            while True:
+                try:
+                    ln = q.get(timeout=2)
+                except queue.Empty:
+                    if block:
+                        flush()
+                        block = []
+                    continue
+                if ln is None:
+                    break
+                if block and re.match(r"(method call|signal|method return|error) ", ln):
+                    flush()
                     block = []
                 block.append(ln)
-                if len(block) > 60:          # 한 알림은 짧음 — 너무 길면 끊어서 처리
-                    for app, s, b in parse_monitor(block):
-                        save_alert(app, s, b)
+                if len(block) > 80:          # 한 알림은 짧음 — 너무 길면 끊어서 처리
+                    flush()
                     block = []
+            if block:
+                flush()
         except Exception as e:
             print(f"⚠️ [세이브 알림] 듣기 오류: {e}")
         time.sleep(30)
