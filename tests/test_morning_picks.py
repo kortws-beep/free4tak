@@ -85,6 +85,18 @@ class MorningPicks(unittest.TestCase):
         self.assertIn("🆕", M.brief(d))
         self.assertNotIn("🆕", M.brief(M.mark_new({"semi": {"good": [{"code": "1"}]}}, {})))   # 첫 기록 날은 표시 안 함
 
+    def test_prev_day_union_lookback(self):
+        import tempfile
+        import sqlite3
+        db = os.path.join(tempfile.mkdtemp(), "h.db")
+        M.save_history({"date": "2026-12-01", "counter": {"good": [], "all_good": ["H"]}}, db=db)   # 한선 💎
+        M.save_history({"date": "2026-12-02", "counter": {"good": [], "all_good": []}}, db=db)      # -49% 잠깐 밖
+        prev = M.prev_day_data("2026-12-03", db=db)
+        d = {"date": "2026-12-03", "counter": {"good": [{"code": "H", "name": "한선엔지니어링"}]}}
+        M.mark_new(d, prev)
+        self.assertEqual(d["counter"]["new"], [])            # 5일 안에 💎였으면 🆕 아님
+        self.assertEqual(sqlite3.connect(db).execute("SELECT COUNT(*) FROM picks").fetchone()[0], 2)
+
     def test_new_tags_leader_and_cluster(self):
         rows = [{"code": "A", "name": "대장", "groups": ["조선"], "cap": 100, "dd": -60, "op_this": 10, "op_last": 5, "op_diff": 5},
                 {"code": "B", "name": "둘째", "groups": ["조선"], "cap": 50, "dd": -55, "op_this": 10, "op_last": 5, "op_diff": 4},

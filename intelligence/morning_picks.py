@@ -136,21 +136,34 @@ def run(api=None, parts=ALL_PARTS) -> dict:
     return out
 
 
-def prev_day_data(today: str, db: str = None) -> dict:
-    """오늘 전 마지막 기록(통째). 없으면 {}."""
+NEW_LOOKBACK = 5     # ★ 12-03 대장 OK — 최근 5거래일(기록 5개) 안에 💎였던 종목은 🆕 아님(-50% 경계선 출렁임: 한선엔지니어링 -49↔-52%)
+
+
+def prev_day_data(today: str, db: str = None, n: int = NEW_LOOKBACK) -> dict:
+    """오늘 전 최근 n개 기록을 합친 것 — 블록별 all_good은 n일 합집합(🆕 판정용). 없으면 {}."""
     import sqlite3
     try:
         c = sqlite3.connect(db or HIST_DB, timeout=10)
-        r = c.execute("SELECT data FROM picks WHERE date < ? ORDER BY date DESC LIMIT 1", (today,)).fetchone()
+        rs = [json.loads(r[0]) for r in c.execute("SELECT data FROM picks WHERE date < ? ORDER BY date DESC LIMIT ?", (today, n))]
         c.close()
-        return json.loads(r[0]) if r else {}
     except Exception:
         return {}
+    if not rs:
+        return {}
+    out = {}
+    for k in ("semi", "counter"):
+        blks = [d.get(k) for d in rs if isinstance(d.get(k), dict)]
+        if blks:
+            codes = set()
+            for b in blks:
+                codes |= set(b.get("all_good") or [r.get("code") for r in b.get("good") or []])
+            out[k] = {"good": [], "all_good": sorted(codes)}
+    return out
 
 
 def mark_new(d: dict, prev: dict = None) -> dict:
     """★ 12-02 대장 "새 종목이 들어오면 = 실적 좋은데 갑자기 하락했다는 신호 → 그놈을 분석하면 반등의 실마리"
-    반도체·반작용 💎(고점 -50%↓ & 이익 증가)에 지난 기록엔 없던 종목 → r['new']=True + 블록 'new' 목록. 첫 기록 날은 표시 안 함."""
+    반도체·반작용 💎(고점 -50%↓ & 이익 증가)에 최근 5개 기록엔 없던 종목 → r['new']=True + 블록 'new' 목록. 첫 기록 날은 표시 안 함."""
     prev = prev_day_data(d.get("date", "")) if prev is None else prev
     for k in ("semi", "counter"):
         blk = d.get(k)
