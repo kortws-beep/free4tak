@@ -171,5 +171,12 @@ class StopAlertOnce(unittest.TestCase):
         r2 = A.handle("103590", w, 64400.0, "1146", "1202")
         self.assertEqual(r2["msgs"], [])                    # 같은 날 다시 안 울림
 
+
+class DeepStopLine(unittest.TestCase):
+    def test_stop_line(self):
+        self.assertEqual(A.stop_line(75775.0, 70000.0), (64409, False))      # 보통: 평단 -15%
+        self.assertEqual(A.stop_line(75775.0, 63700.0), (57330, True))       # ★ 12-02 이미 -16% → 지금가 -10%
+        self.assertEqual(A.stop_line(75775.0, 0), (64409, False))            # 시세 못 받으면 평단 기준
+
 if __name__ == "__main__":
     unittest.main()

@@ -474,7 +474,16 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
             if src:
                 entry["src"] = src        # ★ 11-20 어느 명령(!널뛰기/!고무공)으로 샀는지 — 엔진별 성적 비교용
             # ★ 11-27 대장 손절선 알림(이무기 방지) — 새 등록은 평단 -15%에 알림선 자동(자동 매도 X). 바꾸기: `손절 종목 가격|-N%`
-            entry["stop_alert"] = round(buy_price * (1 + autosell.STOP_ALERT_PCT / 100))
+            #   ★ 12-02 대장 OK: 이미 손절선 아래에서 등록하면(일진전기 평단 -16%) 등록하자마자 울림 → 지금가 -10%로
+            try:
+                import kiwoom_auto_register as _kar
+                _cur = await asyncio.to_thread(_kar.price_now, code)
+            except Exception:
+                _cur = 0
+            entry["stop_alert"], _deep = autosell.stop_line(buy_price, _cur)
+            _stop_note = (f"(평단 대비 이미 {(_cur / buy_price - 1) * 100:+.0f}%라 지금가 {_cur:,.0f}원 기준 "
+                          f"{autosell.DEEP_STOP_PCT:+.0f}%로 잡음, 알림만)" if _deep else
+                          f"({autosell.STOP_ALERT_PCT:+.0f}%, 알림만)")
             watches, _ = _mutate_manual_watches(lambda w: w.__setitem__(key, entry))   # ★ 11-13 잠금 아래서
             _log_manual_watch("register", code, watches[key])
             # ★ 2026-10-14 대장 — 등록 종목은 리나가 직접 익절(lina_bot/manual_autosell.py)
@@ -488,7 +497,7 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
                     f"⚡ {name}({code}) **단타** 등록 [{acct}] — 평단가 {buy_price:,.0f}원 · "
                     + (f"{qty}주\n" if qty else "⚠️ 수량 미입력 — 실제 매도 모드에서도 주문 안 나가(알림만)\n") +
                     f"   +{autosell.SCALP_TP:g}%({tp_px:,.0f}원) 찍으면 30% 익절 → 나머지 {autosell.trail_desc(watches[key])} [{md}]\n"
-                    f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원({autosell.STOP_ALERT_PCT:+.0f}%, 알림만). 해제는 `해제 {name} {ACCT_LETTER.get(account, 'D')}`"
+                    f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note}. 해제는 `해제 {name} {ACCT_LETTER.get(account, 'D')}`"
                     + ("\n   (스윙 계좌 종목은 sbot이 손 안 대고 리나가 관리)" if account == "swing" else ""))
                 return
             await send_safe_message(
@@ -497,7 +506,7 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
                 + (f" · {qty}주" if qty else " · ⚠️ 수량 미입력 — 실제 매도 모드에서도 주문 안 나가(알림만)") + "\n"
                 f"   +{autosell.START_PCT:.0f}% 찍으면 추적 → 고점 -{autosell.TRAIL1_PCT:.0f}%면 전량 매도, "
                 f"+{autosell.TP1_PCT:.0f}%에 30% 익절 → 이후 고점 -{autosell.TRAIL2_PCT:.0f}%면 나머지 매도 [{md}]\n"
-                f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원({autosell.STOP_ALERT_PCT:+.0f}%, 알림만 · 바꾸기 `손절 {name} 가격`). "
+                f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note} · 바꾸기 `손절 {name} 가격`. "
                 f"현재 등록: {len(watches)}종목(`등록현황`) — 해제는 `해제 {name} {ACCT_LETTER.get(account, 'K')}`"
                 + (f"\n   🎢 **널뛰기장** — 다음 거래일 {autosell.nul_cut()[:2]}:{autosell.nul_cut()[2:]}에 남은 물량 손익 상관없이 전부 정리(오버나잇 금지). "
                    f"프리장에서 무너지면 대장이 직접 최소 손절" if nul else "")

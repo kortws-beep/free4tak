@@ -156,6 +156,15 @@ def regime_turn_msg(watches: dict, date: str, breadth: float, prices: dict, resu
 NUL_CUT = "1510"
           # ★ 11-20 널뛰기장 등록 종목 정리 시각(다음 거래일부터)
 STOP_ALERT_PCT = -15.0   # ★ 11-27 대장 손절선 기본값(평단 대비) — 새 등록 종목에 알림선으로 자동 설정
+DEEP_STOP_PCT = -10.0    # ★ 12-02 이미 손절선 아래에서 등록하면(깊은 이무기) 지금가 -10%에 알림선 — 등록하자마자 울리던 것(일진전기)
+
+
+def stop_line(entry_price: float, cur_price: float = None) -> tuple:
+    """새 등록 손절선 → (가격, 깊은 등록 여부). 지금가가 이미 평단 -15% 아래면 '지금가 -10%'(더 무너질 때만 알림)."""
+    base = round(entry_price * (1 + STOP_ALERT_PCT / 100))
+    if cur_price and cur_price > 0 and cur_price <= base:
+        return round(cur_price * (1 + DEEP_STOP_PCT / 100)), True
+    return base, False
 
 
 def nul_cut() -> str:
