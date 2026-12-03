@@ -2571,18 +2571,26 @@ async def before_us_anchor_alert_loop():
 
 
 _kar_state = {"date": ""}
+KAR_TIMES = ("0800", "1000", "1200", "1400")   # ★ 12-04 키움 자동등록 시각(2시간마다)
 
 
 @tasks.loop(minutes=1)
 async def kiwoom_auto_register_loop():
-    """★ 12-01 대장 '매일 아침 08시 키움 체크 → -10% 이내 들어온 미등록 종목 리나 자동 등록'(SCENARIOS 7-5, lina_bot/kiwoom_auto_register.py)."""
+    """★ 12-01 대장 '매일 아침 08시 키움 체크 → -10% 이내 들어온 미등록 종목 리나 자동 등록'(SCENARIOS 7-5, lina_bot/kiwoom_auto_register.py).
+    ★ 12-04 2시간마다(KAR_TIMES) — 장중에 산 종목도."""
     if not _is_trading_day():
         return
     now = datetime.datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
-    if _kar_state["date"] == today or now.strftime("%H%M") < "0800":
+    hhmm = now.strftime("%H%M")
+    # ★ 12-04 대장 "바쁘면 깜박할 수 있으니 2시간에 한 번" — 08:00 뒤 10:00·12:00·14:00에도(장중에 새로 산 종목)
+    due = [t for t in KAR_TIMES if hhmm >= t]
+    if not due:
         return
-    _kar_state["date"] = today
+    slot = today + " " + due[-1]
+    if _kar_state["date"] == slot:
+        return
+    _kar_state["date"] = slot
     try:
         import kiwoom_auto_register as kar
         from kiwoom_api import KiwoomAPI
@@ -2597,7 +2605,7 @@ async def kiwoom_auto_register_loop():
         if not picks:
             print(f"🔎 [키움 자동등록] {today} -10% 안 미등록 종목 없음(보유 {len(holdings)}·등록 {len(registered)})")
             return
-        await send_safe_message(channel, f"🤖 **[키움 자동등록 08:00]** 평단 -10% 안으로 들어온 미등록 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙)\n"
+        await send_safe_message(channel, f"🤖 **[키움 자동등록 {due[-1][:2]}:{due[-1][2:]}]** 평단 -10% 안으로 들어온 미등록 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙)\n"
                                 + "\n".join(f"   • {n}({c}) {q}주 · 평단 {a:,.0f} → {px:,.0f} ({pc:+.1f}%)" for c, n, a, q, px, pc in picks))
         for c, n, a, q, px, pc in picks:
             await _register_manual_watch(channel, c, float(a), n, q, "kiwoom", src="자동등록-10%")
