@@ -2510,6 +2510,36 @@ async def before_capitulation_alert_loop():
 _nul_state = {}
 
 
+_lowpbr_state = {"date": ""}
+
+
+@tasks.loop(minutes=5)
+async def low_pbr_watch_loop():
+    """★ 12-03 대장 '질 좋은 저PBR만 추적하다 검증되면 방패 한 자리' — 거래일 16:40 하루 한 번(월요일·목록 없으면 먼저 다시 고름).
+    intelligence/low_pbr_watch.py, 알림 없음(조용히) — 리나 `!저PBR`로 보기."""
+    if not _is_trading_day():
+        return
+    now = datetime.datetime.now(KST)
+    today = now.strftime("%Y-%m-%d")
+    if _lowpbr_state["date"] == today or now.strftime("%H%M") < "1640":
+        return
+    _lowpbr_state["date"] = today
+    try:
+        import low_pbr_watch as lpw
+        if now.weekday() == 0 or not lpw.current():
+            n = await asyncio.to_thread(lpw.rebuild)
+            print(f"📉 [저PBR] 목록 다시 고름 {n}종목")
+        n = await asyncio.to_thread(lpw.daily)
+        print(f"📉 [저PBR] {today} {n}종목 기록")
+    except Exception as e:
+        print(f"⚠️ [저PBR] 오류: {e}")
+
+
+@low_pbr_watch_loop.before_loop
+async def before_low_pbr_watch_loop():
+    await client.wait_until_ready()
+
+
 _anchor_state = {"date": ""}
 
 
@@ -3405,6 +3435,8 @@ async def on_ready():
             kiwoom_auto_register_loop.start()  # ★ 12-01 08:00 키움 -10% 안 미등록 → 리나 자동 등록
         if not us_anchor_alert_loop.is_running():
             us_anchor_alert_loop.start()       # ★ 12-02 07:20 미국 닻 ±5%↑ → 관련주 DM
+        if not low_pbr_watch_loop.is_running():
+            low_pbr_watch_loop.start()         # ★ 12-03 16:40 질 좋은 저PBR 추적(조용히, `!저PBR`)
         if not save_alert_trace_loop.is_running():
             save_alert_trace_loop.start()    # ★ 12-01 세이브 알림 듣기 + 원래 기사 역추적(저장만)
         print(f"✅ [시스템] 투매일 반등 섹터 알림 ({CAP_ALERT_HHMM[:2]}:{CAP_ALERT_HHMM[2:]}, 아침 {CAP_REMIND_HHMM[:2]}:{CAP_REMIND_HHMM[2:]}) 가동 성공!")
@@ -3751,6 +3783,15 @@ async def on_message(message):
                 await send_safe_message(message.channel, semi_pick.format_rows(rows, semi_pick.holdings_view(rows)))
             except Exception as e:
                 await send_safe_message(message.channel, f"❌ 반도체 선별 계산 오류: {e}")
+        return
+
+    if message.content.strip() in ("!저PBR", "!저pbr", "!저피비알"):
+        # ★ 12-03 대장 — 주가 누르기 방지법 대상 중 질 좋은 저PBR 추적(intelligence/low_pbr_watch.py)
+        try:
+            import low_pbr_watch
+            await send_safe_message(message.channel, await asyncio.to_thread(low_pbr_watch.report))
+        except Exception as e:
+            await send_safe_message(message.channel, f"❌ 저PBR 추적 오류: {e}")
         return
 
     if message.content.strip() in ("!닻", "!미국닻"):

@@ -64,6 +64,7 @@ CATALOG = [
     # ── 자금시장 날씨판(11-17~, 키키 07:10) ──
     ("intelligence/money_weather.db", "global_daily", "date", 5, "글로벌 자금 지표(미국 지수·SOX·VIX·금리·달러·금·유가·BTC 등)"),
     ("intelligence/save_alerts.db", "alerts", "ts", 2, "세이브티커 알림 + 원래 기사 역추적(12-01~, 서버 크롬 켜져 있어야)"),
+    ("intelligence/low_pbr_watch.db", "daily", "date", 4, "저PBR 추적(PBR<0.8·3년 흑자·시총 3천억↑) 매일 종가·PBR + 주주환원 공시(12-03~)"),
     ("intelligence/morning_picks_history.db", "picks", "date", 4, "오늘의 후보 날짜별 기록(고무공·반도체·반작용·방패 + 개수=회복 온도계, 12-02~)"),
     ("intelligence/sector_engine.db", "seen", "last_seen", 5, "섹터 엔진 — 들어온 종목(후보·리나 등록, 11-29~)"),
     ("intelligence/money_weather.db", "events", "created_at", 60, "이벤트 달력(실적·IPO·FOMC·금통위·규칙 달력·세이브티커·MTN — 출처 필수, 11-28 주기·섹터 칸)"),
