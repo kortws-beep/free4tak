@@ -74,7 +74,7 @@ class StrategyOct12(unittest.TestCase):
     def test_hold_never_stopped_but_rides_new_take_profit(self):
         pt = {"X": tracker(hold=True)}
         self.assertIsNone(self._check(pt, 80))   # 홀드 — 손절 안 함
-        self._check(pt, 108)                     # +8% — 30% 익절, 홀드 해제
+        self._check(pt, 105)                     # +5% — 30% 익절, 홀드 해제(12-03 +8→+5)
         self.assertEqual(self.sold[0][1], 3); self.assertFalse(pt["X"]["hold"])
 
     def test_no_averaging_down(self):
@@ -83,17 +83,19 @@ class StrategyOct12(unittest.TestCase):
 
     def test_first_take_profit_sells_30pct(self):
         pt = {"X": tracker()}
-        self._check(pt, 108)
+        self.assertIsNone(self._check(pt, 104.9)); self.assertEqual(self.sold, [])   # +5% 전엔 안 팖
+        self._check(pt, 105)
         self.assertEqual(self.sold[0][1], 3); self.assertIn("30%", self.sold[0][2])
         self.assertEqual(pt["X"]["stage"], 1)
         self.sold.clear()
-        self._check({"X": tracker()}, 108, qty=2)
+        self._check({"X": tracker()}, 105, qty=2)
         self.assertEqual(self.sold[0][1], 1)    # 최소 1주, 나머지 1주
 
-    def test_trailing_5pct_from_peak(self):
+    def test_trailing_3pct_from_peak(self):
+        # ★ 12-03 대장 -5% → -3%
         pt = {"X": tracker(stage=1, peak_rate=.2, peak_price=120)}
-        self.assertIsNone(self._check(pt, 115))  # 고점 -4.2%
-        self.assertEqual(self._check(pt, 114, qty=7), "트레일링")
+        self.assertIsNone(self._check(pt, 116.5))  # 고점 -2.9%
+        self.assertEqual(self._check(pt, 116.3, qty=7), "트레일링")
         self.assertEqual(self.sold[-1][1], 7)
 
 

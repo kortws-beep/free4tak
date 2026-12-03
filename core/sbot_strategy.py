@@ -64,14 +64,19 @@ ATR_TRAIL_MULT   = 1.5    # (2026-10-12부터 미사용 — TRAIL_PCT로 교체)
 STOP_CAP_RATE  = -0.10   # 손절선이 이보다 깊어지지 않게
 ENABLE_BUY2    = False   # 물타기(2차 매수)
 FIRST_TP_RATIO = 0.30    # 1차 익절 매도 비율
-TRAIL_PCT      = 0.05    # stage1 이후 고점 대비 하락폭
+TRAIL_PCT      = 0.03    # stage1 이후 고점 대비 하락폭 — ★ 12-03 대장 5%→3%(backtest/sbot_exit_review.py)
+# ★ 2026-12-03 대장 결정("우리 익절선까지는 가지도 못하고 되돌림" — 실제 매수 84건 중 +8% 닿은 건 24%, +5%는 49%):
+#   1차 익절 +8% → **+5%에서 30%** · 나머지 고점 -3% 트레일링 · ATR 목표가(목표1 상한 +20%·목표2+ 재상향)는 안 씀
+#   ("한도는 없애고, 어차피 트레일링에서 고점 대비 -3%면 팔리잖아"). 같은 매수 재현: 평균 +0.91%→+1.75%, 승률 58%→71%.
+#   손절(ATR×2, 최대 -10%)은 그대로.
+USE_ATR_TARGET = False
 
 # ★ 2026-09-29: sbot×sbo2 통합 작업 중 포팅 — sbo2가 2026-09-21에 추가한
 #   "목표1(ATR×3) 도달 전에 눌리는 경우가 많아 stage1 진입 자체가 거의
 #   안 됨" 문제의 대체트리거. 목표가 도달 여부와 무관하게 수익률이
 #   STAGE1_PROFIT_PCT(%) 이상이면 목표1 달성과 동일하게 50%매도+손절상향
 #   트리거, 둘 중 먼저 오는 쪽으로 발동(stage==0 한정).
-STAGE1_PROFIT_PCT = 8.0   # 단위: %
+STAGE1_PROFIT_PCT = 5.0   # 단위: % — ★ 12-03 대장 8→5
 
 # ATR 데이터 없을 때 폴백 고정 %
 FALLBACK_STOP    = -0.07  # -7%
@@ -374,7 +379,8 @@ class SwingStrategy:
         #   (sbo2에서 포팅, 09-21 원본 로직).
         # ----------------------------------------------------------
         stage0_profit_hit = stage == 0 and rate * 100 >= STAGE1_PROFIT_PCT
-        target_hit         = current >= target_next
+        # ★ 12-03 ATR 목표가 안 씀(USE_ATR_TARGET) — +5% 한 번 30% 익절 뒤엔 트레일링(-3%)만
+        target_hit         = USE_ATR_TARGET and current >= target_next
         if stage0_profit_hit or target_hit:
             if stage == 0:
                 # ★ 목표가1 달성 또는 수익률 STAGE1_PROFIT_PCT% 도달 →
