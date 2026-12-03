@@ -79,6 +79,11 @@ import dip_leader      # ★ 2026-10-30 음봉 엔진(지수 급락일 중기 �
 from sector_gate import SectorGate   # ★ 2026-10-30 하락장 슬롯 '주도 섹터 안 종목만'
 import event_sector   # ★ 2026-11-04 이벤트 섹터 엔진(MTN 아침 1섹터 · 지수 -2% 날 강반등 1종목)
 import buyback_signal  # ★ 2026-11-07 자사주 엔진(주주가치 목적·상장주식 1%↑ 자사주 취득 공시 → 5거래일 보유)
+import swing_pick      # ★ 2026-12-03 단기 스윙 엔진(고무공·반도체·반작용 후보 → 리나 일반 규칙, 최대 7거래일)
+# ★ 12-03 대장 "봇으로 당일 단타는 순간 종합 판단이 어려워 — 단기 스윙으로, 지금 들고 있는 슬롯이 비면 채워지게":
+#   옛 엔진(조건검색 일반 매수·음봉·이벤트 섹터) 신규매수 끔(보유분 매도 규칙은 그대로) — 자사주 엔진(6전 6승)은 유지.
+#   되돌리려면 .env DAYBOT_OLD_ENGINES=1
+OLD_ENGINES = os.getenv("DAYBOT_OLD_ENGINES", "0").strip() == "1"
 
 load_dotenv(_os.path.join(_BASE, ".env"))
 
@@ -478,6 +483,7 @@ class DayBot:
         self._last_dip_ts = 0.0
         self._dip_sit = ("", False, "")              # ★ 10-31 (날짜, 켤까, 설명)
         # ★ 11-04 이벤트 섹터 엔진 — 날짜, 테마, {코드: 이름}, 지수 -2% 처음 본 시각, 지켜보기 끝 시각, 새 저가, 산 뒤 끝
+        self._sw = {}              # ★ 12-03 단기 스윙 엔진 진행(date·tried·ts)
         self._bb = {"date": None, "done": [], "ts": 0.0, "kind_ts": 0.0}   # ★ 11-07 자사주 엔진(오늘 본 공시 접수번호)
         self._evt = {"date": None, "theme": None, "why": "", "codes": {}, "t0": None, "start": None, "lows": {},
                      "done": False, "ts": 0.0}
@@ -690,6 +696,9 @@ class DayBot:
 
             # ★ 10-31 대장 결정 — 음봉 엔진 종목은 따로: +5%에 50% 익절 → 나머지 고점 -5% 트레일링(본전 보호),
             #   그 전엔 손절 -10%, 산 날 포함 5거래일째 15:10 이후 정리(기존 -3.5% 손절·3일 기한 안 씀)
+            if pos.get("buy_tag") == swing_pick.TAG:          # ★ 12-03 단기 스윙 — 리나 일반 규칙 + 손절 -15% + 7거래일
+                self._check_swing_exit(code, pos, rate, current)
+                continue
             if pos.get("buy_tag") == dip_leader.TAG:
                 self._check_dip_exit(code, pos, entry, rate, current)
                 continue
@@ -739,6 +748,94 @@ class DayBot:
             if held >= HOLD_DAYS_LIMIT:
                 self._do_sell(code, pos["qty"],
                               f"보유기한청산({held}영업일, {rate:+.2f}%)", current)
+
+    def _check_swing_exit(self, code: str, pos: dict, rate: float, current: float):
+        """단기 스윙 매도(core/swing_pick.exit_action) — 30% 익절은 _do_partial_sell, 나머지는 전량."""
+        act = swing_pick.exit_action(pos, rate, current, now_hhmm())
+        if act["type"] == "start":
+            print(f"📈 [daybot] 스윙 {code} {act['reason']}(고점 {current:,.0f})")
+        elif act["type"] == "partial":
+            self._do_partial_sell(code, rate, current, ratio=swing_pick.TP1_RATIO, label="스윙익절30%")
+        elif act["type"] == "sell":
+            self._do_sell(code, pos["qty"], act["reason"], current)
+
+    def _swing_due(self, now_t: str) -> bool:
+        return (swing_pick.BUY_FROM <= now_t < swing_pick.BUY_UNTIL
+                and time.time() - self._sw.get("ts", 0) >= 60)
+
+    def _run_swing_engine(self):
+        """★ 12-03 대장 — 단기 스윙 엔진: 오늘 06:00 후보(고무공·반도체·반작용)로 빈 스윙 슬롯 채우기(09:01~10:00).
+        반작용 전용 1슬롯 · 나머지는 국면 50%↑ 고무공 먼저/그 밑 반도체 먼저 · 날씨 '방어'면 반작용 슬롯만 · 하락장(<35%) 1종목 50만."""
+        sw = self._sw
+        sw["ts"] = time.time()
+        today = today_str()
+        if sw.get("date") != today:
+            sw.update(date=today, tried=[], note=False)
+        if self._daily_loss_hit():
+            return
+        picks = swing_pick.load_picks(today)
+        if not picks:
+            if not sw.get("note"):
+                sw["note"] = True
+                print("⏭️ [daybot] 스윙 엔진 — 오늘 06:00 후보가 아직 없음(리나 morning_picks) → 1분마다 다시")
+            return
+        breadth = self._market_breadth()
+        down = self._down_market(breadth)
+        try:
+            import weather_control
+            defend = weather_control.today_weather(_read_state()) == "방어"
+        except Exception:
+            defend = False
+        main_free, ctr_free = swing_pick.free_slots(self.positions, {buyback_signal.TAG})
+        if down:                                           # 하락장: 스윙 전체 1종목만
+            if any(p.get("buy_tag") == swing_pick.TAG for p in self.positions.values()):
+                return
+            main_free, ctr_free = min(main_free, 1), min(ctr_free, 1)
+        if defend:
+            main_free = 0                                  # 방어: 반작용(대칭점)만
+        if main_free <= 0 and ctr_free <= 0:
+            return
+        amount = DOWN_AMOUNT if down else (BUY_AMT_PER_SLOT if (breadth is None or market_regime.is_strong(breadth))
+                                           else int(BUY_AMT_PER_SLOT * WEAK_MARKET_RATIO))
+        held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
+        if get_all_positions:
+            try:
+                held |= {p["code"] for p in get_all_positions() if p["bot_type"] != "daybot"}
+            except Exception:
+                pass
+        main, ctr = swing_pick.candidates(picks, breadth)
+        for lst, free in ((ctr, ctr_free), (main, main_free)):
+            bought = 0
+            for code, name, src in lst:
+                if bought >= free or (down and bought):
+                    break
+                if code in held or code in sw["tried"]:
+                    continue
+                sw["tried"].append(code)
+                price = self._get_current_price(code)
+                if price <= 0:
+                    md = self.api.get_market_data(code) or {}
+                    try:
+                        price = float(md.get("stck_prpr") or 0)
+                    except (TypeError, ValueError):
+                        price = 0
+                if price <= 0:
+                    continue
+                self.code_name_map.setdefault(code, name)
+                ok = self._do_buy(code, name, price, swing_pick.TAG, amount_cap=amount)
+                self.db.log_candidate(code, name, f"swing_{src}", price, 0.0, bought=ok,
+                                      skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
+                if ok:
+                    with self._positions_lock:
+                        if code in self.positions:
+                            self.positions[code]["swing_src"] = src
+                    held.add(code)
+                    bought += 1
+                    self._notify(f"🔁 [daybot] 스윙 매수 {name}({code}) — {swing_pick.SRC_LABEL[src]} 후보 · "
+                                 f"+{swing_pick.START_PCT:g}% 추적 → +{swing_pick.TP1_PCT:g}% 30% 익절 → 고점 -{swing_pick.TRAIL1_PCT:g}/-{swing_pick.TRAIL2_PCT:g}% · "
+                                 f"손절 -{swing_pick.STOP_PCT:g}% · 최대 {swing_pick.HOLD_DAYS}거래일", critical=True)
+                    if down:
+                        return
 
     def _check_dip_exit(self, code: str, pos: dict, entry: float, rate: float, current: float):
         """음봉 엔진 매도(dip_leader.TP_PCT/TP_RATIO/TRAIL_PCT/STOP_PCT/HOLD_DAYS)."""
@@ -2179,13 +2276,19 @@ class DayBot:
                 #     계속 돈다. 이전 스캔이 아직 안 끝났으면 새로 안 띄움
                 #     (중복실행 방지).
                 # 9-0) ★ 10-30 음봉 엔진(14:30~, 하락장 슬롯 비었을 때, 60초마다) — 스캔과 같은 스레드 칸을 써서 동시 매수 방지
-                if (not self._is_paused and self._dip_due(now_t)
+                # 9-00) ★ 12-03 단기 스윙 엔진(09:01~10:00, 빈 스윙 슬롯 채우기, 60초마다)
+                if (not self._is_paused and self._swing_due(now_t)
+                        and (self._scan_thread is None or not self._scan_thread.is_alive())):
+                    self._scan_thread = threading.Thread(target=self._run_swing_engine, daemon=True)
+                    self._scan_thread.start()
+
+                if (OLD_ENGINES and not self._is_paused and self._dip_due(now_t)
                         and (self._scan_thread is None or not self._scan_thread.is_alive())):
                     self._scan_thread = threading.Thread(target=self._run_dip_engine, daemon=True)
                     self._scan_thread.start()
 
                 # 9-1) ★ 11-04 이벤트 섹터 엔진(MTN 아침 테마 있는 날 · 지수 -2% 뒤 20분 지나 강반등 1종목, 60초마다)
-                if (not self._is_paused and self._evt_due(now_t)
+                if (OLD_ENGINES and not self._is_paused and self._evt_due(now_t)
                         and (self._scan_thread is None or not self._scan_thread.is_alive())):
                     self._scan_thread = threading.Thread(target=self._run_event_engine, daemon=True)
                     self._scan_thread.start()
@@ -2196,7 +2299,7 @@ class DayBot:
                     self._scan_thread = threading.Thread(target=self._run_buyback_engine, daemon=True)
                     self._scan_thread.start()
 
-                if (not self._is_paused
+                if (OLD_ENGINES and not self._is_paused
                         and self._regular_count() < MAX_POSITIONS
                         and BUY_START_TIME <= now_t <= SCAN_END_TIME
                         and now_t < NEW_BUY_END_TIME
