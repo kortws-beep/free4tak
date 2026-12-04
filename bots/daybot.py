@@ -825,6 +825,11 @@ class DayBot:
                 ok = self._do_buy(code, name, price, swing_pick.TAG, amount_cap=amount)
                 self.db.log_candidate(code, name, f"swing_{src}", price, 0.0, bought=ok,
                                       skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
+                if not ok and getattr(self, "_last_buy_fail", "").startswith("현금부족"):
+                    # ★ 12-04 버그: 현금부족 실패도 '오늘 시도함'으로 남겨, 그 뒤 대장이 판 돈이 들어와도 그 후보를 다시 안 샀음
+                    #   → 현금부족이면 표시 지우고 이번 바퀴 끝(다음 분에 같은 순서로 다시)
+                    sw["tried"].remove(code)
+                    return
                 if ok:
                     with self._positions_lock:
                         if code in self.positions:
