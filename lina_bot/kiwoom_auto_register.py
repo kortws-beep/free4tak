@@ -15,7 +15,10 @@ import re
 import urllib.request
 
 PCT_IN = -10.0
-EXCLUDE = set()          # 대장이 빼라는 종목 코드(예: 오래 들고 갈 우선주) — 정해지면 여기에
+# 대장이 빼라는 종목 코드 — 리나 규칙(+5% 30% 익절) 대신 대장이 직접 관리하는 종목
+EXCLUDE = {
+    "456010",   # 아이씨티케이 — 12-04 대장 "양자는 계속 관심, 50%만 들어감 → 더 빠지면 50% 추가, 수익 크면 팔고 다음"
+}
 FUND = re.compile(r"^(KODEX|TIGER|RISE|ACE|SOL|PLUS|KBSTAR|HANARO|KOSEF|ARIRANG)\b|레버리지|인버스|ETN")
 
 
