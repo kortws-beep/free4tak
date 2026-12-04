@@ -109,7 +109,7 @@ if __name__ == "__main__":
             load_dotenv(_env)
         from kis_api import KisAPI
         import sector_watch
-        g = sector_watch.load_groups(KisAPI(), sector_watch.hts_id())
+        g = sector_watch.load_groups(KisAPI.for_quotes(), sector_watch.hts_id())
         in_groups = {c for stocks in g.values() for c, _ in stocks} if g else None
     except Exception as e:
         print(f"(한투 관심그룹 비교 생략: {e})")

@@ -364,7 +364,7 @@ def _run_scan(trigger_label: str, notify_on_empty: bool = False,
         return
     print(f"   후보 {len(candidates)}개 수집")
 
-    kis = KisAPI()
+    kis = KisAPI.for_quotes()
     enriched = _enrich(candidates, kis)
     _persist_shared_candidates(enriched, trigger_label)
 

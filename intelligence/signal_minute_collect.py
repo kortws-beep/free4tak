@@ -102,7 +102,7 @@ def collect(today: str = None, api=None) -> tuple:
         from dotenv import load_dotenv
         load_dotenv(os.path.join(_BASE, ".env"))
         from kis_api import KisAPI
-        api = KisAPI()
+        api = KisAPI.for_quotes()
     store = dr.MinuteStore(api)
     days = recent_trading_days(store, today, TRACK_DAYS)
     rows = signal_rows(min(days))

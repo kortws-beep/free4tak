@@ -273,7 +273,7 @@ def load_groups(refresh: bool) -> dict:
     sys.path.insert(0, os.path.join(tml._BASE, "core"))
     from kis_api import KisAPI
     import sector_watch as sw
-    groups = sw.load_groups(KisAPI(), sw.hts_id())
+    groups = sw.load_groups(KisAPI.for_quotes(), sw.hts_id())
     os.makedirs(os.path.dirname(GROUPS_JSON), exist_ok=True)
     with open(GROUPS_JSON, "w", encoding="utf-8") as f:
         json.dump(groups, f, ensure_ascii=False)

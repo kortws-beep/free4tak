@@ -215,7 +215,7 @@ if __name__ == "__main__":
     for _env in (os.path.join(tml._BASE, ".env"), os.path.join(tml._BASE, "lina_bot", ".env")):
         load_dotenv(_env)
     from kis_api import KisAPI
-    w = SectorWatcher(KisAPI())
+    w = SectorWatcher(KisAPI.for_quotes())
     g = w.groups()
     print(f"관심그룹 {len(g)}개: " + ", ".join(f"{k}({len(v)})" for k, v in g.items()))
     out = w.scan()

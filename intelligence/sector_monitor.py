@@ -426,7 +426,7 @@ def main():
 
     print(f"🚀 섹터 모니터 시작 — {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}")
 
-    api    = KisAPI()
+    api    = KisAPI.for_quotes()   # ★ 12-04 시세 전용 키(daybot 키 부하 분리)
     kiwoom = KiwoomAPI()
     conn   = init_db(DB_PATH)
 

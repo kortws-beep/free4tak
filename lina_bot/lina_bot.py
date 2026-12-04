@@ -1682,6 +1682,7 @@ async def manual_watch_trailing_loop():
     try:
         from kis_api import KisAPI
         api = KisAPI()
+        qapi = KisAPI.for_quotes()      # ★ 12-04 등록 종목 시세(매분 종목 수만큼)는 시세 전용 키로 — daybot 키 부하 분리
         channel = await client.fetch_channel(REPORT_CHANNEL_ID)
         brokers = {}
         if autosell.mode() == "live":
@@ -1753,7 +1754,7 @@ async def manual_watch_trailing_loop():
         #   종목의 문제가 다른 종목 감시/다음 루프를 막지 않게 한다.
         try:
             try:
-                mdata = await asyncio.to_thread(api.get_market_data, code)
+                mdata = await asyncio.to_thread(qapi.get_market_data, code)
                 price = float((mdata or {}).get("stck_prpr", 0) or 0)
             except Exception as e:
                 print(f"⚠️ [리나등록 추적] {code} 시세조회 오류: {e}")
@@ -1807,7 +1808,7 @@ async def scalp_regime_turn_loop():
             return
         from kis_api import KisAPI
         codes = sorted({_wcode(k, w) for k, w in scalps.items()})
-        px = await asyncio.to_thread(KisAPI().get_multi_price, codes)
+        px = await asyncio.to_thread(KisAPI.for_quotes().get_multi_price, codes)
         msg = autosell.regime_turn_msg(scalps, cur[0], cur[1], {c: v.get("price") for c, v in (px or {}).items()})
         _SCALP_REGIME_STATE["date"] = cur[0]          # 국면이 그대로 낮아도 그날은 다시 안 봄
         if msg:
@@ -1925,7 +1926,7 @@ def _tml_scan_sync(with_strength: bool = True):
     import three_month_leader as tml
     if _tml_api is None:
         from kis_api import KisAPI
-        _tml_api = KisAPI()
+        _tml_api = KisAPI.for_quotes()   # ★ 12-04 시세 전용 키
     universe = tml.build_universe()
     return universe, tml.check_candidates(_tml_api, universe, with_strength=with_strength)
 
@@ -1984,7 +1985,7 @@ def _leader_scan_sync():
     import leader_scan
     if _tml_api is None:
         from kis_api import KisAPI
-        _tml_api = KisAPI()
+        _tml_api = KisAPI.for_quotes()   # ★ 12-04 시세 전용 키
     return leader_scan.scan(_tml_api, leader_scan.build_pool(_tml_api))
 
 
@@ -2042,7 +2043,7 @@ def _danta_scan_sync():
     import danta_scan
     if _tml_api is None:
         from kis_api import KisAPI
-        _tml_api = KisAPI()
+        _tml_api = KisAPI.for_quotes()   # ★ 12-04 시세 전용 키
     if _DANTA_STATE["scanner"] is None:
         _DANTA_STATE["scanner"] = danta_scan.DantaScanner(_tml_api)
     out = danta_scan.scan_and_tag(_DANTA_STATE["scanner"])
@@ -2155,7 +2156,7 @@ def _sector_scan_sync():
     import sector_watch
     if _tml_api is None:
         from kis_api import KisAPI
-        _tml_api = KisAPI()
+        _tml_api = KisAPI.for_quotes()   # ★ 12-04 시세 전용 키
     if _SECTOR_STATE["watcher"] is None:
         _SECTOR_STATE["watcher"] = sector_watch.SectorWatcher(_tml_api)
     out = _SECTOR_STATE["watcher"].scan()
@@ -2274,7 +2275,7 @@ async def intraday_flow_loop():
     try:
         import intraday_flow
         from kis_api import KisAPI
-        n, ok = await asyncio.to_thread(intraday_flow.collect, KisAPI(), kst_now.date().isoformat())
+        n, ok = await asyncio.to_thread(intraday_flow.collect, KisAPI.for_quotes(), kst_now.date().isoformat())
         print(f"✅ [잠정수급] {ok}/{n}종목 저장")
     except Exception as e:
         print(f"⚠️ [잠정수급] 수집 오류: {e}")
@@ -2322,7 +2323,7 @@ def _spike_tick(now):
     if _spike["w"] is None:
         _spike["w"] = spike_watch.SpikeWatch()
     if _spike["api"] is None:            # ★ 11-07 제미나이 검토 — 매분 새로 만들지 않고 하나 재사용(토큰·접속 재활용)
-        _spike["api"] = KisAPI()
+        _spike["api"] = KisAPI.for_quotes()
     api = _spike["api"]
     if _t.time() - _spike["loaded"] > 600:
         _spike["codes"] = spike_watch.group_codes(api, os.getenv("KIS_HTS_ID2", os.getenv("KIS_HTS_ID", "")))
@@ -2410,7 +2411,7 @@ async def theme_obs_loop():
     try:
         import theme_open_obs
         from kis_api import KisAPI
-        line = await asyncio.to_thread(theme_open_obs.run, KisAPI())
+        line = await asyncio.to_thread(theme_open_obs.run, KisAPI.for_quotes())
         print(f"🧭 [테마순위] {line or '기록 실패'}")
     except Exception as e:
         print(f"⚠️ [테마순위] 오류: {e}")
@@ -2448,7 +2449,7 @@ async def capitulation_alert_loop():
             return
         _cap_alert_state["date"] = today
         from kis_api import KisAPI
-        msg = await asyncio.to_thread(ca.run, KisAPI())
+        msg = await asyncio.to_thread(ca.run, KisAPI.for_quotes())
         # ★ 11-20 대장 — 투매일 반등·바닥 재시험 '매수 알림'은 폐기(고무공·널뛰기장으로 진화). 계산은 계속 돌림:
         #   sbot '전날 투매일 다음 날 쉬기' 안전장치가 여기서 저장하는 cap_alert_state.json을 읽음. `!투매`로 수동 확인은 그대로.
         print(f"✅ [투매점검] 완료({'투매일 — 상태 저장(알림 안 보냄)' if msg else '기준 미달'})")
@@ -2468,7 +2469,7 @@ async def market_flow_loop():
     try:
         import market_flow
         from kis_api import KisAPI
-        print(await asyncio.to_thread(market_flow.collect, 0, market_flow.LOG_DB, market_flow._get_json, KisAPI()))
+        print(await asyncio.to_thread(market_flow.collect, 0, market_flow.LOG_DB, market_flow._get_json, KisAPI.for_quotes()))
     except Exception as e:
         print(f"⚠️ [시장흐름 수집] 오류: {e}")
 
@@ -3682,7 +3683,7 @@ async def on_message(message):
             try:
                 import capitulation_alert as ca
                 from kis_api import KisAPI
-                msg = await asyncio.to_thread(ca.run, KisAPI(), ca.CAP_NL, True)
+                msg = await asyncio.to_thread(ca.run, KisAPI.for_quotes(), ca.CAP_NL, True)
                 await send_safe_message(message.channel, msg)
             except Exception as e:
                 await send_safe_message(message.channel, f"❌ 투매 점검 오류: {e}")

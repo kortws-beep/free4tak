@@ -390,7 +390,7 @@ if __name__ == "__main__":
     for _env in (os.path.join(tml._BASE, ".env"), os.path.join(tml._BASE, "lina_bot", ".env")):
         load_dotenv(_env)
     from kis_api import KisAPI
-    api = KisAPI()
+    api = KisAPI.for_quotes()
     if len(sys.argv) > 1 and sys.argv[1] == "probe":
         # python danta_scan.py probe — 새 API 응답 확인
         now = datetime.datetime.now(KST)

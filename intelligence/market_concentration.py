@@ -227,7 +227,7 @@ def _calc_sector_ranking(top_n: int = 5) -> str:
 def compute_snapshot() -> dict:
     """대형주 쏠림 + 시장폭 + 주도주교체 스냅샷 계산."""
     from kis_api import KisAPI
-    api = KisAPI()
+    api = KisAPI.for_quotes()
 
     kospi_rate = api.get_market_index().get("kospi", 0.0)
 

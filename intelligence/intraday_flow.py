@@ -222,7 +222,7 @@ def main():
     load_dotenv(os.path.join(_base, ".env"))
     from kis_api import KisAPI
     date = sys.argv[1] if len(sys.argv) > 1 else datetime.date.today().isoformat()
-    n, ok = collect(KisAPI(), date)
+    n, ok = collect(KisAPI.for_quotes(), date)
     print(f"✅ [잠정수급] {date} {ok}/{n}종목 저장 → {DB_PATH}")
 
 

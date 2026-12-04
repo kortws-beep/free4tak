@@ -147,7 +147,7 @@ def run(api=None, now: datetime.datetime = None) -> str:
     now = now or datetime.datetime.now()
     if api is None:
         from kis_api import KisAPI
-        api = KisAPI()
+        api = KisAPI.for_quotes()
     themes = load_themes()
     codes = sorted({c for ms in themes.values() for c, _ in ms})
     pre = now.strftime("%H%M") < "0900"
@@ -173,7 +173,7 @@ if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv(os.path.join(BASE, ".env"))
     from kis_api import KisAPI
-    _api = KisAPI()
+    _api = KisAPI.for_quotes()
     if _api.is_market_open() is False:
         print(f"{datetime.datetime.now():%Y-%m-%d %H:%M} 휴장일 — 기록 안 함")
         sys.exit(0)

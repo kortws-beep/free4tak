@@ -50,12 +50,13 @@ def _post(*args, **kwargs):
 
 class KisAPI:
 
-    def __init__(self, appkey=None, secret=None, cano=None, acnt=None):
+    def __init__(self, appkey=None, secret=None, cano=None, acnt=None, token_tag=None):
         self.appkey   = appkey   or os.getenv("KIS_APPKEY")
         self.secret   = secret   or os.getenv("KIS_SECRET")
         self.cano     = cano     or os.getenv("KIS_CANO")
         self.acnt     = acnt     or os.getenv("KIS_ACNT_PRDT_CD")
         self.base_url = "https://openapi.koreainvestment.com:9443"
+        self._token_tag = token_tag      # ★ 12-04 시세 전용 키는 토큰 캐시 파일을 따로(같은 계좌 파일을 서로 덮어쓰며 재발급 핑퐁 방지)
 
         self.token_expires_at = None
         self.token           = self._issue_token()
@@ -68,7 +69,18 @@ class KisAPI:
     def _token_dat_path(self) -> str:
         """계좌별 토큰 캐시 파일 경로"""
         _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        return os.path.join(_base, f"token_{self.cano}.dat")
+        return os.path.join(_base, f"token_{self._token_tag}.dat" if getattr(self, "_token_tag", None)
+                            else f"token_{self.cano}.dat")
+
+    @classmethod
+    def for_quotes(cls):
+        """★ 2026-12-04 대장 — 시세 전용 한투 앱키(.env KIS_QUOTE_APPKEY/KIS_QUOTE_SECRET)로 만든 API.
+        daybot 계좌 키(1번)를 20곳 넘게 같이 써서 daybot 잔고조회가 '초당 거래건수 초과'로 자주 실패 →
+        시세만 보는 분석·스캔 프로그램은 이걸로. 키가 없으면 예전처럼 1번 키(KisAPI()). 주문·잔고엔 쓰지 말 것."""
+        ak, sk = os.getenv("KIS_QUOTE_APPKEY"), os.getenv("KIS_QUOTE_SECRET")
+        if ak and sk:
+            return cls(appkey=ak, secret=sk, token_tag="quote")
+        return cls()
 
     def _issue_token(self) -> str:
         # 1) 계좌별 token.dat 캐시 확인

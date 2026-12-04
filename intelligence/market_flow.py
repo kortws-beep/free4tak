@@ -487,7 +487,7 @@ if __name__ == "__main__":
         from dotenv import load_dotenv
         load_dotenv(os.path.join(_BASE, ".env"))
         from kis_api import KisAPI
-        api = KisAPI()
+        api = KisAPI.for_quotes()
     except Exception as e:
         print(f"⚠️ 한투 연결 실패(선물은 건너뜀): {e}")
     print(collect(bf, api=api))

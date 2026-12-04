@@ -85,7 +85,7 @@ def candidates(today: str = None, api=None, live: bool = True) -> list:
         from dotenv import load_dotenv
         load_dotenv(os.path.join(_BASE, ".env"))
         from kis_api import KisAPI
-        api = KisAPI()
+        api = KisAPI.for_quotes()
     groups = {g: v for g, v in sw.load_groups(api, sw.hts_id()).items() if g.strip().lower() not in NOT_SECTOR}
     member = {}
     for g, v in groups.items():
