@@ -21,6 +21,7 @@ CATALOG = [
     ("sbot_trade_history.db", "trades", "buy_time", 30, "sbot 매매"),
     ("sbot_trade_history.db", "candidate_log", "ts", 5, "sbot 후보(11-14~)"),
     ("daybot_trade_history.db", "trades", "buy_time", 30, "daybot 매매"),
+    ("account_ledger.db", "fills", "synced_at", 3, "계좌 체결 장부(daybot·sbot, 주체 포함)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
     ("cbot_trade_history.db", "trades", "buy_time", 10, "cbot 매매"),
     ("cbot_trade_history.db", "candidate_log", "ts", 3, "cbot 후보(11-28~, AI 점수 받은 코인 전부)"),

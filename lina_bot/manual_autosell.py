@@ -44,6 +44,12 @@ class KisBroker:
 
     def sell_market(self, code: str, qty: int, credit: int = None) -> tuple:   # 한투(데이봇 계좌)는 신용 구분 없음
         ok = self.api.sell(code, int(qty), price=0)
+        if ok:                                            # ★ 12-06 계좌 체결 장부 — 리나 매도 표시(주체 판정용, core/account_ledger)
+            try:
+                import account_ledger as _al
+                _al.log_order(_al.account_of_cano(getattr(self.api, "cano", "")), "lina", "sell", code, qty, "리나 자동 매도")
+            except Exception:
+                pass
         return bool(ok), ("접수" if ok else "주문 거부(한투)")
 
 START_PCT = 3.0

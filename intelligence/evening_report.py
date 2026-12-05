@@ -183,6 +183,16 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
              + (f" · 오늘 청산 {len(dip['closed'])}건 {_won(dip_krw)}" if dip["closed"] else "")
              + (f" · 이달 {_man(dm[0])}({dm[1]}건, cbot 이달에 포함)" if dm[1] else ""))
     L.append(f"■ 합계 오늘 실현 {_won(total + dip_krw)} · 이달 {_man(sum(v[0] for v in month.values()))}")
+    # ★ 12-06 대장 — 계좌 체결 장부: 이달 실현을 '산 주체'(봇·대장·리나)별로(core/account_ledger, 세금·수수료 전)
+    try:
+        import account_ledger as _al
+        for b, label in (("daybot", "데이봇"), ("sbot", "sbot")):
+            m = _al.month_by_actor(b)
+            if m:
+                L.append(f"📒 {label} 계좌 이달 실현(산 주체별) " + " · ".join(
+                    f"{_al.LABEL.get(k, k)} {_man(v)}" for k, v in sorted(m.items(), key=lambda kv: kv[0] != "bot")))
+    except Exception:
+        pass
     # ★ 12-05 대장 시드 목표 — daybot 500만·sbot 1200만(넘으면 출금), 100만 단위 터치하면 종목당 금액 올림(core/seed_ladder)
     try:
         import json as _json

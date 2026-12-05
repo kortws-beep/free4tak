@@ -261,6 +261,12 @@ async def _scalp_buy(channel, code: str, arg: str, qty: int = None, amount: int 
         order_amt = scalp_order_amount(qty, amount, px, api._hoga_tick(px))
         before = int(((await asyncio.to_thread(api.get_current_positions, True) or {}).get(code) or {}).get("qty", 0) or 0)
         ok, orgno, odno, oqty = await asyncio.to_thread(api.buy, code, px, order_amt, {code: name})
+        if ok:                                            # ★ 12-06 계좌 체결 장부 — 리나가 낸 주문 표시(주체 판정용)
+            try:
+                import account_ledger as _al
+                _al.log_order(_al.account_of_cano(api.cano), "lina", "buy", code, oqty, "리나 단타 매수")
+            except Exception:
+                pass
         if not ok or oqty <= 0:
             await send_safe_message(channel, f"🚨 {name}({code}) 단타 매수 주문 실패 — 주문가능금액·호가 확인해줘.")
             return
@@ -1819,6 +1825,23 @@ async def scalp_regime_turn_loop():
 
 
 _SCALP_REGIME_STATE = {"date": None}
+
+
+# ★ 12-06 대장 — 계좌 체결 장부(core/account_ledger): daybot·sbot 계좌의 모든 체결을 '누가 했는지'(봇·리나·대장)까지 저장.
+#   거래일 08:00~20:40 사이 20분마다 최근 3일치를 다시 받아 덮어씀(체결 정정·늦은 체결 반영), 조용히(DM 없음).
+@tasks.loop(minutes=20)
+async def account_ledger_sync_loop():
+    kst_now = datetime.datetime.now(KST)
+    hm = kst_now.strftime("%H%M")
+    if not ("0800" <= hm <= "2040") or not _is_trading_day():
+        return
+    try:
+        import account_ledger as _al
+        for _a in _al.ACCOUNTS:
+            n = await asyncio.to_thread(_al.sync, _a, 3)
+            print(f"📒 [계좌 장부] {_a} 최근 3일 체결 {n}건 반영")
+    except Exception as e:
+        print(f"⚠️ [계좌 장부] 동기화 실패: {e}")
 
 
 # ★ 12-05 대장: DM은 별게 없어서 끄되 "애써 만든 거 사장시키면 안 돼" — 픽 저장(sbot 모멘텀 소스)은 계속
@@ -3414,6 +3437,8 @@ async def on_ready():
     try:
         # ★ 12-05 대정리 — 모멘텀 오전·오후 DM은 끄고(MOMENTUM_DM=False) 픽 저장만 — sbot 모멘텀 소스가 이걸로 만들어짐
         #   (대정리 때 루프째 꺼서 sbot 모멘텀 후보가 끊겼던 것 되살림, 대장 "사장시키면 안 되지")
+        if not account_ledger_sync_loop.is_running():     # ★ 12-06 계좌 체결 장부
+            account_ledger_sync_loop.start()
         if not daily_momentum_am_report.is_running():
             daily_momentum_am_report.start()
         if not daily_momentum_pm_report.is_running():
