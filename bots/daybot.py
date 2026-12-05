@@ -1116,9 +1116,11 @@ class DayBot:
         #   실제 손익 부호로 판단(sbot.py와 동일 이유).
         is_loss = price <= entry_price
 
+        _o = getattr(self.api, "last_sell_order", None) or {}
         self._sell_verify[code] = {
             "ts": time.time(), "pos": pos, "qty": qty,
             "price": price, "reason": reason,
+            "order": _o if _o.get("code") == code else {},     # ★ 12-06 아라 검토(1-1) — 미체결분 취소용 주문번호
         }
         self._pending_orders.pop(code, None)
         if is_loss:
@@ -1163,7 +1165,9 @@ class DayBot:
         pos["partial_done"] = True
         with self._positions_lock:
             pos["qty"] = qty - part
+        _o = getattr(self.api, "last_sell_order", None) or {}
         self._partial_verify[code] = {"ts": time.time(), "qty": part, "price": price, "reason": reason,
+                                      "order": _o if _o.get("code") == code else {},   # ★ 12-06 미체결분 취소용
                                       "entry_price": pos.get("entry_price", price),
                                       "buy_tag": pos.get("buy_tag", "")}
         msg = f"💰 [daybot] {label} {code}({self._name(code)}) {part}주 @{price:,.0f}원 — 나머지 {qty - part}주 트레일링"
@@ -1189,6 +1193,7 @@ class DayBot:
                 real = int(real_pos.get(code, {}).get("qty", 0))
                 unfilled = max(0, min(part, real - int(self.positions[code].get("qty", 0))))
                 if unfilled:
+                    self._cancel_open_sell(code, v.get("order") or {}, unfilled)                 # ★ 12-06 걸린 주문부터 취소
                     with self._positions_lock:
                         self.positions[code]["qty"] += unfilled
                     self._notify(f"⚠️ [daybot] {code}({self._name(code)}) 1차익절 {unfilled}/{part}주 미체결 "
@@ -1308,6 +1313,19 @@ class DayBot:
         self._verify_sells(real_pos)
         self._reconcile_cancelled_buys(real_pos)
 
+    def _cancel_open_sell(self, code: str, order: dict, qty: int):
+        """★ 12-06 아라 검토(1-1): 미체결로 되살리기 전에 호가창에 남은 매도 주문을 취소 — 안 하면 그 주문이 잔고를 묶어
+        다시 팔 때 '매도가능수량 부족'으로 거부됨(프리장·애프터장 지정가에서 생김). 주문번호 없으면 그냥 넘어감."""
+        if not order.get("odno") or qty <= 0:
+            return False
+        try:
+            ok = self.api.cancel_order(order.get("orgno", ""), order["odno"], code, qty, excg=order.get("excg"))
+            print(f"🚫 [daybot] {code} 미체결 매도 {qty}주 주문 취소 {'성공' if ok else '실패(이미 체결·취소됐을 수 있음)'}")
+            return ok
+        except Exception as e:
+            print(f"⚠️ [daybot] {code} 미체결 매도 취소 오류: {e}")
+            return False
+
     def _verify_sells(self, real_pos: dict):
         now_ts = time.time()
         for code, v in list(self._sell_verify.items()):
@@ -1319,6 +1337,8 @@ class DayBot:
             if code in self.positions:
                 # 그 사이 같은 종목을 새로 산 경우 — 잔고로는 구분이 안 되니 전량체결로 본다
                 remain = 0
+            if remain > 0:
+                self._cancel_open_sell(code, v.get("order") or {}, min(remain, ordered))   # ★ 12-06 걸린 주문부터 취소
             if remain <= 0:
                 self._record_sell(code, v, sold_qty=ordered, remain_qty=0)
             elif remain < ordered:

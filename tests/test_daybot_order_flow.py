@@ -40,9 +40,12 @@ class API:
     def __init__(self):
         self.sell_ok, self.real, self.cancel_ok, self.sells = True, {}, True, []
     def sell(self, code, qty, price=0):
-        self.sells.append((code, qty, price)); return self.sell_ok
+        self.sells.append((code, qty, price))
+        self.last_sell_order = {"code": code, "orgno": "O", "odno": "S1", "qty": qty, "excg": "NXT"}
+        return self.sell_ok
     def get_current_positions(self, force=False): return self.real
-    def cancel_order(self, *a): return self.cancel_ok
+    def cancel_order(self, *a, **k):
+        self.cancels = getattr(self, "cancels", []) + [(a, k)]; return self.cancel_ok
     def get_market_data(self, c): return {"stck_prpr": "10000"}
     def get_period_trade_profit(self, a, b): return {"trades": []}
 
@@ -101,6 +104,9 @@ class DaybotOrderFlow(unittest.TestCase):
         self.assertEqual(b.positions["0035S0"]["qty"], 10)
         self.assertFalse(booked(b))
         self.assertTrue(any(c for c, _ in b.notes))
+        # ★ 12-06 아라 검토 1-1: 되살리기 전에 걸린 매도 주문(S1) 10주를 취소
+        a, k = b.api.cancels[-1]
+        self.assertEqual((a[1], a[2], a[3], k.get("excg")), ("S1", "0035S0", 10, "NXT"))
 
     def test_premarket_sell_passes_price(self):
         daybot.now_hhmm = lambda: "0830"

@@ -1201,6 +1201,10 @@ class KisAPI:
             res = self._order_post("sell", "/uapi/domestic-stock/v1/trading/order-cash", data, excg)
             if res.get("rt_cd") == "0":
                 print(f"✅ 매도 성공 {code} | {excg} {ord_dvsn} | {qty}주")
+                # ★ 12-06 아라 검토(1-1): 매도도 원주문번호를 남김(반환은 그대로 bool — 호출부 호환) → 미체결 매도 취소용
+                _o = res.get("output") or {}
+                self.last_sell_order = {"code": code, "orgno": _o.get("KRX_FWDG_ORD_ORGNO", ""), "odno": _o.get("ODNO", ""),
+                                        "qty": int(qty), "excg": excg, "ord_dvsn": ord_dvsn, "price": ord_unpr}
                 return True
             else:
                 print(f"❌ 매도 실패 {code}: {res.get('msg1', '알 수 없는 오류')}"); return False

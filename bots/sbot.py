@@ -356,6 +356,7 @@ BUY_SYNC_GUARD_SEC = 90
 #   손절선 없이 하루를 보냈음). 이 시간이 지나도 잔고에 있으면 미체결로 보고
 #   이전 peak_tracker 그대로 다시 감시 + critical 알림.
 SELL_SYNC_GUARD_SEC = 300
+PENDING_SELL_SEC = 120     # ★ 12-06 프리장·애프터장 지정가 매도 — 이 시간 안 다 안 팔리면 남은 주문 취소하고 다시
 # ★ 2026-10-06: 휴장/장외 대기를 300초로 자면 하트비트 워치독 기준(300초
 #   무갱신)과 맞물려 가끔 재시작당함 — 기준보다 충분히 짧게.
 IDLE_SLEEP_SEC = 60
@@ -522,6 +523,7 @@ class SBot:
         #   실전으로 겪은 것과 같은 버그 클래스). sbo2의 _buy_sync_guard
         #   패턴을 이식.
         self._buy_sync_guard = {}   # {code: 매수시각(epoch)}
+        self._pending_sells  = {}   # ★ 12-06 {code: 프리장·애프터장 지정가 매도 체결 대기} — _settle_pending_sells
         self._recent_sells   = {}   # {code: {"ts", "tracker", "reason"}} — SELL_SYNC_GUARD_SEC 참고
         self.api_fail_count = 0    # ★ API 연속 실패 카운터
         self._last_psbl_cash = 0   # ★ 2026-10-06: 상태파일 표시용(키키 !상태 "주문가능")
@@ -859,7 +861,46 @@ class SBot:
         ok = self.api.sell(code, qty, price=int(sell_price) if _t < "0900" else 0)
         if not ok:
             return False
+        # ★ 12-06 아라 검토(1-1): 프리장·애프터장은 지정가라 안 팔릴 수 있음 — 예전엔 접수 즉시 '매도'로 기록해 미체결이면
+        #   가짜 매도 기록이 남고 걸린 주문이 잔고를 묶었음 → '체결 대기'로 두고 잔고로 체결 확인 뒤 기록, 2분 안 미체결이면 취소.
+        if _t < "0900" or _t >= "1530":
+            if not hasattr(self, "_pending_sells"):
+                self._pending_sells = {}
+            o = getattr(self.api, "last_sell_order", None) or {}
+            o = o if o.get("code") == code else {}
+            self._pending_sells[code] = {
+                "ts": time.time(), "qty": int(qty), "reason": reason, "price": float(sell_price),
+                "orgno": o.get("orgno", ""), "odno": o.get("odno", ""), "excg": o.get("excg"),
+                "held": int(self.positions.get(code, {}).get("qty", 0) or 0),
+                "tracker": dict(self.peak_tracker.get(code, {})),
+            }
+            print(f"📤 [SWING] {self._name(code)}({code}) {reason} 지정가 매도 접수 {qty}주 — 체결 확인 뒤 기록")
+            return True
+        return self._book_sell(code, qty, reason, sell_price)
 
+    def _settle_pending_sells(self, new_pos: dict):
+        """★ 12-06 프리장·애프터장 지정가 매도 체결 확인(잔고 동기화 때마다, 수동매도 감지보다 먼저).
+        다 팔렸으면 기록, PENDING_SELL_SEC 지나도 덜 팔렸으면 남은 주문 취소 → 팔린 만큼만 기록, 다음 루프에 새 가격으로 다시."""
+        for code, p in list(getattr(self, "_pending_sells", {}).items()):
+            real = int((new_pos.get(code) or {}).get("qty", 0) or 0)
+            sold = max(0, p["held"] - real)
+            if sold >= p["qty"]:
+                self._pending_sells.pop(code, None)
+                self._book_sell(code, p["qty"], p["reason"], p["price"])
+                continue
+            if time.time() - p["ts"] < PENDING_SELL_SEC:
+                continue
+            self._pending_sells.pop(code, None)
+            cancelled = bool(p.get("odno")) and self.api.cancel_order(p["orgno"], p["odno"], code, p["qty"] - sold, excg=p.get("excg"))
+            if sold > 0:
+                self._book_sell(code, sold, f"{p['reason']}(일부 체결 {sold}/{p['qty']}주)", p["price"])
+            if code in self.positions and p.get("tracker") and code not in self.peak_tracker:
+                self.peak_tracker[code] = p["tracker"]
+            print(f"⏳ [SWING] {self._name(code)}({code}) 지정가 매도 {PENDING_SELL_SEC}초 미체결 — "
+                  f"{'남은 주문 취소' if cancelled else '취소 못 함(주문번호 없음·이미 처리)'}, 다음 루프에 새 가격으로 다시")
+
+    def _book_sell(self, code: str, qty: int, reason: str, sell_price: float) -> bool:
+        """매도 체결분 장부 기록·정리(정규장은 접수 즉시, 프리장·애프터장은 체결 확인 뒤)."""
         # 전량/부분 매도 판단
         current_pos  = self.positions.get(code, {})
         held_qty     = current_pos.get("qty", 0)
@@ -1878,6 +1919,8 @@ class SBot:
         """모든 보유 종목 매도 체크"""
         holds = _hold_codes()
         for code, pos in list(self.positions.items()):
+            if code in getattr(self, "_pending_sells", {}):   # ★ 12-06 지정가 매도 체결 대기 중 — 또 내지 않음
+                continue
             # ★ 11-18 홀드 일괄 손절 사고 방지 — 손절선이 없는 종목은 시작 때 저장본에서 먼저 되살리고,
             #   홀드 목록 종목은 (손절 체크가 있는 stage 0일 때) 홀드를 매번 다시 입힘
             if code not in self.peak_tracker:
@@ -2260,6 +2303,10 @@ class SBot:
                     self._check_api_health(False)
                 else:
                     self._check_api_health(True)
+                    try:
+                        self._settle_pending_sells(new_pos)      # ★ 12-06 지정가 매도 체결 확인 — 수동매도 감지보다 먼저
+                    except Exception as _e:
+                        print(f"⚠️ 지정가 매도 체결 확인 오류: {_e}")
                     # ★ 수동매도 감지 — 이전 포지션에 있었는데 실계좌에 없으면 감지
                     # ★ 수동매도는 재매수 허용 — sold_today 등록 안 함
                     # ★ 2026-09-03: 매수직후 동기화 보호 — sbo2가 올해 3번

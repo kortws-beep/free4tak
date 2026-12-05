@@ -131,7 +131,11 @@ class API:
     def __init__(self):
         self.ok, self.sells = True, []
     def sell(self, c, q, price=0):
-        self.sells.append(price); return self.ok
+        self.sells.append(price)
+        self.last_sell_order = {"code": c, "orgno": "O", "odno": "N1", "qty": q, "excg": "NXT"}
+        return self.ok
+    def cancel_order(self, orgno, odno, code, qty, excg=None):
+        self.cancels = getattr(self, "cancels", []) + [(odno, code, qty, excg)]; return True
     def get_market_data(self, c): return {"stck_prpr": "1000"}
 
 
@@ -441,6 +445,47 @@ class AfterHoursSell(unittest.TestCase):
                     self.assertEqual(b.calls[0], price, t)
         finally:
             sbot.now_hhmm = old
+
+
+class PendingExtSell(unittest.TestCase):
+    """12-06 아라 검토 1-1: 프리장·애프터장 지정가 매도는 체결 확인 뒤 기록, 2분 미체결이면 남은 주문 취소."""
+    def _open(self, b):
+        return sqlite3.connect("sbot_trade_history.db").execute("SELECT count(*) FROM trades WHERE code='E' AND sell_price IS NOT NULL").fetchone()[0]
+
+    def setUp(self):
+        sbot.now_hhmm = lambda: "1600"
+        self.b = mk(); self.b._pending_sells = {}
+        self.b.positions = {"E": {"entry_price": 900, "qty": 10}}
+        self.b.peak_tracker = {"E": {"stage": 1}}
+
+    def test_filled_then_booked(self):
+        b = self.b
+        self.assertTrue(b._do_sell("E", 10, "트레일링", 1000))
+        self.assertIn("E", b._pending_sells); self.assertIn("E", b.positions)       # 아직 기록 안 함
+        b._settle_pending_sells({})                                                  # 잔고에서 사라짐 = 체결
+        self.assertNotIn("E", b._pending_sells); self.assertNotIn("E", b.positions)
+
+    def test_unfilled_cancelled(self):
+        b = self.b
+        b._do_sell("E", 10, "트레일링", 1000)
+        b._pending_sells["E"]["ts"] -= sbot.PENDING_SELL_SEC + 1
+        b._settle_pending_sells({"E": {"qty": 10}})
+        self.assertEqual(b.api.cancels[-1], ("N1", "E", 10, "NXT"))
+        self.assertIn("E", b.positions); self.assertEqual(b.positions["E"]["qty"], 10)   # 그대로 보유, 다음에 다시
+
+    def test_partial_fill(self):
+        b = self.b
+        b._do_sell("E", 10, "트레일링", 1000)
+        b._pending_sells["E"]["ts"] -= sbot.PENDING_SELL_SEC + 1
+        b._settle_pending_sells({"E": {"qty": 4}})
+        self.assertEqual(b.api.cancels[-1][2], 4)                                    # 남은 4주만 취소
+        self.assertEqual(b.positions["E"]["qty"], 4)
+
+    def test_regular_hours_books_immediately(self):
+        sbot.now_hhmm = lambda: "1000"
+        b = self.b
+        b._do_sell("E", 10, "트레일링", 1000)
+        self.assertEqual(b._pending_sells, {}); self.assertNotIn("E", b.positions)
 
 
 if __name__ == "__main__":
