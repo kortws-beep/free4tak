@@ -56,8 +56,8 @@ class Pairs(unittest.TestCase):
 
 class Anchors(unittest.TestCase):
     def test_bloom_anchor(self):
-        # ★ 12-02 대장: 블룸에너지 관련주 = 비나텍·LS ELECTRIC·LS머트리얼즈·코세스·서진시스템
-        self.assertEqual([c for c, _ in U.STOCK_ANCHORS["BE"]["kr"]], ["126340", "010120", "417200", "089890", "178320", "452280"])
+        # ★ 12-02 대장: 블룸에너지 관련주 = 비나텍·LS ELECTRIC·LS머트리얼즈·코세스(+12-03 한선) — 12-06 서진시스템 뺌
+        self.assertEqual([c for c, _ in U.STOCK_ANCHORS["BE"]["kr"]], ["126340", "010120", "417200", "089890", "452280"])
         self.assertEqual(U.anchors_of("089890")[0][:2], ("BE", "블룸에너지"))
         self.assertEqual(U.anchors_of("005930"), [])
         get = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
