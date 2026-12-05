@@ -33,6 +33,9 @@ def _preload_cuda_libs():
         return
 
 
+CPU_THREADS = int(os.getenv("WHISPER_CPU_THREADS", "8"))
+
+
 def load_whisper(model_size="small", log=print):
     """(model, device_str) 반환. GPU 실패 시 자동으로 CPU int8."""
     from faster_whisper import WhisperModel
@@ -51,5 +54,8 @@ def load_whisper(model_size="small", log=print):
             log("ℹ️ CUDA 장치 없음 → CPU로 Whisper 로드")
         except Exception as e:
             log(f"⚠️ Whisper GPU 로드 실패 → CPU로 전환: {e}")
-    model = WhisperModel(model_size, device="cpu", compute_type="int8")
-    return model, "CPU(int8)"
+    # ★ 2026-12-05: CPU로 받아쓰면 72코어를 다 써서(그래픽 드라이버 불일치로 CPU로 떨어진 날) 10:07 서버가
+    #   로그도 없이 꺼짐 — 전원·발열 부담을 줄이려고 스레드 수 제한(조금 느려도 안전 우선)
+    model = WhisperModel(model_size, device="cpu", compute_type="int8",
+                         cpu_threads=CPU_THREADS, num_workers=1)
+    return model, f"CPU(int8, {CPU_THREADS}스레드)"
