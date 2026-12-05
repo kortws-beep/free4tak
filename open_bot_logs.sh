@@ -14,7 +14,8 @@ sleep 8
 ptyxis --new-window -x "bash -c 'tail -F logs/sbot.log'" &
 sleep 1
 # sbo2: 2026-09-29 sbot 통합으로 정지 — 창 안 띄움
-ptyxis --new-window -x "bash -c 'tail -F logs/cbot.log'" &
+# ★ 12-06 cbot 접음 — 로그창 안 띄움
+# ptyxis --new-window -x "bash -c 'tail -F logs/cbot.log'" &
 sleep 1
 ptyxis --new-window -x "bash -c 'tail -F logs/daybot.log'" &
 sleep 1

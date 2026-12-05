@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Antigravity (제미나이 분석용)
+Comment=재부팅 후 안티그래비티 자동 실행 — 12-06 대장. 읽기 전용 분석(파일 쓰기·.env 읽기는 앱 설정으로 막음)
+Exec=sh -c "sleep 40; exec /home/free4tak/다운로드/Antigravity/Antigravity-x64/antigravity --no-sandbox"
+X-GNOME-Autostart-enabled=true
+Terminal=false
