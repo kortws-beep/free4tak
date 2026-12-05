@@ -299,16 +299,19 @@ def get_youtube_watchlist_names() -> set:
         conn = sqlite3.connect(YOUTUBE_DB, timeout=5)
         conn.execute("PRAGMA query_only = ON")
         rows = conn.execute(f"""
-            SELECT stock_name, pick_date FROM youtube_picks
+            SELECT stock_name, pick_date, channel, COALESCE(expert, '') FROM youtube_picks
             WHERE pick_date >= date('now', 'localtime', ? || ' days')
               AND channel NOT IN ({",".join("?" * len(YT_EXCLUDE_CHANNELS))})
             ORDER BY pick_date
         """, (f"-{YT_MENTION_DAYS - 1}", *YT_EXCLUDE_CHANNELS)).fetchall()
         conn.close()
 
-        mentions = {}
-        for name, pdate in rows:
-            mentions.setdefault(name, []).append(pdate)
+        # ★ 2026-12-05(대장): 2일 안에 같은 전문가가 다른 방송에서 같은 종목 → 한 번만 셈(core/youtube_count.py)
+        from youtube_count import counted
+        by_name = {}
+        for name, pdate, ch, ex in rows:
+            by_name.setdefault(name, []).append((pdate, ch, ex))
+        mentions = {name: [r[0] for r in counted(rs)] for name, rs in by_name.items()}
         qualifying = {name: dates[0] for name, dates in mentions.items()
                       if len(dates) >= YT_MENTION_MIN_COUNT}
 

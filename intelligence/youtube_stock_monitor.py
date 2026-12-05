@@ -70,10 +70,11 @@ THEME_DB    = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
 #   추천을 통합해볼려고"). 핸들은 영상 페이지 원본(ytInitialData)에서
 #   channelId/canonicalBaseUrl 직접 확인해 검증함(TomatoTV_Official,
 #   channelId=UCgJ5pT6S2NuTVP-6-AlLZew).
+# ★ 2026-12-05: 토마토TV 증권통 수집 중단(대장 "갸는 믿음이 안 가" — 10일 시장 대비 -1.1%p,
+#   backtest/youtube_pick_review.py). MTN·매경 투톱, 12-19 재평가.
 CHANNELS = {
     "mtn":               "MTN 머니투데이방송",
     "MKeconomy_TV":      "매일경제TV",
-    "TomatoTV_Official": "토마토TV 증권통",
 }
 
 # 채널당 한 번에 처리할 최대 영상 수 (전체 백필 방지).
@@ -119,20 +120,26 @@ def init_db():
     cols = [r[1] for r in conn.execute("PRAGMA table_info(youtube_picks)").fetchall()]
     if "evaluation" not in cols:
         conn.execute("ALTER TABLE youtube_picks ADD COLUMN evaluation TEXT DEFAULT ''")
+    # ★ 2026-12-05: 추천한 전문가 이름(같은 사람 교차 출연 중복 세기 방지 — core/youtube_count.py)
+    if "expert" not in cols:
+        conn.execute("ALTER TABLE youtube_picks ADD COLUMN expert TEXT DEFAULT ''")
+    acols = [r[1] for r in conn.execute("PRAGMA table_info(youtube_picks_archive)").fetchall()]
+    if acols and "expert" not in acols:   # 보관표도 같은 칸 수여야 SELECT * 옮기기가 안 깨짐
+        conn.execute("ALTER TABLE youtube_picks_archive ADD COLUMN expert TEXT DEFAULT ''")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_yp_date ON youtube_picks(pick_date)")
     conn.commit()
     conn.close()
 
 
 def save_pick(pick_date: str, stock_name: str, channel: str,
-              video_id: str, video_title: str, evaluation: str = "") -> bool:
+              video_id: str, video_title: str, evaluation: str = "", expert: str = "") -> bool:
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.execute("PRAGMA journal_mode=WAL")
     cur = conn.execute("""
         INSERT OR IGNORE INTO youtube_picks
-            (pick_date, stock_name, channel, video_id, video_title, evaluation)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (pick_date, stock_name, channel, video_id, video_title, evaluation))
+            (pick_date, stock_name, channel, video_id, video_title, evaluation, expert)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (pick_date, stock_name, channel, video_id, video_title, evaluation, expert))
     conn.commit()
     saved = cur.rowcount > 0
     conn.close()
@@ -182,16 +189,18 @@ def get_recent_picks(days: int = 1) -> list:
 
 
 def get_mention_dates(stock_name: str, days: int = 14) -> list:
-    """최근 N일(오늘 포함) 동안 해당 종목이 언급된 날짜 목록(중복 포함, 발생순)."""
+    """최근 N일(오늘 포함) 동안 해당 종목이 언급된 날짜 목록(중복 포함, 발생순).
+    ★ 2026-12-05: 2일 안에 같은 전문가가 다른 방송에서 같은 종목 → 한 번만(core/youtube_count.py)."""
+    from youtube_count import counted
     conn = sqlite3.connect(DB_PATH, timeout=5)
     conn.execute("PRAGMA query_only = ON")
     rows = conn.execute("""
-        SELECT pick_date FROM youtube_picks
+        SELECT pick_date, channel, COALESCE(expert, '') FROM youtube_picks
         WHERE stock_name = ? AND pick_date >= date('now', 'localtime', ? || ' days')
         ORDER BY pick_date
     """, (stock_name, f"-{days-1}")).fetchall()
     conn.close()
-    return [r[0] for r in rows]
+    return [r[0] for r in counted(rows)]
 
 
 # ============================================================
@@ -437,6 +446,24 @@ price) 또는 손절가(stop-loss price)를 찾아줘. 규칙:
         return ""
 
 
+def find_expert(stock_name: str, transcript: str, llm) -> str:
+    """★ 2026-12-05(대장): 이 종목을 추천한 출연자(전문가) 이름 — 같은 사람이 여러 방송에 나와
+    같은 종목을 말하면 한 번만 세려고(core/youtube_count.py). 모르면 ''."""
+    if llm is None or not transcript:
+        return ""
+    from youtube_count import norm_expert
+    prompt = f"""아래는 경제방송 자막(음성 받아쓰기라 오타 있음)입니다. "{stock_name}"을(를) 추천한 출연자(전문가·대표·위원 등)의
+사람 이름만 답해. 소속·직함 빼고 이름만(예: 이권희). 진행자(앵커)는 아님. 자막에서 확실히 알 수 없으면 정확히 "모름"이라고만 답해.
+
+자막:
+{transcript}"""
+    try:
+        return norm_expert(_ask(llm, prompt, 1000).strip().strip('"'))
+    except Exception as e:
+        print(f"   ⚠️ 전문가 이름 오류 ({stock_name}): {e}")
+        return ""
+
+
 _ALL_STOCK_NAMES_CACHE = None
 
 
@@ -626,7 +653,8 @@ def main():
                 if not comment:
                     print(f"   ⏭️ 목표가/손절가 없음 — 저장 스킵: {valid_name}")
                     continue
-                if save_pick(pick_date, valid_name, channel_label, vid, title, comment):
+                expert = find_expert(valid_name, transcript, llm)
+                if save_pick(pick_date, valid_name, channel_label, vid, title, comment, expert):
                     total_saved.append((pick_date, valid_name, channel_label))
                     print(f"   💾 {pick_date} | {valid_name} ({channel_label}) — {comment}")
 

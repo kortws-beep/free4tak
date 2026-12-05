@@ -64,7 +64,7 @@ import requests
 
 from youtube_stock_monitor import (
     CHANNELS, init_db, save_pick, validate_stock_name,
-    extract_stock_picks, generate_comment, notify_report, _get_llm_client,
+    extract_stock_picks, generate_comment, find_expert, notify_report, _get_llm_client,
     DB_PATH, _ask,
 )
 import sqlite3
@@ -393,9 +393,11 @@ def process_chunk(handle: str, channel_label: str, llm, model):
             if not comment:
                 print(f"   ⏭️ 목표가/손절가 없음 — 저장 스킵: {valid_name}")
                 continue
-            if save_pick(today, valid_name, channel_label, video_id, f"{channel_label} 라이브", comment):
+            # ★ 2026-12-05: 추천한 전문가 이름 — 소개는 앞 구간에 있을 수 있어 바로 앞 조각까지 같이 봄
+            expert = find_expert(valid_name, text[max(0, i - TRANSCRIPT_SUB_CHUNK): i + TRANSCRIPT_SUB_CHUNK], llm)
+            if save_pick(today, valid_name, channel_label, video_id, f"{channel_label} 라이브", comment, expert):
                 saved.append((today, valid_name, channel_label))
-                print(f"   💾 {today} | {valid_name} ({channel_label}) — {comment}")
+                print(f"   💾 {today} | {valid_name} ({channel_label}{' · ' + expert if expert else ''}) — {comment}")
 
     if saved:
         notify_report(saved)
