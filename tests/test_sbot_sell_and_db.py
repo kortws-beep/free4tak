@@ -364,5 +364,17 @@ class MarketStatusGate(unittest.TestCase):
         self.assertFalse(b._check_opening_crash("0910"))
 
 
+class RankKeyTieBreak(unittest.TestCase):
+    """12-05: 바닥점수 110 동점 → 소스 실측 순(모멘텀>S7>완화>관심그룹>유튜브) → AI 점수."""
+    def test_order(self):
+        b = sbot.SBot.__new__(sbot.SBot)
+        cs = [{"grade": "youtube", "score": 50}, {"grade": "light", "score": 50},
+              {"grade": "momentum", "score": 75}, {"grade": sbot.SLOT_S7, "score": 60},
+              {"grade": sbot.SLOT_KISNEW, "score": 90}, {"grade": "light", "score": 70}]
+        got = [(c["grade"], c["score"]) for c in sorted(cs, key=b._rank_key, reverse=True)]
+        self.assertEqual(got, [("momentum", 75), (sbot.SLOT_S7, 60), ("light", 70), ("light", 50),
+                               (sbot.SLOT_KISNEW, 90), ("youtube", 50)])
+
+
 if __name__ == "__main__":
     unittest.main()

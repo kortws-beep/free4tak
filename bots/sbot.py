@@ -290,6 +290,9 @@ def avg_trade_value_eok(name: str, days: int = 20, db: str = None):
 # ★ 1차 익절 후 슬롯 반환 보너스 적용 현금 하한선 — 기존 100만원에서
 #   50만원으로 완화(대장 지정 — 슬롯이 165만원으로 커진 것과 별개로
 #   적은 잔액도 기회를 놓치지 않게).
+# ★ 12-05 대장 "일단 그렇게 하자" — 동점(바닥점수 110) 깨는 소스 순서: 11-16~12-04 후보 5일 실측(그중 9일 하락장)
+#   모멘텀 +11.0% > S7 +10.6% > 완화 +7.9% > 관심그룹 +7.6% > 유튜브 -0.3%. 12-19 소스 평가 뒤 국면별 실측 점수로 교체 예정.
+SOURCE_PRIORITY = {"momentum": 5, SLOT_S7: 4, "light": 3, SLOT_KISNEW: 2, "youtube": 1}
 BONUS_SLOT_MIN_CASH = 500_000
 # ★ 2026-07-03: 주문가능금액이 이 밑이면 신규 후보 분석 자체를 건너뜀
 #   (sbo2의 MIN_BUY_CHECK_CASH와 동일 목적 — 슬롯은 남아도 살 돈이
@@ -1413,6 +1416,11 @@ class SBot:
     def _rank_score(self, c: dict) -> float:
         return max(c["score"], RANK_SCORE_FLOOR.get(c["grade"], 0))
 
+    def _rank_key(self, c: dict) -> tuple:
+        """정렬 열쇠 — ★ 12-05 대장: 바닥점수(110)로 소스들이 거의 다 동점이라 '목록 먼저 온 순'으로 사던 것 →
+        동점이면 소스 실측 순(SOURCE_PRIORITY) → 그다음 AI 점수. 12-19 소스 평가 뒤 국면별 실측 점수로 바꿀 임시 순서."""
+        return (self._rank_score(c), SOURCE_PRIORITY.get(c.get("grade"), 0), c.get("score", 0))
+
     def _refresh_pool_candidates(self):
         """모멘텀/추세/완화/유튜브 후보 캐시 갱신 — sbo2._refresh_candidates()
         패턴 포팅. 전체(추세/완화 포함)는 하루 1회, 모멘텀/유튜브는 API
@@ -1463,10 +1471,10 @@ class SBot:
             if not c.get("code"):
                 continue
             code = c["code"]
-            if code not in best_by_code or self._rank_score(c) > self._rank_score(best_by_code[code]):
+            if code not in best_by_code or self._rank_key(c) > self._rank_key(best_by_code[code]):
                 best_by_code[code] = c
 
-        buyable = sorted(best_by_code.values(), key=self._rank_score, reverse=True)
+        buyable = sorted(best_by_code.values(), key=self._rank_key, reverse=True)
         self.db.log_candidates([{"code": c["code"], "name": c.get("name", ""), "grade": c.get("grade", ""),
                                  "score": c.get("score", 0), "rank_score": self._rank_score(c), "price": c.get("curr", 0),
                                  "ai_reason": c.get("ai_reason", ""), "rank": i + 1} for i, c in enumerate(buyable)],
