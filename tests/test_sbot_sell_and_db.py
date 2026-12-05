@@ -64,7 +64,7 @@ class StrategyOct12(unittest.TestCase):
 
     def test_stop_capped_for_new_levels(self):
         self.assertEqual(self.s.calc_atr_levels(100, 0.08)["stop_price"], 90)   # ATR×2=-16% → -10%
-        self.assertEqual(self.s.calc_atr_levels(100, 0.02)["stop_price"], 96)   # 얕으면 그대로
+        self.assertEqual(self.s.calc_atr_levels(100, 0.02)["stop_price"], 90)   # ★ 12-05 ATR 얕아도 고정 -10%(USE_ATR_STOP=False)
 
     def test_existing_position_stop_kept(self):
         pt = {"X": tracker(stop_price=80)}       # 이미 보유 중 — 손절가 그대로(대장 결정)
