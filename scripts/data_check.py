@@ -77,7 +77,6 @@ CATALOG = [
     ("backtestc/coin_backtest.db", "daily_ohlcv", "date", 3, "코인 봉"),
     ("backtestc/coin_global.db", "funding", "ts", 3, "펀딩비·김프 등 해외 지표"),
     # ── 의도적으로 멈춘 자료(참고) ──
-    ("intelligence/telegram_events.db", "telegram_events", "created_at", None, "텔레그램 채널(10-03 계정 탈취로 수집 중단)"),
     ("lina_bot/sbo2_trades.db", "sbo2_candidates", "scan_date", None, "sbo2 후보(09-28 sbot에 통합되며 종료)"),
     ("lina_bot/kiwoom_pool_history.db", "kiwoom_pool_log", "scan_date", None, "키움 풀 추적(10-08 종료)"),
     ("backtest/data/backtest_data.db", "daily_flow", "date", None, "종목 수급(06-12 종료 — kr_stock_daily_data가 대신)"),
