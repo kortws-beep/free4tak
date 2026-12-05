@@ -3410,8 +3410,9 @@ async def on_ready():
         # ★ 12-05 대정리 — 모멘텀 오후 — 대장 '끄자'(코드는 남김, 되살리려면 아래 주석 풀기)
         # if not daily_momentum_pm_report.is_running():
         #     daily_momentum_pm_report.start()
-        if not daily_momentum_checkin.is_running():
-            daily_momentum_checkin.start()
+        # ★ 12-05 대정리 — 모멘텀 체크인(7/14일 목표 도달 판정) 대장 "의미가 많이 퇴색해서 끄자"
+        # if not daily_momentum_checkin.is_running():
+        #     daily_momentum_checkin.start()
         print("✅ [시스템] AI 모멘텀 스캐너(08:55/14:35) + 체크인(16:00) 스케줄러 가동 성공! (관찰 전용)")
     except Exception as e: print(f"⚠️ [에러] AI 모멘텀 스케줄러: {e}")
 
