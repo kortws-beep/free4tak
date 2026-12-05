@@ -1,0 +1,17 @@
+# ★ 12-06 대장 — 제미나이는 읽기 전용 분석만. 키·토큰·세션·백업은 읽지도 못하게.
+.env
+.env.*
+*.dat
+token*.json
+token*
+*.session
+*.session-journal
+*secret*
+*credential*
+*.pem
+*.key
+venv/
+backups/
+archive_*/
+logs/
+.claude/

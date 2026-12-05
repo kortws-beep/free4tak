@@ -1,0 +1,17 @@
+{
+  "coreTools": [
+    "read_file",
+    "read_many_files",
+    "list_directory",
+    "glob",
+    "search_file_content",
+    "google_web_search",
+    "web_fetch"
+  ],
+  "excludeTools": [
+    "write_file",
+    "replace",
+    "run_shell_command",
+    "save_memory"
+  ]
+}
