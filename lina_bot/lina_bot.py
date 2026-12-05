@@ -1827,6 +1827,29 @@ async def scalp_regime_turn_loop():
 _SCALP_REGIME_STATE = {"date": None}
 
 
+# ★ 12-06 한투 서버 연결 감시(core/kis_health) — 12-04 14:27~19:53 접속 시간초과를 아무도 몰랐음.
+#   거래일 07:50~20:10 1분마다 '접속만' 확인, 5분 넘게 안 되면 DM 한 번·돌아오면 복구 DM.
+_KIS_WATCH = {"w": None}
+
+
+@tasks.loop(minutes=1)
+async def kis_health_loop():
+    kst_now = datetime.datetime.now(KST)
+    hm = kst_now.strftime("%H%M")
+    if not ("0750" <= hm <= "2010") or not _is_trading_day():
+        return
+    try:
+        import kis_health
+        if _KIS_WATCH["w"] is None:
+            _KIS_WATCH["w"] = kis_health.Watch()
+        msg = await asyncio.to_thread(_KIS_WATCH["w"].check, kst_now.replace(tzinfo=None))
+        if msg:
+            channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+            await send_safe_message(channel, msg)
+    except Exception as e:
+        print(f"⚠️ [한투 연결 감시] {e}")
+
+
 # ★ 12-06 대장 — ⚓ 닻 '통계 동반 종목' 주 1회 새로 계산(토 07:30, backtest/anchor_check.discover_extras → intelligence/anchor_pairs.json)
 @tasks.loop(minutes=1)
 async def anchor_extras_weekly_loop():
@@ -3458,6 +3481,8 @@ async def on_ready():
             account_ledger_sync_loop.start()
         if not anchor_extras_weekly_loop.is_running():    # ★ 12-06 닻 통계 동반 주 1회
             anchor_extras_weekly_loop.start()
+        if not kis_health_loop.is_running():              # ★ 12-06 한투 서버 연결 감시
+            kis_health_loop.start()
         if not daily_momentum_am_report.is_running():
             daily_momentum_am_report.start()
         if not daily_momentum_pm_report.is_running():
