@@ -52,18 +52,26 @@ def _master_offline_sell(bot_type: str, db_path: str, row_id: int, code: str, bu
         print(f"⚠️ 통합 DB 기록 실패({code}): {e}")
 
 
-def recent_sales(api, codes: list, days: int = 3) -> dict:
-    """★ 2026-10-28 — 최근 days일 한투 실현손익에서 codes의 매도 → {code: (평균 매도가, 매도 수량)}. 조회 실패면 {}."""
+def recent_sales(api, codes: list, days: int = 30):
+    """★ 2026-10-28 — 최근 days일 한투 실현손익에서 codes의 매도 → {code: (평균 매도가, 매도 수량)}.
+    ★ 12-06 아라 검토(2-2): 조회 '실패'를 '매도 없음'({})과 구분해 None으로 — 예전엔 실패해도 {}라서 미청산 기록을 지워 버렸음.
+      기간도 3일 → 30일(봇이 며칠 꺼져 있던 사이 판 것도 잡게)."""
     import datetime as _dt
-    if not codes or not hasattr(api, "get_period_trade_profit"):
+    if not codes:
         return {}
+    if not hasattr(api, "get_period_trade_profit"):
+        return None
     today = _dt.date.today()
     try:
-        rows = api.get_period_trade_profit((today - _dt.timedelta(days=days)).strftime("%Y%m%d"),
-                                           today.strftime("%Y%m%d")).get("trades", [])
+        res = api.get_period_trade_profit((today - _dt.timedelta(days=days)).strftime("%Y%m%d"),
+                                          today.strftime("%Y%m%d"))
     except Exception as e:
         print(f"⚠️ 최근 매도 조회 실패: {e}")
-        return {}
+        return None
+    if not isinstance(res, dict) or "summary" not in res:      # 한투 거부·예외면 summary가 없음 = 조회 실패
+        print("⚠️ 최근 매도 조회 실패(한투 응답 이상) — 기록 정리 건너뜀")
+        return None
+    rows = res.get("trades", [])
     acc = {}
     for r in rows:
         code = (r.get("pdno") or "").strip()
@@ -107,6 +115,9 @@ def sync_positions(
     except Exception as e:
         print(f"⚠️ 실계좌 조회 실패: {e}")
         return {}
+    if real_pos is None:                                         # ★ 12-06 아라 검토(2-1): 조회 실패(None)면 len()에서 멈췄음
+        print("⚠️ 실계좌 조회 실패(None) — account_sync 이번엔 건너뜀(DB는 그대로)")
+        return None
 
     print(f"   실계좌: {len(real_pos)}종목 — {list(real_pos.keys())}")
 
@@ -135,6 +146,9 @@ def sync_positions(
     #   (파로스아이바이오 -27,908원이 재시작과 겹쳐 '유령'으로 지워져 성적에서 빠졌음). 최근 3일 실현손익에 매도가 없을 때만 삭제.
     ghost_codes = [c for c in db_pos if c not in real_pos]
     sold = recent_sales(api, ghost_codes)
+    if sold is None and ghost_codes:                             # ★ 12-06 조회 실패면 지우지 않음(다음 기동 때 다시)
+        print(f"   ⏸️ 매도 조회 실패 — 실계좌에 없는 {', '.join(ghost_codes)} 기록은 이번엔 그대로 둠")
+        ghost_codes, sold = [], {}
     if sold:
         import datetime as _dt
         now = _dt.datetime.now().isoformat(timespec="seconds")
@@ -345,6 +359,9 @@ def sync_positions_upbit(
         print(f"⚠️ 실계좌 조회 실패: {e}")
         return {}
 
+    if real_pos is None:
+        print("⚠️ 실계좌 조회 실패(None) — 이번엔 건너뜀")
+        return None
     print(f"   실계좌: {len(real_pos)}종목 — {list(real_pos.keys())}")
 
     # 2. DB 미매도 레코드 조회 (★ market 컬럼 — code 아님)

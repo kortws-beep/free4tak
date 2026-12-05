@@ -1048,6 +1048,8 @@ class SBot:
         self.code_tag_map      = {}   # {code: 검색식명} buy_tag 추적용
         self.atr_cache         = {}
         self.api._mkt_cache    = {}
+        # ★ 12-06 아라 검토(3-3): AI 점수 캐시가 매일 안 지워져 관심그룹에 계속 있는 종목은 며칠 전 점수·지표를 재사용했음
+        self.score_cache       = {}
         _update_state(
             sold_today={}, sold_today_date=today,
             daily_loss=0, loss_date=today,

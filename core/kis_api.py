@@ -734,17 +734,16 @@ class KisAPI:
                     e = p * k + e * (1 - k)
                 return e
 
-            ema12 = ema(closes[::-1][:26][::-1], 12)  # ★ 최신→과거→최신 순 정렬
-            ema26 = ema(closes[::-1][:26][::-1], 26)
-            macd  = ema12 - ema26
+            # ★ 12-06 아라 검토(3-1): closes는 최신→과거인데 closes[::-1][:26]이 '가장 오래된 26일'을 잘라 MACD가
+            #   약 100일 전 값이었고, 시그널도 9~25일 전 구간을 거꾸로 넣고 있었음 → 최근 60일로, ema()는 최신→과거 순을 받음.
+            _n = min(len(closes), 60)
 
-            # MACD 9일 시그널 (간이 계산)
-            macd_vals = []
-            for i in range(9, 26):
-                e12 = ema(closes[i:i+12][::-1], 12)
-                e26 = ema(closes[i:i+26][::-1], 26)
-                macd_vals.append(e12 - e26)
-            macd_signal = sum(macd_vals) / len(macd_vals) if macd_vals else 0
+            def _macd_at(i):
+                seg = closes[i:i + _n]
+                return ema(seg, 12) - ema(seg, 26) if len(seg) >= 26 else None
+            macd = _macd_at(0)
+            macd_vals = [v for v in (_macd_at(i) for i in range(9)) if v is not None]   # 최근 9일 MACD(최신→과거)
+            macd_signal = ema(macd_vals, 9) if macd_vals else 0
             macd_hist   = macd - macd_signal  # 양수=상승 모멘텀, 음수=하락
 
             # ── 볼린저밴드 (20일) ─────────────────────────────
@@ -856,12 +855,10 @@ class KisAPI:
             d_prev  = items[1] if len(items) > 1 else {}  # 전일 (실제 데이터)
 
             # 전일 마감 기준 수급 (수량 우선, 없으면 금액)
-            foreign_today = safe_int(
-                d_prev.get("frgn_ntby_qty") or d_prev.get("frgn_ntby_tr_pbmn") or 0)
-            orgn_today    = safe_int(
-                d_prev.get("orgn_ntby_qty") or d_prev.get("orgn_ntby_tr_pbmn") or 0)
-            prsn_today    = safe_int(
-                d_prev.get("prsn_ntby_qty") or d_prev.get("prsn_ntby_tr_pbmn") or 0)
+            # ★ 12-06 아라 검토(3-2): 수량이 빈칸이면 금액으로 대신해 단위(주·원)가 섞였음 → 수량만(없으면 0)
+            foreign_today = safe_int(d_prev.get("frgn_ntby_qty") or 0)
+            orgn_today    = safe_int(d_prev.get("orgn_ntby_qty") or 0)
+            prsn_today    = safe_int(d_prev.get("prsn_ntby_qty") or 0)
 
             # 외국인 매수비율 (매수량 / (매수+매도))
             frgn_buy  = safe_int(d_prev.get("frgn_shnu_vol", 0))
@@ -879,12 +876,15 @@ class KisAPI:
             frgn_pbmn = safe_int(d_prev.get("frgn_shnu_tr_pbmn", 0)) + safe_int(d_prev.get("frgn_seln_tr_pbmn", 0))
             orgn_pbmn = safe_int(d_prev.get("orgn_shnu_tr_pbmn", 0)) + safe_int(d_prev.get("orgn_seln_tr_pbmn", 0))
             total_pbmn = frgn_pbmn + orgn_pbmn
-            net_buy    = foreign_today + orgn_today
-            buy_pressure = round(net_buy / total_pbmn * 100, 1) if total_pbmn > 0 else 0.0
+            # ★ 12-06 아라 검토(3-2): 순매수 '수량(주)'을 거래 '금액(원)'으로 나눠 거의 0이었음 → 순매수 금액 ÷ 거래 금액
+            net_buy_amt = (safe_int(d_prev.get("frgn_ntby_tr_pbmn", 0)) + safe_int(d_prev.get("orgn_ntby_tr_pbmn", 0)))
+            buy_pressure = round(net_buy_amt / total_pbmn * 100, 1) if total_pbmn > 0 else 0.0
 
             # ── 5일 누적 ─────────────────────────────────────
-            frgn_5d = sum(safe_int(x.get("frgn_ntby_qty") or x.get("frgn_ntby_tr_pbmn", 0)) for x in items[:5])
-            orgn_5d = sum(safe_int(x.get("orgn_ntby_qty") or x.get("orgn_ntby_tr_pbmn", 0)) for x in items[:5])
+            # ★ 12-06 아라 검토(3-2): 장중엔 items[0](오늘)이 비어 items[:5]가 실제 4일이었음 → 값 있는 날만 5일, 수량만
+            _days = [x for x in items if str(x.get("frgn_ntby_qty") or "").strip() not in ("",)][:5]
+            frgn_5d = sum(safe_int(x.get("frgn_ntby_qty") or 0) for x in _days)
+            orgn_5d = sum(safe_int(x.get("orgn_ntby_qty") or 0) for x in _days)
 
             result = {
                 # 당일 실시간
@@ -921,14 +921,22 @@ class KisAPI:
 
     @staticmethod
     def _hoga_tick(price: float) -> int:
-        """가격대별 호가단위."""
-        if   price < 1000:   return 1
-        elif price < 5000:   return 5
-        elif price < 10000:  return 10
-        elif price < 50000:  return 50
-        elif price < 100000: return 100
-        elif price < 500000: return 500
-        else:                 return 1000
+        """가격대별 호가단위 — ★ 12-06 아라 검토(1-6): 2023년 개정 전 표(1천·1만·10만 경계)를 쓰고 있었음
+        → 현행 KRX 표(2천·2만·20만 경계, common_utils.get_hoga_unit)로 통일."""
+        from common_utils import get_hoga_unit
+        return get_hoga_unit(price)
+
+    @staticmethod
+    def shift_ticks(price: float, n: int) -> int:
+        """호가 칸 단위로 n칸 올리거나(+) 내림(-) — 경계(2천·5천·2만·5만·20만·50만)를 넘을 때마다 그 구간 단위로.
+        먼저 아래 칸에 맞춘 뒤 이동(예: 19,990 +2칸 = 20,050 / 20,000 -1칸 = 19,990)."""
+        from common_utils import get_hoga_unit
+        p = int(price)
+        u = get_hoga_unit(p)
+        p = (p // u) * u
+        for _ in range(abs(int(n))):
+            p = p + get_hoga_unit(p) if n > 0 else p - get_hoga_unit(max(1, p - 1))
+        return max(get_hoga_unit(max(p, 1)), p)
 
     def _fake_market_price(self, code: str, side: str, extra_ticks: int = 3) -> int:
         """
@@ -946,10 +954,7 @@ class KisAPI:
             cur = 0
         if cur <= 0:
             return 0
-        hoga = self._hoga_tick(cur)
-        offset = hoga * extra_ticks
-        target = cur - offset if side == "sell" else cur + offset
-        return max(hoga, int(target / hoga) * hoga)
+        return self.shift_ticks(cur, -extra_ticks if side == "sell" else extra_ticks)   # ★ 12-06 경계 넘어도 맞는 호가
 
     # ★ 2026-11-04 대장 — 프리장·애프터장 매매. 한투 주문 신TR(매수 TTTC0012U·매도 TTTC0011U·정정취소 TTTC0013U)
     #   + 거래소 칸(EXCG_ID_DVSN_CD). 구TR(0802U/0801U/0803U)은 이 칸을 무시해 프리장 NXT 주문이 안 됐고
@@ -1039,8 +1044,7 @@ class KisAPI:
             if price <= 0:
                 print(f"⚠️ 매수가 산정 실패(시세조회 불가): {code}"); return False, "", "", 0
 
-        hoga = self._hoga_tick(price)
-        limit_price = int(price / hoga) * hoga + hoga * (1 + extra_ticks)
+        limit_price = self.shift_ticks(price, 1 + extra_ticks)        # ★ 12-06 현행 호가표·경계 처리
 
         qty = int(order_cash / (limit_price * 1.00015))
         if qty <= 0:
@@ -1177,9 +1181,8 @@ class KisAPI:
             elif nx <= 0:
                 print(f"⏸️ 매도 보류 {code}: NXT 거래 안 되는 종목 — 정규장에서(KRX 애프터장은 16:00부터)"); return False
             else:
-                tick = self._hoga_tick(nx)
                 ord_dvsn = "00"
-                ord_unpr = str(max(tick, int(nx / tick) * tick - tick * 2))
+                ord_unpr = str(self.shift_ticks(nx, -2))                  # ★ 12-06 현행 호가표·경계 처리
         elif now_t < "1530":
             ord_dvsn = "01"   # 정규장 시장가 (09:00~15:30)
             ord_unpr = "0"

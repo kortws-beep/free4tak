@@ -125,6 +125,12 @@ async def log_watch_once():
         reason = _LOGW.judge(bot, text, now)
         if not reason:
             continue
+        # ★ 12-06 아라 검토(2-1): 한투 서버 자체가 안 되면 재시작해도 소용없고 재시작만 반복 → 서버 되는지 먼저 확인
+        import kis_health
+        if not await asyncio.to_thread(kis_health.can_connect, kis_health.HOST, kis_health.PORT):
+            print(f"⏸️ [키키 감시] {bot} {reason} — 한투 서버 연결 안 됨, 재시작 대신 기다림(연결 감시가 따로 알림)")
+            _LOGW.restarted(bot, now)                       # 5분 쿨다운 동안 다시 안 봄
+            continue
         # 대장이 일부러 멈춘 봇은 안 건드림(서비스 꺼져 있으면 재시작 안 함)
         st = await asyncio.to_thread(subprocess.run, ["systemctl", "is-active", f"yeongam9-{bot}"],
                                      capture_output=True, text=True, timeout=10)

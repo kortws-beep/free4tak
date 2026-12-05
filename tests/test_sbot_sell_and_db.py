@@ -405,5 +405,20 @@ class LowVolFilter(unittest.TestCase):
             sbot.daily_vol_pct = old
 
 
+class DailyResetScoreCache(unittest.TestCase):
+    """12-06 아라 검토 3-3: 하루 바뀌면 AI 점수 캐시도 비움."""
+    def test_reset(self):
+        b = sbot.SBot.__new__(sbot.SBot)
+        b.api = type("A", (), {})()
+        b.score_cache = {"005930": (90, {})}
+        old = sbot._update_state
+        sbot._update_state = lambda **k: None
+        try:
+            b._daily_reset("2026-12-08")
+        finally:
+            sbot._update_state = old
+        self.assertEqual(b.score_cache, {})
+
+
 if __name__ == "__main__":
     unittest.main()

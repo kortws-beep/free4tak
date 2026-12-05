@@ -18,7 +18,9 @@ class FakeApi:
         return self.real
 
     def get_period_trade_profit(self, start, end):
-        return {"trades": self.sales}
+        if self.sales is None:                     # 한투 거부·예외 흉내(summary 없음)
+            return {"total_profit": 0, "trades": []}
+        return {"trades": self.sales, "summary": {}}
 
 
 def mkdb(path):
@@ -45,6 +47,20 @@ class SyncGhost(unittest.TestCase):
         api = FakeApi({}, [{"pdno": "A", "sll_qty": "10", "sll_pric": "100"}, {"pdno": "A", "sll_qty": "30", "sll_pric": "200"},
                            {"pdno": "B", "sll_qty": "0", "sll_pric": "0"}])
         self.assertEqual(A.recent_sales(api, ["A", "B"]), {"A": (175.0, 40)})
+
+
+class AraReview1206(unittest.TestCase):
+    """12-06 아라 검토 2-1·2-2: 잔고 조회 실패(None)면 건너뜀, 매도 조회 실패면 미청산 기록 안 지움."""
+    def test_positions_none(self):
+        mkdb("n.db")
+        self.assertIsNone(A.sync_positions(FakeApi(None, []), "n.db", lambda m, critical=False: None))
+        self.assertEqual(sqlite3.connect("n.db").execute("SELECT count(*) FROM trades").fetchone()[0], 2)
+
+    def test_sales_lookup_failed_keeps_rows(self):
+        mkdb("f.db")
+        A.sync_positions(FakeApi({}, None), "f.db", lambda m, critical=False: None)
+        self.assertEqual(sqlite3.connect("f.db").execute("SELECT count(*) FROM trades WHERE sell_price IS NULL").fetchone()[0], 2)
+        self.assertIsNone(A.recent_sales(FakeApi({}, None), ["A"]))
 
 
 class UpbitGhost(unittest.TestCase):
