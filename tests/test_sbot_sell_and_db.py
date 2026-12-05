@@ -488,5 +488,19 @@ class PendingExtSell(unittest.TestCase):
         self.assertEqual(b._pending_sells, {}); self.assertNotIn("E", b.positions)
 
 
+class SbotDBVoidUpdate(unittest.TestCase):
+    """12-06 아라 검토 1-2: 미체결 취소 — 0주면 매수 줄 삭제, 일부 체결이면 수량·평단 보정."""
+    def test_void_and_update(self):
+        d = sbot_db.SwingDB(); d.init_db()
+        c = sqlite3.connect("sbot_trade_history.db")
+        c.execute("INSERT INTO trades (code, stock_name, buy_price, buy_time, qty) VALUES ('V1','v',1000,'2026-12-08T10:00',10)")
+        c.execute("INSERT INTO trades (code, stock_name, buy_price, buy_time, qty) VALUES ('V2','w',1000,'2026-12-08T10:00',10)")
+        c.commit()
+        self.assertTrue(d.void_buy("V1"))
+        self.assertTrue(d.update_open_buy("V2", 4, 1010))
+        rows = dict((r[0], (r[1], r[2])) for r in c.execute("SELECT code, qty, buy_price FROM trades WHERE code IN ('V1','V2')"))
+        self.assertNotIn("V1", rows); self.assertEqual(rows["V2"], (4, 1010))
+
+
 if __name__ == "__main__":
     unittest.main()

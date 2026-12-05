@@ -313,6 +313,33 @@ class SwingDB:
         except Exception:
             return 0
 
+    def void_buy(self, code: str) -> bool:
+        """★ 12-06 아라 검토(1-2): 체결 전에 취소된 매수 줄을 지움(daybot_db.void_buy와 같음) — 예전엔 유령 '보유 중' 줄이 남았음."""
+        try:
+            conn = _connect()
+            conn.execute("DELETE FROM trades WHERE id = (SELECT id FROM trades WHERE code=? AND sell_price IS NULL "
+                         "ORDER BY id DESC LIMIT 1)", (code,))
+            conn.commit(); conn.close()
+            return True
+        except Exception as e:
+            print(f"⚠️ 스윙 매수취소 정리 오류 {code}: {e}")
+            return False
+
+    def update_open_buy(self, code: str, qty: int, buy_price: float = None) -> bool:
+        """★ 12-06 미체결 취소 전에 일부만 체결된 매수 — 수량(과 실제 평단)을 맞춤."""
+        try:
+            conn = _connect()
+            sub = "(SELECT id FROM trades WHERE code=? AND sell_price IS NULL ORDER BY id DESC LIMIT 1)"
+            if buy_price:
+                conn.execute(f"UPDATE trades SET qty=?, buy_price=? WHERE id = {sub}", (qty, buy_price, code))
+            else:
+                conn.execute(f"UPDATE trades SET qty=? WHERE id = {sub}", (qty, code))
+            conn.commit(); conn.close()
+            return True
+        except Exception as e:
+            print(f"⚠️ 스윙 부분체결 수량 보정 오류 {code}: {e}")
+            return False
+
     def transfer_out(self, code: str, reason: str = "리나 관리로 이관") -> bool:
         """★ 11-17 리나가 스윙 계좌 종목을 맡으면 sbot의 미청산 줄을 닫음 — 매도가=매수가(손익 0), 통합 성적(master)엔 안 넣음."""
         try:

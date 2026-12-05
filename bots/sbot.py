@@ -356,6 +356,7 @@ BUY_SYNC_GUARD_SEC = 90
 #   손절선 없이 하루를 보냈음). 이 시간이 지나도 잔고에 있으면 미체결로 보고
 #   이전 peak_tracker 그대로 다시 감시 + critical 알림.
 SELL_SYNC_GUARD_SEC = 300
+POSITION_META_KEYS = ("buy_date", "target_amount")   # ★ 12-06 잔고 동기화 때 이어 붙일 봇 메모 칸(잔고 응답엔 없음)
 PENDING_SELL_SEC = 120     # ★ 12-06 프리장·애프터장 지정가 매도 — 이 시간 안 다 안 팔리면 남은 주문 취소하고 다시
 # ★ 2026-10-06: 휴장/장외 대기를 300초로 자면 하트비트 워치독 기준(300초
 #   무갱신)과 맞물려 가끔 재시작당함 — 기준보다 충분히 짧게.
@@ -2463,8 +2464,13 @@ class SBot:
                     }
                     _guarded_positions = {c: self.positions[c] for c in _guarded_codes
                                           if c in self.positions}
+                    # ★ 12-06 아라 검토(1-4): clear() 뒤 잔고 값으로만 다시 채워 매수일(buy_date)·목표 금액(target_amount)이
+                    #   다음 동기화에서 지워졌음 → 저녁 보충매수가 사실상 안 돌았음. 잔고에 없는 봇 메모 칸은 이어 붙임.
+                    _old_meta = {c: {k: v for k, v in (p or {}).items() if k in POSITION_META_KEYS}
+                                 for c, p in self.positions.items()}
                     self.positions.clear()
-                    self.positions.update(_filtered_new_pos)
+                    for _c, _p in _filtered_new_pos.items():
+                        self.positions[_c] = {**_old_meta.get(_c, {}), **_p}
                     # ★ 2026-09-03: 보호 중인 종목은 new_pos에 없어도(정산지연)
                     #   메모리 포지션을 그대로 유지 — 위 가드 스킵과 짝을 이룸.
                     for _code, _pos in _guarded_positions.items():
@@ -2566,18 +2572,40 @@ class SBot:
                         print(f"🚫 [SWING] 미체결 취소: {_code}({self._name(_code)}) odno:{_odno}")
                         ok = self.api.cancel_order(_orgno, _odno, _code, _qty)
                         if ok:
-                            self._notify(
-                                f"🚫 [SWING] 미체결 취소\n"
-                                f"종목: {_code}({self._name(_code)})\n"
-                                f"사유: 1루프 내 미체결 → 자금 반환"
-                            )
-                            # ★ 재매수 방지 — sold_today 등록 (진짜 미체결이었을 때만)
-                            self.sold_today[_code] = now_hms()
-                            # ★ 잔재 정리 (진짜 미체결이었을 때만)
-                            self.buy_context.pop(_code, None)
-                            self.peak_tracker.pop(_code, None)
-                            self.positions.pop(_code, None)
-                            self._buy_sync_guard.pop(_code, None)
+                            # ★ 12-06 아라 검토(1-2): 취소 '성공'은 남은 수량만 취소했다는 뜻 — 그 전에 일부 체결됐을 수 있음.
+                            #   예전엔 무조건 전부 미체결로 보고 메모리만 지워 DB·통합 장부에 유령 줄이 남았고, 일부 체결분은
+                            #   점수·맥락 없이 재입양됐음 → 실잔고로 바로 확인해 일부 체결이면 그만큼 유지, 0주면 장부까지 정리.
+                            _filled, _avg = 0, 0.0
+                            try:
+                                _rp = (self.api.get_current_positions(force=True) or {}).get(_code) or {}
+                                _filled, _avg = int(_rp.get("qty", 0) or 0), float(_rp.get("entry_price", 0) or 0)
+                            except Exception:
+                                pass
+                            if _filled > 0:
+                                self.db.update_open_buy(_code, qty=_filled, buy_price=_avg or None)
+                                if _code in self.positions:
+                                    self.positions[_code]["qty"] = _filled
+                                    if _avg:
+                                        self.positions[_code]["entry_price"] = _avg
+                                if _master_upsert:
+                                    _master_upsert(bot_type="sbot", code=_code, qty=_filled)
+                                self._notify(f"🚫 [SWING] {_code}({self._name(_code)}) 미체결 취소 — 그 전에 {_filled}주는 체결돼 그만큼 보유·감시")
+                            else:
+                                self._notify(
+                                    f"🚫 [SWING] 미체결 취소\n"
+                                    f"종목: {_code}({self._name(_code)})\n"
+                                    f"사유: 1루프 내 미체결 → 자금 반환"
+                                )
+                                # ★ 재매수 방지 — sold_today 등록 (진짜 미체결이었을 때만)
+                                self.sold_today[_code] = now_hms()
+                                # ★ 잔재 정리 (진짜 미체결이었을 때만) + ★ 12-06 장부(DB·통합)도
+                                self.buy_context.pop(_code, None)
+                                self.peak_tracker.pop(_code, None)
+                                self.positions.pop(_code, None)
+                                self._buy_sync_guard.pop(_code, None)
+                                self.db.void_buy(_code)
+                                if _master_remove:
+                                    _master_remove("sbot", _code)
                         else:
                             print(f"   ℹ️ {_code}({self._name(_code)}) 취소 실패 — "
                                   f"이미 체결된 것으로 보여 정상 포지션으로 유지")

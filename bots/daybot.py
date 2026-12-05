@@ -434,6 +434,7 @@ class DayBot:
 
     def __init__(self):
         self._last_buy_fail = ""          # ★ 11-11 마지막 매수 실패 이유(candidate_log 기록용)
+        self._order_lock = threading.RLock()   # ★ 12-06 아라 1-3 — 매수 주문 잠금(보충매수·신규 엔진)
         self.api = KisAPI(
             appkey=os.getenv("KIS_APPKEY"),
             secret=os.getenv("KIS_SECRET"),
@@ -834,7 +835,7 @@ class DayBot:
         else:
             amount = BUY_AMT_PER_SLOT if (breadth is None or market_regime.is_strong(breadth)) \
                 else int(BUY_AMT_PER_SLOT * WEAK_MARKET_RATIO)
-        held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
+        held = set(self.positions) | set(self.sold_today) | _lina_all_watches() | self._in_flight()   # ★ 12-06 아라 1-3
         if get_all_positions:
             try:
                 held |= {p["code"] for p in get_all_positions() if p["bot_type"] != "daybot"}
@@ -938,6 +939,11 @@ class DayBot:
 
     def _do_buy(self, code: str, name: str, price: float, source_tier: str,
                 is_last_slot: bool = False, amount_cap: int = 0) -> bool:
+        with self._order_guard():                         # ★ 12-06 아라 1-3 — 보충매수와 같은 현금을 동시에 보지 않게
+            return self._do_buy_locked(code, name, price, source_tier, is_last_slot, amount_cap)
+
+    def _do_buy_locked(self, code: str, name: str, price: float, source_tier: str,
+                       is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         self._last_buy_fail = ""
         psbl_cash = self.api.get_psbl_order_cash(code, price)
         min_cash = LAST_SLOT_MIN_CASH if (is_last_slot or amount_cap) else MIN_ANALYSIS_CASH
@@ -1025,22 +1031,24 @@ class DayBot:
                 #   내려오면 그때 보충).
                 continue
 
-            psbl_cash = self.api.get_psbl_order_cash(code, current)
-            if psbl_cash < MIN_ANALYSIS_CASH:
-                continue
-            shortfall = min(int(target - filled), psbl_cash)
-            if shortfall < current:
-                pos["topup_done"] = True
-                continue
+            # ★ 12-06 아라 검토(1-3): 보충매수(메인 루프)와 신규 매수 엔진(스캔 스레드)이 같은 현금을 동시에 보지 않게 주문 잠금
+            with self._order_guard():                       # 현금 확인 → 주문까지 한 번에
+                psbl_cash = self.api.get_psbl_order_cash(code, current)
+                if psbl_cash < MIN_ANALYSIS_CASH:
+                    continue
+                shortfall = min(int(target - filled), psbl_cash)
+                if shortfall < current:
+                    pos["topup_done"] = True
+                    continue
 
-            name = self._name(code)
-            print(f"🔁 [daybot] {code}({name}) 부족분 보충매수 — "
-                  f"목표{target:,}원 중 {filled:,.0f}원만 체결 → {shortfall:,}원 보충 시도 "
-                  f"(현재가 {current:,.0f} <= 매수가 {entry:,.0f})")
-            ok, orgno, odno, add_qty = self.api.buy(
-                code, current, shortfall, code_name_map=self.code_name_map,
-                psbl_cash=psbl_cash,
-            )
+                name = self._name(code)
+                print(f"🔁 [daybot] {code}({name}) 부족분 보충매수 — "
+                      f"목표{target:,}원 중 {filled:,.0f}원만 체결 → {shortfall:,}원 보충 시도 "
+                      f"(현재가 {current:,.0f} <= 매수가 {entry:,.0f})")
+                ok, orgno, odno, add_qty = self.api.buy(
+                    code, current, shortfall, code_name_map=self.code_name_map,
+                    psbl_cash=psbl_cash,
+                )
             if ok and add_qty > 0:
                 with self._positions_lock:
                     old_qty = self.positions[code]["qty"]
@@ -1054,7 +1062,8 @@ class DayBot:
                     #   _pending_orders에 안 넣어서, 안 잡힌 주문이 취소 없이 남았다가 나중에 체결되면 '대장 추가매수'로
                     #   오인·잔고 대조는 줄어든 수량을 '수동일부매도'로 잘못 기록했음. 취소되면 기존 취소→실잔고 대조
                     #   (_reconcile_cancelled_buys)가 실제 체결 수량·평단으로 되살림.
-                    self._pending_orders[code] = (orgno, odno, add_qty, time.time())
+                    # ★ 12-06 아라 검토(1-3): 보충매수 표시(+보충 전 수량·평단) — 취소돼도 본 물량은 감시에서 안 빼게
+                    self._pending_orders[code] = (orgno, odno, add_qty, time.time(), {"topup": True, "qty": old_qty, "avg": old_avg})
                 self.db.update_open_buy(code, qty=new_qty, buy_price=new_avg)
                 if _master_upsert:
                     _master_upsert(bot_type="daybot", code=code, stock_name=name,
@@ -1247,13 +1256,31 @@ class DayBot:
         (ws.positions는 코드별 dict라 daybot이 산 종목 조회는 대원전선과
         섞일 위험 없음 — "모르는 종목 자동입양" 문제와는 다른 얘기)."""
         now_ts = time.time()
-        for code, (orgno, odno, qty, placed_ts) in list(self._pending_orders.items()):
+        for code, (orgno, odno, qty, placed_ts, *_extra) in list(self._pending_orders.items()):
+            _meta = _extra[0] if _extra and isinstance(_extra[0], dict) else {}
             if now_ts - placed_ts < PENDING_ORDER_TIMEOUT_SEC:
                 continue
             if not odno:
                 self._pending_orders.pop(code, None)
                 continue
             ok = self.api.cancel_order(orgno, odno, code, qty)
+            if ok and _meta.get("topup"):
+                # ★ 12-06 아라 검토(1-3): 보충매수만 취소된 것 — 본 물량은 그대로 감시, 수량·평단은 실잔고로 맞춤
+                real = {}
+                try:
+                    real = (self.api.get_current_positions(force=True) or {}).get(code) or {}
+                except Exception:
+                    pass
+                rq, ra = int(real.get("qty", 0) or 0), float(real.get("entry_price", 0) or 0)
+                with self._positions_lock:
+                    if code in self.positions:
+                        self.positions[code]["qty"] = rq if rq > 0 else _meta.get("qty", self.positions[code]["qty"])
+                        self.positions[code]["entry_price"] = ra if (rq > 0 and ra > 0) else _meta.get("avg", self.positions[code]["entry_price"])
+                if code in self.positions:
+                    self.db.update_open_buy(code, qty=self.positions[code]["qty"], buy_price=self.positions[code]["entry_price"])
+                print(f"🚫 [daybot] 보충매수 미체결 취소: {code} — 본 물량 유지({self.positions.get(code, {}).get('qty')}주)")
+                self._pending_orders.pop(code, None)
+                continue
             if ok:
                 print(f"🚫 [daybot] 미체결 취소: {code} — {SELL_VERIFY_SEC}초 뒤 부분체결 확인")
                 # ★ 2026-10-06 — 취소 "성공"은 남은 수량을 취소했다는 뜻일 뿐,
@@ -1312,6 +1339,18 @@ class DayBot:
         self._verify_partials(real_pos)        # _verify_sells보다 먼저(같은 종목 전량매도가 뒤따른 경우)
         self._verify_sells(real_pos)
         self._reconcile_cancelled_buys(real_pos)
+
+    def _in_flight(self) -> set:
+        """★ 12-06 아라 검토(1-3): 매도 체결 확인·매수 취소 대조 중인 종목 — 그 사이 같은 종목을 또 사지 않게."""
+        return set(getattr(self, "_sell_verify", {}) or {}) | set(getattr(self, "_cancel_reconcile", {}) or {})
+
+    def _order_guard(self):
+        """★ 12-06 매수 주문 잠금(보충매수·신규 엔진 공용). 테스트용 가짜 봇엔 잠금이 없으면 그냥 통과."""
+        lk = getattr(self, "_order_lock", None)
+        if lk is None:
+            import contextlib
+            return contextlib.nullcontext()
+        return lk
 
     def _cancel_open_sell(self, code: str, order: dict, qty: int):
         """★ 12-06 아라 검토(1-1): 미체결로 되살리기 전에 호가창에 남은 매도 주문을 취소 — 안 하면 그 주문이 잔고를 묶어
@@ -1828,7 +1867,7 @@ class DayBot:
         uni = self._dip_uni[1]
         if not uni:
             return
-        held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
+        held = set(self.positions) | set(self.sold_today) | _lina_all_watches() | self._in_flight()   # ★ 12-06 아라 1-3
         if get_all_positions:
             try:
                 held |= {p["code"] for p in get_all_positions() if p["bot_type"] != "daybot"}
@@ -1919,7 +1958,7 @@ class DayBot:
         if not event_sector.bottom_ok(e, st, now_t):  # ★ 11-05 대장 — 지수 바닥 확인 전엔 안 삼(새 저가 기준도 그때부터)
             e["lows"] = {}
             return
-        held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
+        held = set(self.positions) | set(self.sold_today) | _lina_all_watches() | self._in_flight()   # ★ 12-06 아라 1-3
         if get_all_positions:
             try:
                 held |= {p["code"] for p in get_all_positions() if p["bot_type"] != "daybot"}
@@ -1993,7 +2032,7 @@ class DayBot:
                 kind_disclosure.collect(today)
             except Exception as e:
                 print(f"⚠️ [daybot] KIND 공시 조회 오류: {e}")
-        held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
+        held = set(self.positions) | set(self.sold_today) | _lina_all_watches() | self._in_flight()   # ★ 12-06 아라 1-3
         if get_all_positions:
             try:
                 held |= {p["code"] for p in get_all_positions() if p["bot_type"] != "daybot"}

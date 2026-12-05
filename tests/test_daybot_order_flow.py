@@ -188,6 +188,22 @@ class DaybotOrderFlow(unittest.TestCase):
         self.assertTrue(st["cmd_result"].startswith("❌"))
 
 
+class DaybotTopupCancel(unittest.TestCase):
+    """12-06 아라 검토 1-3: 보충매수만 취소되면 본 물량은 감시 유지(예전엔 통째로 90초 빠졌음) · 대조 중 종목은 다시 안 삼."""
+    def test_topup_cancel_keeps_position(self):
+        daybot.now_hhmm = lambda: "1000"
+        b = mk(); b.positions["T1"] = pos(q=15)                    # 본 10 + 보충 5(주문 때 올려둔 수량)
+        b._pending_orders["T1"] = ("O", "B1", 5, time.time() - 999, {"topup": True, "qty": 10, "avg": 10000})
+        b.api.real = {"T1": {"qty": 12, "entry_price": 10050}}      # 보충 중 2주만 체결
+        b._check_pending_orders()
+        self.assertIn("T1", b.positions); self.assertEqual(b.positions["T1"]["qty"], 12)
+        self.assertNotIn("T1", b._cancel_reconcile)
+
+    def test_in_flight_blocks_rebuy(self):
+        b = mk(); b._sell_verify["X"] = {"ts": time.time()}; b._cancel_reconcile["Y"] = {"ts": time.time()}
+        self.assertEqual(b._in_flight(), {"X", "Y"})
+
+
 class DaybotManualSellMaster(unittest.TestCase):
     """2026-10-13 — 수동매도·수동일부매도도 master_trades에(성적표에서 빠지던 문제, 가온전선)."""
     def setUp(self):
