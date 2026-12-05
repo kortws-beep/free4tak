@@ -1167,7 +1167,14 @@ async def on_ready():
     asyncio.ensure_future(proactive_watch_monitor())
     asyncio.ensure_future(proactive_insight_provider())
     asyncio.ensure_future(proactive_daily_review())
-    asyncio.ensure_future(upbit_maintenance_watcher(bot, CHANNEL_ID))   # ★ 10-19 업비트 점검 미리/시작/끝 알림
+    # ★ 12-06 cbot 접음 — 업비트 점검 알림 끔(되살리려면 아래 주석 풀기)
+    # asyncio.ensure_future(upbit_maintenance_watcher(bot, CHANNEL_ID))   # ★ 10-19 업비트 점검 미리/시작/끝 알림
+    # ★ 12-06 대장 역할 분담 — 봇·시스템 감시(로그 감시·재시작, 합산 손실 한도, 한투 연결)와 16:00 봇 성적표는 키키가(리나에서 옮김)
+    try:
+        import kiki_system
+        kiki_system.start(bot, CHANNEL_ID, send_long)
+    except Exception as _e:
+        print(f"⚠️ [키키 시스템] 시작 실패: {_e}")
     global _money_weather_started
     if not _money_weather_started:          # ★ 11-17 on_ready는 재접속 때 다시 불림 — 한 번만 띄움
         _money_weather_started = True

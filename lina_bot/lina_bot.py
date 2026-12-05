@@ -56,6 +56,16 @@ KST = datetime.timezone(datetime.timedelta(hours=9))
 #   sbot/sbo2와 동일하게 하루 1회만 KIS 휴장일 API 조회하는 캐시 헬퍼.
 _TRADING_DAY_CACHE = {"date": "", "is_open": True}
 
+async def _sanya(text: str, name: str = "리나리포트"):
+    """★ 12-06 대장 역할 분담 — '산야는 리나의 정보를 받아 전달하는 역할': 리포트성(아침 뉴스·장전 시황·오늘의 후보·미국 닻 등)은
+    산야 채널로(Notifier route='scan'). 등록 종목·키움 자동등록 같은 관리 알림은 지금처럼 리나 채널."""
+    from notifier import Notifier
+    import mtn_morning_brief as _mb
+    n = Notifier(name=name, route="scan")
+    for part in _mb.split_msg(text):
+        await asyncio.to_thread(n.send, part)
+
+
 def _is_trading_day() -> bool:
     kst_now = datetime.datetime.now(KST)
     if kst_now.weekday() >= 5:   # 토(5)/일(6)
@@ -2648,8 +2658,7 @@ async def us_anchor_alert_loop():
         import us_pairs
         msg = await asyncio.to_thread(us_pairs.anchor_alert)
         if msg:
-            channel = await client.fetch_channel(REPORT_CHANNEL_ID)
-            await send_safe_message(channel, msg)
+            await _sanya(msg, "리나 미국 닻")                    # ★ 12-06 리포트 → 산야
         else:
             print(f"⚓ [미국 닻] {today} 크게 움직인 닻 없음")
     except Exception as e:
@@ -2742,8 +2751,7 @@ async def morning_picks_loop():
         # 09:10: 새벽 계산이 있으면 방패만, 없으면(리나가 꺼져 있었으면) 넷 다
         parts = ("shield",) if (saved.get("date") == today and saved.get("pre_at")) else morning_picks.ALL_PARTS
         d = await asyncio.to_thread(morning_picks.run, None, parts)
-        channel = await client.fetch_channel(REPORT_CHANNEL_ID)
-        await send_safe_message(channel, morning_picks.brief(d))
+        await _sanya(morning_picks.brief(d), "리나 오늘의 후보")   # ★ 12-06 리포트 → 산야
     except Exception as e:
         print(f"⚠️ [오늘의 후보] 오류: {e}")
 
@@ -3153,8 +3161,7 @@ async def daily_news_report():
     try:
         reply_text = await asyncio.to_thread(_call_llm, prompt, max_tokens=2500, system=SYSTEM_PROMPT)
         if reply_text:
-            await send_safe_message(channel,
-                f"📰 **[대장! 07시 아침 뉴스야]** 📰\n\n{reply_text}")
+            await _sanya(f"📰 **[대장! 07시 아침 뉴스야]** 📰\n\n{reply_text}", "리나 아침뉴스")   # ★ 12-06 리포트 → 산야
             print(f"✅ 07시 뉴스 브리핑 전송 완료!")
     except Exception as e:
         print(f"❌ 뉴스 브리핑 오류: {e}")
@@ -3203,11 +3210,10 @@ async def daily_strategy_report():
         result = await fetch_mbn_strategy(cutoff_hour=8, cutoff_minute=58)
         extra = await asyncio.to_thread(_weather_and_calendar_brief, kst_now.strftime("%Y-%m-%d"))
         if result or extra:
-            await send_safe_message(
-                channel,
+            await _sanya(                                   # ★ 12-06 리포트 → 산야
                 (f"📊 **[대장! 오늘 전문가 투자전략/시황 요약이야 (07:30~08:58)]** 📊\n\n{result}" if result
                  else "📊 **[08:58 장 시작 전 정리]** (매경 장전시황 새 글 없음)")
-                + (f"\n\n{extra}" if extra else "")
+                + (f"\n\n{extra}" if extra else ""), "리나 장전시황"
             )
             print("✅ 08:58 장전 정리 전송 완료!")
         else:
@@ -3504,8 +3510,9 @@ async def on_ready():
             account_ledger_sync_loop.start()
         if not anchor_extras_weekly_loop.is_running():    # ★ 12-06 닻 통계 동반 주 1회
             anchor_extras_weekly_loop.start()
-        if not kis_health_loop.is_running():              # ★ 12-06 한투 서버 연결 감시
-            kis_health_loop.start()
+        # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
+        # if not kis_health_loop.is_running():              # ★ 12-06 한투 서버 연결 감시
+        # kis_health_loop.start()
         if not mtn_video_daily_loop.is_running():         # ★ 12-06 MTN 아침 화면 매일
             mtn_video_daily_loop.start()
         if not daily_momentum_am_report.is_running():
@@ -3533,8 +3540,9 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 쏠림 브리핑 스케줄러: {e}")
 
     try:
-        if not api_error_watchdog.is_running():
-            api_error_watchdog.start()
+        # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
+        # if not api_error_watchdog.is_running():
+        # api_error_watchdog.start()
         print("✅ [시스템] API 에러 watchdog (1분 주기, sbot/sbo2/sector) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] API watchdog 스케줄러: {e}")
 
@@ -3573,8 +3581,9 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 섹터 감시 스케줄러: {e}")
 
     try:
-        if not risk_watch_loop.is_running():
-            risk_watch_loop.start()
+        # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
+        # if not risk_watch_loop.is_running():
+        # risk_watch_loop.start()
         print("✅ [시스템] 세 봇 합산 손실 자동중단 감시 (1분 주기) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 통합 리스크 감시: {e}")
 
@@ -3613,8 +3622,9 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 테마 순위 기록: {e}")
 
     try:
-        if not evening_report_loop.is_running():
-            evening_report_loop.start()
+        # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
+        # if not evening_report_loop.is_running():
+        # evening_report_loop.start()
         print(f"✅ [시스템] 저녁 봇 성적표 ({EVENING_REPORT_HHMM[:2]}:{EVENING_REPORT_HHMM[2:]}, 거래일) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 저녁 성적표: {e}")
 
