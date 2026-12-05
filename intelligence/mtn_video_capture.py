@@ -84,7 +84,8 @@ def frames(day=None):
     for f in glob.glob(os.path.join(fdir, "*.jpg")):
         os.remove(f)
     vf = f"select='gt(scene,{SCENE})+isnan(prev_selected_t)+gte(t-prev_selected_t,{EVERY_SEC})',showinfo"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", src, "-vf", vf, "-vsync", "vfr", "-q:v", "3",
+    # ★ 12-06 CPU 다 쓰지 않게(12-05 CPU 풀로드 중 서버 다운) 스레드 4개로
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "4", "-i", src, "-vf", vf, "-vsync", "vfr", "-q:v", "3",
                     os.path.join(fdir, "f_%05d.jpg")], check=False)
     # 각 사진의 영상 속 시각(초) — showinfo 없이 파일 순서만 쓰고, 시각은 ffprobe로 따로 안 뽑음(시험이라 단순하게)
     kept, prev = [], None
@@ -101,9 +102,10 @@ def frames(day=None):
 
 PROMPT = """이 사진은 한국 경제방송(MTN) 아침 증시 시황 화면이야. 화면에 '글자로' 나온 정보만 정리해 줘(추측 금지).
 JSON 하나로만 답해: {"kind": "표|자막|차트|사람만|광고|기타", "title": "화면 제목(있으면)",
-"items": [{"name": "종목·지수·항목", "value": "숫자·등락률 그대로", "note": "설명(있으면)"}],
+"theme_table": 종목들을 분야·공급망 단계·테마별로 묶어 보여주는 표면 true 아니면 false,
+"items": [{"name": "종목·지수·항목", "value": "숫자·등락률 그대로", "group": "표 안에서 속한 묶음·단계·열 이름(있으면)", "note": "설명(있으면)"}],
 "caption": "아래 자막·헤드라인 글자 그대로(있으면)"}
-사람만 나오거나 글자가 거의 없으면 {"kind":"사람만"} 만."""
+광고면 {"kind":"광고"} 만. 사람만 나오거나 글자가 거의 없으면 {"kind":"사람만"} 만."""
 
 
 def read(day=None, limit=None, model=None, src=None, tag=""):
@@ -119,8 +121,7 @@ def read(day=None, limit=None, model=None, src=None, tag=""):
     files = sorted(glob.glob(os.path.join(fdir, "f_*.jpg")))[: int(limit) if limit else None]
     client = anthropic.Anthropic()
     model = model or VIDEO_MODEL
-    out, tin, tout = [], 0, 0
-    for f in files:
+    def one(f):
         buf = io.BytesIO()
         _crop(Image.open(f)).convert("RGB").save(buf, "JPEG", quality=85)
         b64 = base64.standard_b64encode(buf.getvalue()).decode()
@@ -130,20 +131,138 @@ def read(day=None, limit=None, model=None, src=None, tag=""):
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
                 {"type": "text", "text": PROMPT}]}])
             txt = "".join(getattr(b, "text", "") for b in r.content).strip()
-            tin += r.usage.input_tokens
-            tout += r.usage.output_tokens
+            toks = (r.usage.input_tokens, r.usage.output_tokens)
             try:
                 data = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
             except ValueError:
                 data = {"kind": "기타", "raw": txt[:500]}
         except Exception as e:
-            data = {"kind": "오류", "error": str(e)[:200]}
-        out.append({"file": os.path.basename(f), **data})
+            data, toks = {"kind": "오류", "error": str(e)[:200]}, (0, 0)
+        return {"file": os.path.basename(f), **data}, toks
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:                  # 4장씩 동시에(하루 450장 → 약 6분)
+        got = list(ex.map(one, files))
+    out = [g[0] for g in got]
+    tin, tout = sum(g[1][0] for g in got), sum(g[1][1] for g in got)
     res = {"day": day, "model": model, "frames": len(files), "input_tokens": tin, "output_tokens": tout, "items": out}
     with open(os.path.join(OUT, f"{day}{tag}.json"), "w", encoding="utf-8") as fp:
         json.dump(res, fp, ensure_ascii=False, indent=1)
     print(f"읽음 {len(files)}장 · 입력 {tin:,} · 출력 {tout:,} 토큰")
     return res
+
+
+SCREEN_DB = os.path.join(_HERE, "mtn_screen.db")
+USEFUL = ("표", "차트", "자막")
+
+
+def _names():
+    import sqlite3
+    c = sqlite3.connect(f"file:{os.path.join(_BASE, 'lina_bot', 'kr_theme_finance.db')}?mode=ro", uri=True)
+    m = {n: cd for cd, n in c.execute("SELECT code, name FROM kr_stock_master")}
+    c.close()
+    return m
+
+
+def save_db(res: dict, db: str = None) -> int:
+    """★ 12-06 대장 — 읽은 화면 전부 저장(mtn_screen.db screens) + '분야·공급망 묶음 표'는 종목 단위로 따로(theme_lists:
+    우리 관심그룹에 있나 표시 — 지도·분류 재정립 재료). → 묶음 표에서 나온 종목 수."""
+    import sqlite3
+    c = sqlite3.connect(db or SCREEN_DB, timeout=10)
+    c.execute("CREATE TABLE IF NOT EXISTS screens (date TEXT, file TEXT, kind TEXT, title TEXT, theme_table INTEGER, "
+              "items TEXT, caption TEXT, PRIMARY KEY (date, file))")
+    c.execute("CREATE TABLE IF NOT EXISTS theme_lists (date TEXT, title TEXT, grp TEXT, name TEXT, code TEXT, value TEXT, "
+              "note TEXT, in_groups INTEGER, PRIMARY KEY (date, title, name))")
+    day = res["day"]
+    date = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    try:
+        import kr_heatmap
+        mine = {n for v in kr_heatmap.load_groups().values() for _, n in v}
+    except Exception:
+        mine = set()
+    names = _names()
+    n_theme = 0
+    for it in res["items"]:
+        c.execute("INSERT OR REPLACE INTO screens VALUES (?,?,?,?,?,?,?)",
+                  (date, it.get("file"), it.get("kind"), it.get("title") or "", 1 if it.get("theme_table") else 0,
+                   json.dumps(it.get("items") or [], ensure_ascii=False), it.get("caption") or ""))
+        if not it.get("theme_table"):
+            continue
+        for x in it.get("items") or []:
+            nm = (x.get("name") or "").strip()
+            if nm not in names:                          # 지수·항목 말고 실제 종목만
+                continue
+            n_theme += 1
+            c.execute("INSERT OR REPLACE INTO theme_lists VALUES (?,?,?,?,?,?,?,?)",
+                      (date, it.get("title") or "", x.get("group") or "", nm, names[nm], str(x.get("value") or ""),
+                       x.get("note") or "", 1 if nm in mine else 0))
+    c.commit()
+    c.close()
+    return n_theme
+
+
+def summary(res: dict, max_screens: int = 18) -> str:
+    """산야로 보낼 '📺 MTN 화면 표' — 쓸모 있는 화면(표·차트·자막, 광고·사람만 뺌)을 제목별 한 번씩 + 분야 묶음 표."""
+    day = res["day"]
+    seen, lines = set(), []
+    useful = [it for it in res["items"] if it.get("kind") in USEFUL and (it.get("items") or it.get("caption"))]
+    for it in useful:
+        t = (it.get("title") or it.get("caption") or "").strip()[:40]
+        if not t or t in seen:
+            continue
+        seen.add(t)
+        vals = ", ".join(f"{x.get('name')} {x.get('value') or ''}".strip() for x in (it.get("items") or [])[:5])
+        lines.append(f"• {t}" + (f" — {vals[:160]}" if vals else ""))
+        if len(lines) >= max_screens:
+            break
+    names = _names()
+    try:
+        import kr_heatmap
+        mine = {n for v in kr_heatmap.load_groups().values() for _, n in v}
+    except Exception:
+        mine = set()
+    themes, seen_sets = [], []
+    for it in res["items"]:
+        if not it.get("theme_table"):
+            continue
+        st = [x for x in (it.get("items") or []) if (x.get("name") or "").strip() in names]
+        if len(st) < 3:
+            continue
+        nm = {x["name"].strip() for x in st}
+        if any(len(nm & o) >= 0.7 * min(len(nm), len(o)) for o in seen_sets):   # 같은 표가 여러 장면에 — 한 번만
+            continue
+        seen_sets.append(nm)
+        g = {}
+        for x in st:
+            n = x["name"].strip()
+            g.setdefault(x.get("group") or "-", []).append(n + ("" if (not mine or n in mine) else "🆕"))
+        themes.append(f"📚 {it.get('title') or '(제목 없음)'}: " + " / ".join(f"{k}: {', '.join(v[:6])}" for k, v in list(g.items())[:5]))
+    kinds = {}
+    for it in res["items"]:
+        kinds[it.get("kind")] = kinds.get(it.get("kind"), 0) + 1
+    head = (f"📺 [MTN 화면 표 {day[4:6]}-{day[6:]}] 06:00~08:11 사진 {res['frames']}장 중 쓸 만한 화면 {len(useful)}장"
+            f"(광고 {kinds.get('광고', 0)}·사람만 {kinds.get('사람만', 0)} 뺌)")
+    body = "\n".join(lines) or "쓸 만한 표 없음"
+    tail = ("\n\n" + "\n".join(themes) + "\n🆕 = 우리 관심그룹에 없는 종목(지도·분류 다시 정리할 때 재료, mtn_screen.db theme_lists)") if themes else ""
+    return head + "\n" + body + tail
+
+
+def daily():
+    """★ 12-06 대장 — 매일: 녹화(06:00~08:11) → 사진 → 하이쿠 읽기 → DB 저장 → 산야에 '📺 MTN 화면 표'. 리나가 05:58에 띄움."""
+    day = _day()
+    if not record(day):
+        return
+    frames(day)
+    res = read(day)
+    n = save_db(res)
+    msg = summary(res)
+    cost = res["input_tokens"] / 1e6 * 0.10 + res["output_tokens"] / 1e6 * 0.50
+    print(f"저장 완료 · 분야 묶음 종목 {n}개 · 비용 약 ${cost:.3f}", flush=True)
+    try:
+        import mtn_morning_brief as mb
+        mb._notify(msg)
+    except Exception as e:
+        print(f"⚠️ 산야 전송 실패: {e}")
 
 
 def report(day=None):
@@ -163,4 +282,4 @@ def report(day=None):
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "report"
     arg = sys.argv[2] if len(sys.argv) > 2 else None
-    {"record": record, "frames": frames, "read": read, "report": report}[what](arg)
+    {"record": record, "frames": frames, "read": read, "report": report, "daily": lambda a=None: daily()}[what](arg)

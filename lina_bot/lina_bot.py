@@ -1827,6 +1827,29 @@ async def scalp_regime_turn_loop():
 _SCALP_REGIME_STATE = {"date": None}
 
 
+# ★ 12-06 대장 — MTN 아침 화면(표·자막) 매일: 05:58에 따로 띄움(녹화 06:00~08:11 → 사진 → 하이쿠 읽기 → mtn_screen.db
+#   → 산야 '📺 MTN 화면 표' + 분야·공급망 묶음 표(🆕=우리 관심그룹에 없는 종목)). 하루 약 $0.25. 리나가 재시작돼도 하루 한 번.
+_MTN_VIDEO = {"date": ""}
+
+
+@tasks.loop(minutes=1)
+async def mtn_video_daily_loop():
+    kst_now = datetime.datetime.now(KST)
+    today = kst_now.date().isoformat()
+    if _MTN_VIDEO["date"] == today or not ("0558" <= kst_now.strftime("%H%M") <= "0605") or not _is_trading_day():
+        return
+    _MTN_VIDEO["date"] = today
+    try:
+        base = os.path.dirname(_INTEL_DIR)
+        os.makedirs(os.path.join(base, "logs", "mtn_video"), exist_ok=True)
+        log = open(os.path.join(base, "logs", "mtn_video", "daily.log"), "a")
+        subprocess.Popen([os.path.join(base, "venv", "bin", "python3"), os.path.join(_INTEL_DIR, "mtn_video_capture.py"), "daily"],
+                         cwd=base, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        print("📺 [MTN 화면] 오늘 녹화·읽기 시작(따로 돌아감)")
+    except Exception as e:
+        print(f"⚠️ [MTN 화면] 시작 실패: {e}")
+
+
 # ★ 12-06 한투 서버 연결 감시(core/kis_health) — 12-04 14:27~19:53 접속 시간초과를 아무도 몰랐음.
 #   거래일 07:50~20:10 1분마다 '접속만' 확인, 5분 넘게 안 되면 DM 한 번·돌아오면 복구 DM.
 _KIS_WATCH = {"w": None}
@@ -3483,6 +3506,8 @@ async def on_ready():
             anchor_extras_weekly_loop.start()
         if not kis_health_loop.is_running():              # ★ 12-06 한투 서버 연결 감시
             kis_health_loop.start()
+        if not mtn_video_daily_loop.is_running():         # ★ 12-06 MTN 아침 화면 매일
+            mtn_video_daily_loop.start()
         if not daily_momentum_am_report.is_running():
             daily_momentum_am_report.start()
         if not daily_momentum_pm_report.is_running():

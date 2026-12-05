@@ -91,6 +91,7 @@
 | `intelligence/event_hub_state.json` | event_hub가 이미 읽은 세이브티커 PDF·MTN 날짜(중복 방지) | event_hub | — | 🔁 |
 | `backtest/data/etf_daily.db` · daily | 섹터 ETF·방패 개별주·관심그룹 종목 10년 종가(네이버) — 이벤트 검증용 캐시 | `backtest/event_sector_validate.py`·`event_stock_check.py` | code | 🔁 |
 | `intelligence/mtn_morning.db` + `logs/mtn_morning/*.txt` | MTN 아침 방송 받아쓰기(원문)와 요약, 이벤트 섹터 | cron 05:54 `mtn_morning_brief.py`(Whisper GPU) | 🔒 |
+| `intelligence/mtn_screen.db` · screens / theme_lists + `logs/mtn_video/` | MTN 아침 **화면**(표·자막) 하이쿠 판독 전부 + 분야·공급망 묶음 표 종목(in_groups=우리 관심그룹에 있나) — 지도·분류 재정립 재료 | 리나 05:58 `mtn_video_capture.py daily`(녹화 06:00~08:11) | 🔒 |
 | `intelligence/youtube_picks.db` · youtube_picks / telegram_buzz + `logs/youtube_live/` | 유튜브 라이브 종목 추출과 받아쓰기 원문(60일 보관), 방송 텔레그램 코너 — MTN·매경(토마토는 12-05 중단), 추천 전문가 expert(12-05~) | `youtube-live` 서비스 | 🔒. 출처 칸은 channel, video_id |
 | `intelligence/ai_momentum_picks.db` | AI 모멘텀 스캐너 픽(08:55·오후)과 7·14일 판정 | lina | 🔒 |
 | `intelligence/expert_picks.db` | mbngold 전문가 픽 | cron 14:30 | 🔒 |
