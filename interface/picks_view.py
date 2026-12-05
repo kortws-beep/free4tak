@@ -48,12 +48,19 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
  val('sm',d.semi||{},d.semi_err);
  val('ct',d.counter||{},d.counter_err||(d.date&&!d.counter?'이날 기록엔 반작용 없음(12-01 신설)':''));
  const A=d.anchor||[];
- document.getElementById('an').innerHTML=d.anchor_err?`<div class="warn">계산 오류: ${esc(d.anchor_err)}</div>`:(A.length?A.map(a=>{
+ const nm=(k,stat)=>`${esc(k.name)}<span class="lv" data-c="${esc(k.code)}"></span>${stat&&(k.hit!=null||k.close!=null)?`<span class="small">(${k.hit!=null?k.hit+'%·':''}${k.close!=null?sg(k.close)+(+k.close).toFixed(1):''})</span>`:''}`;
+ document.getElementById('an').innerHTML=d.anchor_err?`<div class="warn">계산 오류: ${esc(d.anchor_err)}</div>`:(A.length?`<div class="small" id="anl" style="margin-bottom:4px">지금 등락 불러오는 중…</div>`+A.map(a=>{
   const sig=a.sig==='up'?'⭐ 순풍':(a.sig==='down'?'🔻 역풍':'· 조용');
-  const kr=(a.kr||[]).map(k=>`${esc(k.name)}${k.hit!=null?`<span class="small">(${k.hit}%·${sg(k.close)}${(+k.close).toFixed(1)})</span>`:''}`).join(' · ');
-  return `<div class="row" style="${a.sig?'':'opacity:.55'}"><span><b>${sig}</b> ${esc(a.name)} <span class="small">${a.raw!=null?pc(a.raw):'시세 없음'}${a.alone!=null?` · 혼자 ${pc(a.alone)}`:''}${a.idio?' (혼자 기준)':''} · 기준 ±${a.th}%</span></span></div>
-   <div class="small" style="padding:0 0 6px">${kr}</div>`;}).join('')+`<div class="small" style="margin-top:4px">괄호 = 1년 검증(닻 방향대로 움직인 비율·시장 대비 종가 %p) · '혼자' = 나스닥·반도체 전체 움직임을 뺀 몫</div>`
+  const kr=(a.kr||[]).map(k=>nm(k,true)).join(' · ');
+  const ex=(a.extra||[]).map(k=>(k.beta?'🌀':'')+nm(k,true)).join(' · ');
+  return `<div class="row" style="${a.sig?'':'opacity:.6'}"><span><b>${sig}</b> ${esc(a.name)} <span class="small">${a.raw!=null?pc(a.raw):'시세 없음'}${a.alone!=null?` · 혼자 ${pc(a.alone)}`:''}${a.idio?' (혼자 기준)':''} · 기준 ±${a.th}%</span></span></div>
+   <div class="small" style="padding:0 0 3px">📌 ${kr}</div>`+(ex?`<div class="small" style="padding:0 0 6px;opacity:.85">📊 같이 움직인 종목: ${ex}</div>`:'');}).join('')+
+  `<div class="small" style="margin-top:4px">📌 대장 분류 묶음 · 📊 1년 데이터상 같이 움직인 종목(공급망 확인 안 됨${A[0]&&A[0].extra_date?', '+esc(A[0].extra_date)+' 기준':''}) · 🌀 여러 닻에 다 걸림 = 원래 크게 출렁이는 종목 · 괄호 = 닻 방향대로 움직인 비율·시장 대비 %p · 이름 옆 색 숫자 = 지금 등락(닻 순풍인데 덜 오른 놈 찾기)</div>`
   :'<div class="small">이날 기록엔 닻 없음(12-06 신설)</div>');
+ if(A.length&&!d.anchor_err)fetch('api/anchor_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(L=>{
+  const q=L.q||{};document.querySelectorAll('.lv').forEach(e=>{const v=q[e.dataset.c];if(v&&v.chg!=null)e.innerHTML=' '+pc(v.chg);});
+  document.getElementById('anl').textContent=L.err?('지금 등락 못 받음: '+L.err):`지금 등락 = ${L.session} ${L.at} (1분마다 새로 받음, 새로고침)`;
+ }).catch(()=>{document.getElementById('anl').textContent='지금 등락 못 받음';});
  const S=d.shield||{};
  document.getElementById('sh').innerHTML=d.shield_err?`<div class="warn">계산 오류: ${esc(d.shield_err)}</div>`:
   ((S.groups||[]).length?`<div class="row"><b>방패 평균 ${pc(S.avg)}</b><span>🤖 AI 분야 ${pc(S.ai)}</span></div>`+

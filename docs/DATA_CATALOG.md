@@ -34,6 +34,7 @@
 | `sbot_trade_history.db` · candidate_log | **sbot 후보(11-14~)** | `sbot._run_analysis`·`_get_unified_candidates` | grade(출처 슬롯), mode = scored(풀 전체 점수) · buy(매수 판단) · observe(슬롯이 찼을 때 30분마다 관찰) | 🔒 |
 | `daybot_trade_history.db` · trades / candidate_log | daybot 매매(9-30~), 후보(10-06~, 호가·시세 원본 포함) | `core/daybot_db.py` | buy_tag, source_tier, skip_reason | 🔒 |
 | `account_ledger.db` · fills / orders | daybot·sbot 계좌 **모든 체결**(증권사 원본 TTTC0081R, 26-09-07~) + 주체(봇·리나·대장), 리나 주문 기록 | `core/account_ledger.py`(리나 20분 동기화) | actor, why, odno | 🔒 |
+| `intelligence/anchor_pairs.json` | ⚓ 미국 닻별 1년 데이터상 같이 움직인 한국 종목(통계 동반, 🌀 고베타 표시용) | `backtest/anchor_check.py --extras`(리나 토 07:30) | date | 🔁 다시 계산 가능 |
 | `cbot_trade_history.db` · trades / dip_trades / candidate_log | 코인 매매, 눌림목 주머니, **후보(11-28~)** — 기술 조건 통과해 AI 점수 받은 코인 전부(가격·AI 원점수·최종·임계치·공포탐욕·BTC·펀딩·RSI·거래량·결정) | cbot | decision = buy·buy_fail·ai_low·avoid·no_cash | 🔒 |
 | `lina_bot/three_month_leader_log.db` · manual_watch_log | 리나등록(대장 수동 종목) 익절·해제 이벤트 | lina_bot | event | 🔒 |
 | 상태 파일 `*_state.json` | 봇의 현재 상태(보유·일시정지·명령 IPC) | 각 봇(`common_utils` 잠금) | — | 운영용, 기록 아님 |

@@ -550,6 +550,41 @@ def api_picks():
     return r
 
 
+_ANCHOR_LIVE = {"t": 0.0, "data": None}
+
+
+def anchor_session(hhmm: str) -> tuple:
+    """(한투 시장 구분, 설명) — 프리장·애프터는 NXT 시세, 정규장은 KRX."""
+    if "0800" <= hhmm < "0900":
+        return "NX", "프리장(NXT)"
+    if "0900" <= hhmm < "1530":
+        return "J", "정규장"
+    if "1530" <= hhmm < "2000":
+        return "NX", "애프터(NXT)"
+    return "J", "마감 기준"
+
+
+@app.route("/api/anchor_live")
+def api_anchor_live():
+    """★ 12-06 대장 — ⚓ 닻 카드의 한국 묶음 '지금 등락'(프리장 선취매·아직 안 오른 녀석 찾기용). 60초 캐시, 시세 전용 키."""
+    import time as _t
+    now = _t.time()
+    if _ANCHOR_LIVE["data"] is None or now - _ANCHOR_LIVE["t"] > 60:
+        import us_pairs
+        from kis_api import KisAPI
+        mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
+        try:
+            q = KisAPI.for_quotes().get_multi_price(us_pairs.anchor_codes(), pause=0.2, market=mk)
+            data = {"session": label, "at": datetime.datetime.now().strftime("%H:%M"),
+                    "q": {c: {"chg": v.get("chg"), "price": v.get("price")} for c, v in q.items() if v.get("price")}}
+        except Exception as e:
+            data = {"session": label, "err": str(e)[:200], "q": {}}
+        _ANCHOR_LIVE.update(t=now, data=data)
+    r = jsonify(_ANCHOR_LIVE["data"])
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/calendar")
 def calendar_page():
     """이벤트 달력 — 1년치 이벤트 + 미리 사기 창(2026-11-28)"""

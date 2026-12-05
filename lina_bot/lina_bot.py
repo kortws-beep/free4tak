@@ -1827,6 +1827,23 @@ async def scalp_regime_turn_loop():
 _SCALP_REGIME_STATE = {"date": None}
 
 
+# ★ 12-06 대장 — ⚓ 닻 '통계 동반 종목' 주 1회 새로 계산(토 07:30, backtest/anchor_check.discover_extras → intelligence/anchor_pairs.json)
+@tasks.loop(minutes=1)
+async def anchor_extras_weekly_loop():
+    kst_now = datetime.datetime.now(KST)
+    if kst_now.weekday() != 5 or kst_now.strftime("%H%M") != "0730":
+        return
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("anchor_check", os.path.join(os.path.dirname(_INTEL_DIR), "backtest", "anchor_check.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        d = await asyncio.to_thread(mod.discover_extras)
+        print(f"⚓ [닻] 통계 동반 종목 새로 계산 — 닻 {len(d.get('pairs', {}))}개")
+    except Exception as e:
+        print(f"⚠️ [닻] 통계 동반 계산 실패: {e}")
+
+
 # ★ 12-06 대장 — 계좌 체결 장부(core/account_ledger): daybot·sbot 계좌의 모든 체결을 '누가 했는지'(봇·리나·대장)까지 저장.
 #   거래일 08:00~20:40 사이 20분마다 최근 3일치를 다시 받아 덮어씀(체결 정정·늦은 체결 반영), 조용히(DM 없음).
 @tasks.loop(minutes=20)
@@ -3439,6 +3456,8 @@ async def on_ready():
         #   (대정리 때 루프째 꺼서 sbot 모멘텀 후보가 끊겼던 것 되살림, 대장 "사장시키면 안 되지")
         if not account_ledger_sync_loop.is_running():     # ★ 12-06 계좌 체결 장부
             account_ledger_sync_loop.start()
+        if not anchor_extras_weekly_loop.is_running():    # ★ 12-06 닻 통계 동반 주 1회
+            anchor_extras_weekly_loop.start()
         if not daily_momentum_am_report.is_running():
             daily_momentum_am_report.start()
         if not daily_momentum_pm_report.is_running():

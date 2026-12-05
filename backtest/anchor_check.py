@@ -170,5 +170,62 @@ def main():
     return found
 
 
-if __name__ == "__main__":
+
+
+EXTRA_OUT = os.path.join(BASE, "intelligence", "anchor_pairs.json")
+
+
+def discover_extras(top: int = 8, out: str = EXTRA_OUT) -> dict:
+    """★ 12-06 대장 "정보는 많을수록 유리" — 닻마다 대장 분류 묶음 말고 '1년 데이터상 같이 움직인 종목'(통계 동반)을 저장.
+    기준은 발굴과 같음(사건 10↑·맞음 65%↑·앞뒤 반 모두 +1%p↑), 닻 정의(혼자 기준 여부·기준 %)는 us_pairs.STOCK_ANCHORS를 따름.
+    → intelligence/anchor_pairs.json {"date", "pairs": {닻: [{code, name, hit, close, n}]}} — 대시보드 ⚓ 카드가 읽음."""
+    import json
+    import datetime
+    import us_pairs
+    tick = sorted({t for k, a in us_pairs.STOCK_ANCHORS.items() for t in a.get("tickers", [k])})
+    us = us_daily(sorted(set(US) | set(tick)) + BENCH)
+    bench = pd.concat([us["QQQ"], us["SMH"]], axis=1).mean(axis=1)
+    kr = kr_daily()
+    nk = next_kr(sorted({d for s in us.values() for d in s.index}), kr["d"].unique())
+    liquid = kr[kr["d"] >= START].groupby("n")["tv20"].median()
+    names = [n for n, v in liquid.items() if v and v >= 3e9]
+    k = kr[(kr["d"] >= START) & kr["n"].isin(names)]
+    XC = k.pivot_table(index="d", columns="n", values="xret")
+    c = sqlite3.connect(f"file:{KR_DB}?mode=ro", uri=True)
+    code_of = {n: cd for cd, n in c.execute("SELECT code, name FROM kr_stock_master")}
+    res = {}
+    for key, a in us_pairs.STOCK_ANCHORS.items():
+        ss = [us[t] for t in a.get("tickers", [key]) if t in us]
+        if not ss:
+            continue
+        s = pd.concat(ss, axis=1).mean(axis=1)
+        if a.get("idio"):
+            s = (s - bench.reindex(s.index)).dropna()
+        ev = s[(s.index >= START) & (s.abs() >= a.get("th", EVENT))]
+        ev = ev[[d in nk and nk[d] in XC.index for d in ev.index]]
+        if len(ev) < 10:
+            continue
+        C = XC.loc[[nk[d] for d in ev.index]].values * np.sign(ev.values)[:, None]
+        n_ok = np.sum(~np.isnan(C), axis=0)
+        mid = len(ev) // 2
+        with np.errstate(all="ignore"):
+            hit = np.nansum(C > 0, axis=0) / np.maximum(n_ok, 1) * 100
+            avg, h1, h2 = np.nanmean(C, axis=0), np.nanmean(C[:mid], axis=0), np.nanmean(C[mid:], axis=0)
+        cur = {n for _, n in a["kr"]}
+        rows = [dict(code=code_of.get(n, ""), name=n, hit=int(round(hit[j])), close=round(float(avg[j]), 1), n=int(n_ok[j]))
+                for j, n in enumerate(XC.columns)
+                if n not in cur and n_ok[j] >= 10 and hit[j] >= 65 and h1[j] >= 1 and h2[j] >= 1]
+        rows.sort(key=lambda r: -(r["close"] * r["hit"]))
+        res[key] = rows[:top]
+    data = {"date": datetime.date.today().isoformat(), "pairs": res}
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    return data
+
+
+if __name__ == "__main__" and "--extras" in sys.argv:
+    d = discover_extras()
+    for k, v in d["pairs"].items():
+        print(k, "→", ", ".join(f"{r['name']}({r['hit']}%·{r['close']:+.1f})" for r in v))
+elif __name__ == "__main__":
     main()

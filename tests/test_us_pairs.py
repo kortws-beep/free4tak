@@ -59,7 +59,7 @@ class Anchors(unittest.TestCase):
         # ★ 12-02 대장: 블룸에너지 관련주 = 비나텍·LS ELECTRIC·LS머트리얼즈·코세스(+12-03 한선) — 12-06 서진시스템 뺌
         self.assertEqual([c for c, _ in U.STOCK_ANCHORS["BE"]["kr"]], ["126340", "010120", "417200", "089890", "452280"])
         self.assertEqual(U.anchors_of("089890")[0][:2], ("BE", "블룸에너지"))
-        self.assertEqual(U.anchors_of("005930"), [])
+        self.assertEqual(U.anchors_of("035720"), [])              # 카카오 — 닻 없음(삼성전자는 12-06 마이크론 닻)
         get = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
                                                   "indicators": {"quote": [{"close": [100.0, 118.0]}]}}]}}
         self.assertIn("+18.00%", U.anchor_report(get=get))
@@ -83,6 +83,27 @@ class AnchorBoard(unittest.TestCase):
         self.assertEqual(b["SKHY"]["kr"][0]["hit"], 80)
         self.assertNotIn("SK하이닉스 ADR", U.anchor_alert(get=get))    # 새 닻은 DM 안 함
         self.assertIn("블룸에너지", U.anchor_alert(get=get))
+
+
+class AnchorExtras(unittest.TestCase):
+    """12-06: 닻 '통계 동반' — 여러 닻에 다 걸리는 종목은 🌀(beta), 카드용 종목코드 목록에 같이 들어감."""
+    def test_extras(self):
+        import json, tempfile, os
+        p = os.path.join(tempfile.mkdtemp(), "x.json")
+        json.dump({"date": "2026-12-06", "pairs": {k: [{"code": "999999", "name": "고베타", "hit": 70, "close": 3.0, "n": 12}]
+                                                   for k in list(U.STOCK_ANCHORS)[:3]}}, open(p, "w"))
+        old = U.ANCHOR_EXTRA
+        U.ANCHOR_EXTRA = p
+        try:
+            ex, d = U.anchor_extras(p)
+            self.assertEqual(d, "2026-12-06")
+            self.assertIn("999999", U.anchor_codes())
+            get = lambda url: {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
+                                                     "indicators": {"quote": [{"close": [100.0, 101.0]}]}}]}}
+            b = [x for x in U.anchor_board(get=get) if x["extra"]]
+            self.assertTrue(b and b[0]["extra"][0]["beta"])          # 3개 닻에 다 걸림 → 🌀
+        finally:
+            U.ANCHOR_EXTRA = old
 
 
 if __name__ == "__main__":

@@ -84,6 +84,24 @@ STOCK_ANCHORS = {
     "PWR": {"name": "퀀타서비스", "theme": "미국 전력망 공사 — 전선·변압기", "source": "검증 12-06(혼자 움직인 날)", "idio": True,
             "th": 4.0, "kr": [("006340", "대원전선"), ("062040", "산일전기"), ("103590", "일진전기")],
             "stats": {"대원전선": (79, 5.0), "산일전기": (79, 4.3), "일진전기": (79, 3.8)}},
+    # ★ 12-06 대장 "누리가 제시한 것들 모두 연동 — 단타·리나 등록 판단용, 정보는 많을수록 유리"(봇 매매엔 안 씀)
+    "TER": {"name": "테러다인(테스트)", "theme": "반도체 테스트 장비 — 테스트 핸들러·소켓·장비", "source": "검증 12-06(혼자 움직인 날)",
+            "idio": True, "th": 4.0,
+            "kr": [("089030", "테크윙"), ("084370", "유진테크"), ("356860", "티엘비"), ("348210", "넥스틴")],
+            "stats": {"테크윙": (73, 3.4), "유진테크": (79, 4.3), "티엘비": (72, 3.9)}},
+    "MRVL": {"name": "마벨(광통신 칩)", "theme": "데이터센터 광통신 — 광부품·RF", "source": "검증 12-06(혼자 움직인 날)",
+             "idio": True, "th": 4.0,
+             "kr": [("069540", "빛과전자"), ("327260", "RF머트리얼즈"), ("138080", "오이솔루션"), ("046970", "우리로")],
+             "stats": {"빛과전자": (74, 4.2), "RF머트리얼즈": (74, 4.0), "오이솔루션": (67, 2.7), "우리로": (76, 2.8)}},
+    "MU": {"name": "마이크론", "theme": "메모리 — 하이닉스·삼성", "source": "검증 12-06(혼자 움직인 날)", "idio": True, "th": 4.0,
+           "kr": [("000660", "SK하이닉스"), ("402340", "SK스퀘어"), ("005930", "삼성전자")],
+           "stats": {"SK하이닉스": (77, 3.6), "SK스퀘어": (74, 3.8), "삼성전자": (73, 2.6)}},
+    "SPCX": {"name": "스페이스X", "theme": "우주 — 위성·통신·발사체(혼자 움직임엔 약하고 미국 성장주 동반일 때 강함)",
+             "source": "검증 12-06(6월 상장)", "th": 5.0,
+             "kr": [("189300", "인텔리안테크"), ("272210", "한화시스템"), ("099320", "쎄트렉아이"), ("211270", "AP위성"),
+                    ("274090", "켄코아에어로스페이스"), ("361390", "제노코")],
+             "stats": {"인텔리안테크": (81, 2.0), "한화시스템": (74, 2.4), "쎄트렉아이": (70, 2.3), "AP위성": (78, 1.6),
+                       "켄코아에어로스페이스": (70, 2.4), "제노코": (70, 1.4)}},
     "FLNC": {"name": "플루언스(ESS)", "theme": "ESS — 대장 '서진시스템은 ESS 쪽 연동'", "source": "대장 12-06 + 검증", "idio": True,
              "th": 5.0, "kr": [("178320", "서진시스템"), ("298040", "효성중공업")],
              "stats": {"서진시스템": (66, 1.4), "효성중공업": (63, 1.7)}},
@@ -177,8 +195,37 @@ def anchor_move(key: str, a: dict, get=None):
     return {"date": ms[0][0], "raw": raw, "idio": idio, "judge": judge}
 
 
+import json as _json
+import os as _os
+ANCHOR_EXTRA = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "anchor_pairs.json")
+HIGH_BETA_AT = 3          # 통계 동반 종목이 이만큼 이상 닻에 다 걸리면 🌀(특정 닻이 아니라 원래 크게 출렁이는 종목)
+
+
+def anchor_extras(path: str = None) -> tuple:
+    """backtest/anchor_check.py --extras 결과 → ({닻: [동반 종목]}, 기준 날짜). 없으면 ({}, None)."""
+    try:
+        with open(path or ANCHOR_EXTRA, encoding="utf-8") as f:
+            d = _json.load(f)
+        return d.get("pairs") or {}, d.get("date")
+    except (OSError, ValueError):
+        return {}, None
+
+
+def anchor_codes() -> list:
+    """⚓ 카드에 나오는 한국 종목코드 전부(대장 분류 묶음 + 통계 동반) — 장중 실시간 등락 조회용."""
+    ex, _ = anchor_extras()
+    codes = {c for a in STOCK_ANCHORS.values() for c, _ in a["kr"]}
+    codes |= {r["code"] for v in ex.values() for r in v if r.get("code")}
+    return sorted(codes)
+
+
 def anchor_board(get=None) -> list:
     """★ 12-06 대장 — 대시보드 🎯후보 ⚓ 카드(06:00 한 번 판정): 닻마다 어젯밤 움직임·판정(⭐ 순풍 / 🔻 역풍 / 조용)·한국 묶음과 검증 숫자."""
+    ex, ex_date = anchor_extras()
+    cnt = {}
+    for v in ex.values():
+        for r in v:
+            cnt[r["name"]] = cnt.get(r["name"], 0) + 1
     out = []
     for t, a in STOCK_ANCHORS.items():
         m = anchor_move(t, a, get=get)
@@ -188,7 +235,9 @@ def anchor_board(get=None) -> list:
                     "date": m["date"] if m else None, "raw": round(m["raw"], 2) if m else None,
                     "alone": round(m["idio"], 2) if m and m["idio"] is not None else None, "sig": sig,
                     "kr": [{"code": c, "name": n, "hit": (a.get("stats") or {}).get(n, (None, None))[0],
-                            "close": (a.get("stats") or {}).get(n, (None, None))[1]} for c, n in a["kr"]]})
+                            "close": (a.get("stats") or {}).get(n, (None, None))[1]} for c, n in a["kr"]],
+                    "extra": [dict(r, beta=cnt.get(r["name"], 0) >= HIGH_BETA_AT) for r in ex.get(t, [])],
+                    "extra_date": ex_date})
     out.sort(key=lambda x: (x["sig"] == "", -abs(x["raw"] or 0)))
     return out
 
