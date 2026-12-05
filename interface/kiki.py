@@ -139,7 +139,8 @@ from kiki_monitor import (
     proactive_insight_provider,
     proactive_daily_review,
 )
-from kiki_upbit_watch import upbit_maintenance_watcher
+# ★ 12-06 cbot 접음 — kiki_upbit_watch는 ~/k-bot/archive_retired_bots_20261206 으로 보관
+# from kiki_upbit_watch import upbit_maintenance_watcher
 
 
 load_dotenv()

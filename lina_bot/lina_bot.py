@@ -4369,17 +4369,8 @@ async def on_message(message):
 
     # ── !성과 (sbo2 매매 이력) ─────────────────────────────────
     if message.content.startswith("!성과"):
-        async with message.channel.typing():
-            try:
-                from sbo2 import get_trade_review
-                days = 30
-                parts = message.content.split()
-                if len(parts) > 1 and parts[1].isdigit():
-                    days = int(parts[1])
-                report = get_trade_review(days)
-                await send_safe_message(message.channel, f"📊 **[sbo2 성과]**\n\n{report}")
-            except Exception as e:
-                await send_safe_message(message.channel, f"❌ 성과 조회 오류: {e}")
+        # ★ 12-06 sbo2(09-29 sbot에 통합) 코드를 ~/k-bot/archive_retired_bots_20261206 으로 보관 — 이 명령은 안내만
+        await send_safe_message(message.channel, "📦 `!성과`(sbo2 매매 이력)는 sbo2 은퇴로 보관됐어요. 봇 성적은 키키 16:00 성적표·대시보드에서 봐 주세요.")
         return
 
     # ── !전체성과 ─────────────────────────────────────────────
