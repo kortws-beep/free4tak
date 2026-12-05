@@ -294,6 +294,9 @@ def avg_trade_value_eok(name: str, days: int = 20, db: str = None):
 # ★ 12-05 대장 "일단 그렇게 하자" — 동점(바닥점수 110) 깨는 소스 순서: 11-16~12-04 후보 5일 실측(그중 9일 하락장)
 #   모멘텀 +11.0% > S7 +10.6% > 완화 +7.9% > 관심그룹 +7.6% > 유튜브 -0.3%. 12-19 소스 평가 뒤 국면별 실측 점수로 교체 예정.
 SOURCE_PRIORITY = {"momentum": 5, SLOT_S7: 4, "light": 3, SLOT_KISNEW: 2, "youtube": 1}
+# ★ 12-05 대장 "일단 통일 — 나중에 종목선정이 매끄러워지면 애초 설계한 ATR도 의미 있을 듯": 관심그룹(new)도 켈리·AI점수·ATR
+#   금액 계산 대신 다른 소스와 같은 고정 금액(시드 계단 BUY_1ST_AMT_BASE). 되살리려면 True
+USE_KELLY_FOR_KISNEW = False
 BONUS_SLOT_MIN_CASH = 500_000
 # ★ 2026-07-03: 주문가능금액이 이 밑이면 신규 후보 분석 자체를 건너뜀
 #   (sbo2의 MIN_BUY_CHECK_CASH와 동일 목적 — 슬롯은 남아도 살 돈이
@@ -1580,7 +1583,7 @@ class SBot:
             #   그대로, 나머지 신규 슬롯(모멘텀/추세/완화/유튜브/S7)은
             #   sbo2식 단순 고정금액(현금캡만 적용).
             atr_rate = self._get_atr_rate(code)
-            if grade == SLOT_KISNEW:
+            if grade == SLOT_KISNEW and USE_KELLY_FOR_KISNEW:
                 buy_amount = self.risk.calc_buy_amount(
                     score=score, atr_rate=atr_rate,
                     is_theme=is_new, psbl_cash=psbl_cash,
