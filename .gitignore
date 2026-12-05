@@ -42,3 +42,4 @@ intelligence/semi_pick_high.json
 intelligence/morning_picks.json
 intelligence/event_hub_state.json
 intelligence/fusion_morning.json
+data/news_csv/

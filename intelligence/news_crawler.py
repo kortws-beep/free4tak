@@ -294,7 +294,10 @@ def main():
 
     # 3) CSV 저장
     df = pd.DataFrame(all_news)
-    csv_path = f"news_{today_str}.csv"
+    # ★ 12-05 대정리(대장 "전용 폴더 만들고 그쪽으로") — 예전엔 cron 작업 폴더(저장소 맨 위)에 news_날짜.csv가 쌓였음
+    _news_dir = os.path.join(os.path.dirname(_here), "data", "news_csv")
+    os.makedirs(_news_dir, exist_ok=True)
+    csv_path = os.path.join(_news_dir, f"news_{today_str}.csv")
     df.to_csv(csv_path, index=False, encoding='utf-8-sig')
     print(f"✅ 총 {len(df)}개 뉴스 수집 완료 → {csv_path}")
     print(f"📀 SQLite DB 저장 완료: {NEWS_DB_PATH}")
