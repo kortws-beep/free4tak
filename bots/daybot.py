@@ -80,6 +80,7 @@ from sector_gate import SectorGate   # ★ 2026-10-30 하락장 슬롯 '주도 �
 import event_sector   # ★ 2026-11-04 이벤트 섹터 엔진(MTN 아침 1섹터 · 지수 -2% 날 강반등 1종목)
 import buyback_signal  # ★ 2026-11-07 자사주 엔진(주주가치 목적·상장주식 1%↑ 자사주 취득 공시 → 5거래일 보유)
 import swing_pick      # ★ 2026-12-03 단기 스윙 엔진(고무공·반도체·반작용 후보 → 리나 일반 규칙, 최대 7거래일)
+import seed_ladder     # ★ 2026-12-05 시드 계단(100만 단위 터치 → 종목당 금액 올림)
 # ★ 12-03 대장 "봇으로 당일 단타는 순간 종합 판단이 어려워 — 단기 스윙으로, 지금 들고 있는 슬롯이 비면 채워지게":
 #   옛 엔진(조건검색 일반 매수·음봉·이벤트 섹터) 신규매수 끔(보유분 매도 규칙은 그대로) — 자사주 엔진(6전 6승)은 유지.
 #   되돌리려면 .env DAYBOT_OLD_ENGINES=1
@@ -765,6 +766,32 @@ class DayBot:
     def _swing_due(self, now_t: str) -> bool:
         return (swing_pick.BUY_FROM <= now_t < swing_pick.BUY_UNTIL
                 and time.time() - self._sw.get("ts", 0) >= 60)
+
+    def _apply_seed_amount(self, level: int):
+        """★ 12-05 대장 시드 계단 — 종목당 금액(BUY_AMT_PER_SLOT)·방어 금액(DOWN_AMOUNT, 환경변수로 안 정했을 때) 갱신."""
+        global BUY_AMT_PER_SLOT, DOWN_AMOUNT
+        BUY_AMT_PER_SLOT = seed_ladder.slot_amount("daybot", level)
+        if not int(os.getenv("DAYBOT_DOWN_AMOUNT", "0") or 0):
+            DOWN_AMOUNT = BUY_AMT_PER_SLOT // 2
+
+    def _seed_ladder_check(self, today: str, now_t: str):
+        """하루 한 번(08:30~) 계좌 총액 → 100만 단위 터치하면 종목당 금액 올림, 목표(500만) 넘으면 출금 알림."""
+        st = _read_state()
+        r = seed_ladder.daily_check("daybot", self.api, st, today, now_t)
+        if not r:
+            return
+        if r["updates"]:
+            update_state(BOT_STATE_FILE, **r["updates"])
+        self._apply_seed_amount(r["level"])
+        if r["total"] is None:
+            return
+        print(f"🪜 [daybot] 시드 계단 — 총액 {r['total']:,.0f}원 · 계단 {r['level'] // 10000:,}만 · 종목당 {r['amount']:,}원")
+        if r["raised"]:
+            self._notify(f"🪜 daybot 총액 {r['total'] // 10000:,.0f}만 — {r['level'] // 10000:,}만 터치! "
+                         f"종목당 {r['amount'] // 10000:,}만으로 올림", critical=True)
+        if r["over"] > 0:
+            self._notify(f"🎯 daybot 총액 {r['total'] // 10000:,.0f}만 — 목표 500만 넘음, "
+                         f"넘은 {r['over'] // 10000:,}만 출금하면 돼요(대장 규칙)", critical=True)
 
     def _run_swing_engine(self):
         """★ 12-03 대장 — 단기 스윙 엔진: 오늘 06:00 후보(고무공·반도체·반작용)로 빈 스윙 슬롯 채우기(09:01~10:00).
@@ -2180,6 +2207,7 @@ class DayBot:
               f"미익절 {HOLD_DAYS_LIMIT}일 경과시 강제청산 | "
               f"신규매수 {BUY_START_TIME[:2]}:{BUY_START_TIME[2:]}~{NEW_BUY_END_TIME[:2]}:{NEW_BUY_END_TIME[2:]}")
         self._restore_state()
+        self._apply_seed_amount(int(_read_state().get("seed_level") or 0))   # ★ 12-05 재시작해도 오른 계단 유지
 
         while True:
             try:
@@ -2219,6 +2247,12 @@ class DayBot:
                     if not self._ws_paused:
                         self._ws.stop(); self._ws_paused = True
                     time.sleep(HOLIDAY_SLEEP_SEC); continue
+
+                # 4-0) ★ 12-05 시드 계단(하루 한 번 08:30~) — 실패해도 매매는 그대로
+                try:
+                    self._seed_ladder_check(today, now_t)
+                except Exception as e:
+                    print(f"⚠️ [daybot] 시드 계단 오류: {e}")
 
                 # ★ 웹소켓 재개는 아래 6)번(세션시간 체크) 통과 시점에서만
                 #   한다 — 여기서 바로 재개하면 "주말/휴장은 아니지만 아직

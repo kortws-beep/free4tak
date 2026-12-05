@@ -77,6 +77,7 @@ from sbot_db       import SwingDB
 from risk_manager  import RiskManager
 import candidate_pool as _cpool   # sbot×sbo2 통합 — 모멘텀/추세/완화/유튜브 소스
 import market_regime              # ★ 2026-10-12 시장 국면(20일선 위 종목 비율)
+import seed_ladder                # ★ 2026-12-05 시드 계단(100만 단위 터치 → 종목당 금액 올림)
 from intraday_guard import IntradayGuard   # ★ 2026-10-19 장중 하락 확대 감지
 try:
     from account_sync import sync_positions as _sync_positions
@@ -1866,7 +1867,32 @@ class SBot:
     # ============================================================
     # 메인 루프
     # ============================================================
+    def _apply_seed_amount(self, level: int):
+        """★ 12-05 대장 시드 계단 — 종목당 금액(BUY_1ST_AMT_BASE)과 관심그룹 켈리 기본금(risk.base_buy_amt) 갱신."""
+        global BUY_1ST_AMT_BASE
+        BUY_1ST_AMT_BASE = seed_ladder.slot_amount("sbot", level)
+        self.risk.base_buy_amt = BUY_1ST_AMT_BASE
+
+    def _seed_ladder_check(self, today: str, now_t: str):
+        """하루 한 번(08:30~) 계좌 총액 → 100만 단위 터치하면 종목당 금액 올림(6×200만=1200만까지), 넘으면 출금 알림."""
+        r = seed_ladder.daily_check("sbot", self.api, _read_state(), today, now_t)
+        if not r:
+            return
+        if r["updates"]:
+            _update_state(**r["updates"])
+        self._apply_seed_amount(r["level"])
+        if r["total"] is None:
+            return
+        print(f"🪜 [sbot] 시드 계단 — 총액 {r['total']:,.0f}원 · 계단 {r['level'] // 10000:,}만 · 종목당 {r['amount']:,}원")
+        if r["raised"]:
+            self._notify(f"🪜 sbot 총액 {r['total'] // 10000:,.0f}만 — {r['level'] // 10000:,}만 터치! "
+                         f"종목당 {r['amount'] // 10000:,}만으로 올림", critical=True)
+        if r["over"] > 0:
+            self._notify(f"🎯 sbot 총액 {r['total'] // 10000:,.0f}만 — 목표 1200만 넘음, "
+                         f"넘은 {r['over'] // 10000:,}만 출금하면 돼요(대장 규칙)", critical=True)
+
     def run(self):
+        self._apply_seed_amount(int(_read_state().get("seed_level") or 0))   # ★ 12-05 재시작해도 오른 계단 유지
         self._notify(
             f"🚀 [영암9 SWING1] 스윙봇 가동\n"
             f"⏰ {now_kst().strftime('%Y-%m-%d %H:%M:%S')}\n"
@@ -2054,6 +2080,12 @@ class SBot:
                         self._ws.stop(); self._ws_paused = True
                     print(f"🎌 [{now}] 휴장일 — 대기 중...")
                     time.sleep(IDLE_SLEEP_SEC); continue
+
+                # ★ 12-05 시드 계단(하루 한 번 08:30~) — 실패해도 매매는 그대로
+                try:
+                    self._seed_ladder_check(today, now_t)
+                except Exception as e:
+                    print(f"⚠️ [sbot] 시드 계단 오류: {e}")
 
                 # ── 시간대별 동작 ─────────────────────────
                 is_reg      = REG_MARKET_START <= now_t <= REG_MARKET_END

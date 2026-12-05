@@ -183,6 +183,19 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
              + (f" · 오늘 청산 {len(dip['closed'])}건 {_won(dip_krw)}" if dip["closed"] else "")
              + (f" · 이달 {_man(dm[0])}({dm[1]}건, cbot 이달에 포함)" if dm[1] else ""))
     L.append(f"■ 합계 오늘 실현 {_won(total + dip_krw)} · 이달 {_man(sum(v[0] for v in month.values()))}")
+    # ★ 12-05 대장 시드 목표 — daybot 500만·sbot 1200만(넘으면 출금), 100만 단위 터치하면 종목당 금액 올림(core/seed_ladder)
+    try:
+        import json as _json
+        import seed_ladder
+        for b in ("daybot", "sbot"):
+            sp = _find(f"{b}_state.json")
+            if sp:
+                with open(sp, encoding="utf-8") as f:
+                    line = seed_ladder.status_line(b, _json.load(f))
+                if line:
+                    L.append(f"🪜 {line}")
+    except Exception:
+        pass
 
     lim = " · ".join(f"{label} {_man(day[b]['krw'])}/{_man(LIMITS[b])}" for b, label in BOTS)
     L.append(f"🛡️ 일손실 한도 대비 {lim}")
