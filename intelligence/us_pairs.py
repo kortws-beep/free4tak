@@ -62,12 +62,33 @@ RELIABLE = {"반도체_전공정장비", "반도체_후공정테스트", "S7 대
 STOCK_ANCHORS = {
     # 대장(12-02): 5종목 모두 블룸에너지에 직접 장비 공급 · 테슬라가 블룸에 원전 3기 분량 전력(연료전지) 발주 →
     #   현장 발전이라 민주당 환경 규제(인허가)도 비켜 가며 오를 가능성(대장 들은 분석). 공시 확인되면 섹터 엔진 '블룸향' 꼬리표 검토.
-    "BE": {"name": "블룸에너지", "theme": "연료전지(SOFC)·AI 데이터센터 현장 전력 — 5종목 직접 장비 공급(대장)", "source": "대장 12-02",
+    # ★ 12-06 대장: 닻은 '선행'이 아니라 '후행'(효과가 아침 시가 갭에서 거의 끝남, backtest/anchor_check.py) → 봇엔 안 씀,
+    #   단타 때 아침 지도로 — 대시보드 🎯후보 ⚓ 카드(06:00 판정). DM(07:20)은 alert=True인 닻만(BE, 기존대로).
+    #   stats = 12-06 1년 검증: {종목: (닻 방향대로 움직인 비율 %, 시장 대비 종가 %p)} · idio=True면 '나스닥·반도체(QQQ·SMH) 뺀 혼자 움직임'으로 판정
+    "BE": {"name": "블룸에너지", "theme": "연료전지(SOFC)·AI 데이터센터 현장 전력 — 직접 장비 공급(대장)", "source": "대장 12-02",
+           "th": 5.0, "alert": True,
            "kr": [("126340", "비나텍"), ("010120", "LS ELECTRIC"), ("417200", "LS머트리얼즈"),
                   ("089890", "코세스"),
                   # ★ 12-06 서진시스템 뺌(대장 "ESS 쪽과 오히려 연동") — BE 1년 검증 +0.9%p·앞반 -0.1로 약함, FLNC(플루언스) 혼자 ±5% 날 +1.4%p(66%)
-                  ("452280", "한선엔지니어링")]},          # ★ 12-03 추가(대장 OK) — 피팅·밸브, 메리츠 연료전지 9개사·블룸 공급망 기사
+                  ("452280", "한선엔지니어링")],          # ★ 12-03 추가(대장 OK) — 피팅·밸브, 메리츠 연료전지 9개사·블룸 공급망 기사
+           "stats": {"비나텍": (65, 3.5), "코세스": (65, 3.0), "LS머트리얼즈": (67, 2.2), "LS ELECTRIC": (67, 1.7), "한선엔지니어링": (64, 1.5)}},
+    "SKHY": {"name": "SK하이닉스 ADR", "theme": "미국 상장 하이닉스 — 밤사이 하이닉스 값", "source": "검증 12-06(5개월치)",
+             "th": 4.0, "kr": [("000660", "SK하이닉스"), ("402340", "SK스퀘어"), ("042700", "한미반도체")],
+             "stats": {"SK하이닉스": (80, 3.7), "SK스퀘어": (73, 4.1), "한미반도체": (69, 2.9)}},
+    "AMAT+KLAC+LRCX": {"name": "미국 반도체 장비 3사", "tickers": ["AMAT", "KLAC", "LRCX"], "idio": True,
+                       "theme": "전공정 장비 — 한국 장비주", "source": "검증 12-06(혼자 움직인 날)", "th": 4.0,
+                       "kr": [("095610", "테스"), ("319660", "피에스케이"), ("084370", "유진테크"), ("403870", "HPSP"),
+                              ("240810", "원익IPS"), ("089030", "테크윙")],
+                       "stats": {"테스": (81, 6.2), "피에스케이": (74, 6.1), "유진테크": (78, 5.4), "HPSP": (81, 4.2),
+                                 "원익IPS": (69, 5.0), "테크윙": (81, 5.1)}},
+    "PWR": {"name": "퀀타서비스", "theme": "미국 전력망 공사 — 전선·변압기", "source": "검증 12-06(혼자 움직인 날)", "idio": True,
+            "th": 4.0, "kr": [("006340", "대원전선"), ("062040", "산일전기"), ("103590", "일진전기")],
+            "stats": {"대원전선": (79, 5.0), "산일전기": (79, 4.3), "일진전기": (79, 3.8)}},
+    "FLNC": {"name": "플루언스(ESS)", "theme": "ESS — 대장 '서진시스템은 ESS 쪽 연동'", "source": "대장 12-06 + 검증", "idio": True,
+             "th": 5.0, "kr": [("178320", "서진시스템"), ("298040", "효성중공업")],
+             "stats": {"서진시스템": (66, 1.4), "효성중공업": (63, 1.7)}},
 }
+BENCH = ("QQQ", "SMH")
 
 
 def anchors_of(code: str) -> list:
@@ -79,7 +100,8 @@ def anchor_report(get=None) -> str:
     """리나 `!닻` — 미국 닻별 어젯밤 정규장 등락 + 한국 관련주."""
     L = ["⚓ **미국 닻 → 한국 관련주** (어젯밤 미국 정규장 종가 기준 · 묶음은 대장 분류)"]
     for t, a in STOCK_ANCHORS.items():
-        m = last_move(daily(t, get=get))
+        m = anchor_move(t, a, get=get)
+        m = (m["date"], m["raw"]) if m else None
         mv = f"{m[1]:+.2f}% ({m[0]})" if m else "시세 못 받음"
         L.append(f"   {mark(m[1]) if m else ''} **{a['name']}**({t}) {mv} · {a['theme']}")
         L.append(f"      → {', '.join(n for _, n in a['kr'])}  _({a['source']})_")
@@ -93,6 +115,8 @@ def anchor_alert(get=None, th: float = ANCHOR_ALERT) -> str:
     """어젯밤 미국 닻이 ±th% 넘게 움직였으면 리나 아침 DM 문구, 아니면 ''."""
     L = []
     for t, a in STOCK_ANCHORS.items():
+        if not a.get("alert"):                       # ★ 12-06 새 닻은 대시보드(⚓ 카드)만 — DM 늘리지 않음(대장)
+            continue
         m = last_move(daily(t, get=get))
         if m and abs(m[1]) >= th:
             L.append(f"{'⭐' if m[1] > 0 else '🔻'} **{a['name']}**({t}) {m[1]:+.1f}% ({m[0]}) → 오늘 "
@@ -137,6 +161,36 @@ def last_move(rows: list):
         return None
     (_, p0), (d1, p1) = rows[-2], rows[-1]
     return d1, (p1 / p0 - 1) * 100 if p0 else 0.0
+
+
+def anchor_move(key: str, a: dict, get=None):
+    """닻 하나의 어젯밤 움직임 → {"date", "raw"(티커 평균 %), "idio"(QQQ·SMH 평균 뺀 %), "judge"(판정에 쓰는 값)}. 못 받으면 None."""
+    ms = [last_move(daily(t, get=get)) for t in a.get("tickers", [key])]
+    ms = [m for m in ms if m]
+    if not ms:
+        return None
+    raw = sum(m[1] for m in ms) / len(ms)
+    bs = [last_move(daily(b, get=get)) for b in BENCH]
+    bs = [b for b in bs if b and b[0] == ms[0][0]]
+    idio = raw - sum(b[1] for b in bs) / len(bs) if bs else None
+    judge = idio if (a.get("idio") and idio is not None) else raw
+    return {"date": ms[0][0], "raw": raw, "idio": idio, "judge": judge}
+
+
+def anchor_board(get=None) -> list:
+    """★ 12-06 대장 — 대시보드 🎯후보 ⚓ 카드(06:00 한 번 판정): 닻마다 어젯밤 움직임·판정(⭐ 순풍 / 🔻 역풍 / 조용)·한국 묶음과 검증 숫자."""
+    out = []
+    for t, a in STOCK_ANCHORS.items():
+        m = anchor_move(t, a, get=get)
+        th = a.get("th", ANCHOR_ALERT)
+        sig = "" if not m else ("up" if m["judge"] >= th else ("down" if m["judge"] <= -th else ""))
+        out.append({"key": t, "name": a["name"], "theme": a["theme"], "th": th, "idio": bool(a.get("idio")),
+                    "date": m["date"] if m else None, "raw": round(m["raw"], 2) if m else None,
+                    "alone": round(m["idio"], 2) if m and m["idio"] is not None else None, "sig": sig,
+                    "kr": [{"code": c, "name": n, "hit": (a.get("stats") or {}).get(n, (None, None))[0],
+                            "close": (a.get("stats") or {}).get(n, (None, None))[1]} for c, n in a["kr"]]})
+    out.sort(key=lambda x: (x["sig"] == "", -abs(x["raw"] or 0)))
+    return out
 
 
 def mark(avg) -> str:

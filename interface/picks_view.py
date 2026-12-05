@@ -25,9 +25,10 @@ HTML = """<!DOCTYPE html>
  <div class="card"><h2>🏀 고무공</h2><div class="why">3개월 주도 유지 & 1개월 고점 -15%↓ · 과거 급락 뒤 되돌림 순 — 짧게 튀는 쪽</div><div id="rb"></div></div>
  <div class="card"><h2>🔬 반도체 (김태성 전략)</h2><div class="why">소부장 6개월 고점 -50%↓ & 올해 영업이익 증가 — 가치 회복 쪽</div><div id="sm"></div></div>
  <div class="card"><h2>⚖️ 반작용 (AI 안 묻은 섹터)</h2><div class="why">조선·방산·2차전지·바이오·화장품·방패 등에 반도체와 같은 기준 — 연속 상승(AI 쏠림) 때 방어용</div><div id="ct"></div></div>
+ <div class="card"><h2>⚓ 미국 닻 (어젯밤 → 오늘 아침)</h2><div class="why">미국 대표주가 크게 움직이면 한국 묶음이 같은 방향으로 시작 — 효과는 거의 시가 갭에서 끝남(후행), 봇 매매엔 안 씀 · 단타 아침 지도용</div><div id="an"></div></div>
  <div class="card"><h2>🛡️ 방패</h2><div class="why">대장 관심그룹 '방패_' · AI 빠지는데 방패 버티면 헤지 작동 중</div><div id="sh"></div></div>
 </div>
-<div class="small" style="margin-top:10px">리나가 거래일 06:00(고무공·반도체·반작용, 전일 종가 기준)·09:10(방패, 특별일은 밀림)에 계산 · 매매 신호 아님 — 대장 판단 재료 · 리나 <b>!고무공</b> <b>!반도체</b> <b>!반작용</b> <b>!방패</b>로 지금 값 다시 보기</div>
+<div class="small" style="margin-top:10px">리나가 거래일 06:00(고무공·반도체·반작용·⚓닻, 전일 종가·어젯밤 미국장 기준)·09:10(방패, 특별일은 밀림)에 계산 · 매매 신호 아님 — 대장 판단 재료 · 리나 <b>!고무공</b> <b>!반도체</b> <b>!반작용</b> <b>!방패</b>로 지금 값 다시 보기</div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const sg=v=>v>0?'+':'';const pc=v=>v==null?'-':`<span class="${v>0?'p':(v<0?'m':'')}">${sg(v)}${(+v).toFixed(1)}%</span>`;
@@ -46,6 +47,13 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
   ((s.hold||[]).length?`<div class="small" style="margin-top:6px">📒 내 보유: ${(s.hold||[]).map(h=>`${h[5]}${esc(h[0])}(${h[1]}) ${sg(h[4])}${(+h[4]).toFixed(0)}%`).join(' · ')}</div>`:'');};
  val('sm',d.semi||{},d.semi_err);
  val('ct',d.counter||{},d.counter_err||(d.date&&!d.counter?'이날 기록엔 반작용 없음(12-01 신설)':''));
+ const A=d.anchor||[];
+ document.getElementById('an').innerHTML=d.anchor_err?`<div class="warn">계산 오류: ${esc(d.anchor_err)}</div>`:(A.length?A.map(a=>{
+  const sig=a.sig==='up'?'⭐ 순풍':(a.sig==='down'?'🔻 역풍':'· 조용');
+  const kr=(a.kr||[]).map(k=>`${esc(k.name)}${k.hit!=null?`<span class="small">(${k.hit}%·${sg(k.close)}${(+k.close).toFixed(1)})</span>`:''}`).join(' · ');
+  return `<div class="row" style="${a.sig?'':'opacity:.55'}"><span><b>${sig}</b> ${esc(a.name)} <span class="small">${a.raw!=null?pc(a.raw):'시세 없음'}${a.alone!=null?` · 혼자 ${pc(a.alone)}`:''}${a.idio?' (혼자 기준)':''} · 기준 ±${a.th}%</span></span></div>
+   <div class="small" style="padding:0 0 6px">${kr}</div>`;}).join('')+`<div class="small" style="margin-top:4px">괄호 = 1년 검증(닻 방향대로 움직인 비율·시장 대비 종가 %p) · '혼자' = 나스닥·반도체 전체 움직임을 뺀 몫</div>`
+  :'<div class="small">이날 기록엔 닻 없음(12-06 신설)</div>');
  const S=d.shield||{};
  document.getElementById('sh').innerHTML=d.shield_err?`<div class="warn">계산 오류: ${esc(d.shield_err)}</div>`:
   ((S.groups||[]).length?`<div class="row"><b>방패 평균 ${pc(S.avg)}</b><span>🤖 AI 분야 ${pc(S.ai)}</span></div>`+

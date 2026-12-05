@@ -69,5 +69,21 @@ class Anchors(unittest.TestCase):
         self.assertEqual(U.anchor_alert(get=calm), "")
 
 
+class AnchorBoard(unittest.TestCase):
+    """12-06 대장: ⚓ 닻 카드 — 아침 한 번 판정, 혼자 기준 닻은 나스닥·반도체(QQQ·SMH) 몫 빼고, DM은 alert 닻(BE)만."""
+    def test_board(self):
+        moves = {"QQQ": 106.0, "SMH": 106.0, "AMAT": 107.0, "KLAC": 107.0, "LRCX": 107.0}   # 장비 +7%지만 시장도 +6% → 혼자 +1%
+        def get(url):
+            t = url.split("/chart/")[1].split("?")[0]
+            return {"chart": {"result": [{"timestamp": [1764547200, 1764633600],
+                                          "indicators": {"quote": [{"close": [100.0, moves.get(t, 110.0)]}]}}]}}
+        b = {x["key"]: x for x in U.anchor_board(get=get)}
+        self.assertEqual(b["AMAT+KLAC+LRCX"]["sig"], "")             # 혼자 +1% → 조용
+        self.assertEqual(b["SKHY"]["sig"], "up")                      # 원래 등락 +10% (혼자 기준 아님)
+        self.assertEqual(b["SKHY"]["kr"][0]["hit"], 80)
+        self.assertNotIn("SK하이닉스 ADR", U.anchor_alert(get=get))    # 새 닻은 DM 안 함
+        self.assertIn("블룸에너지", U.anchor_alert(get=get))
+
+
 if __name__ == "__main__":
     unittest.main()
