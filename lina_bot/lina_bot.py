@@ -1821,6 +1821,10 @@ async def scalp_regime_turn_loop():
 _SCALP_REGIME_STATE = {"date": None}
 
 
+# ★ 12-05 대장: DM은 별게 없어서 끄되 "애써 만든 거 사장시키면 안 돼" — 픽 저장(sbot 모멘텀 소스)은 계속
+MOMENTUM_DM = False
+
+
 @tasks.loop(minutes=1)
 async def daily_momentum_am_report():
     kst_now = datetime.datetime.now(KST)
@@ -1832,10 +1836,12 @@ async def daily_momentum_am_report():
     print(f"\n🧭 [{kst_now.strftime('%H:%M')}] AI 모멘텀 스캐너(아침) 가동!")
     try:
         channel = await client.fetch_channel(REPORT_CHANNEL_ID)
-        report = await _build_momentum_picks("am")
-        if report:
+        report = await _build_momentum_picks("am")   # 픽 저장(ai_momentum_picks.db) = sbot 모멘텀 소스
+        if report and MOMENTUM_DM:
             await send_safe_message(channel, report)
             print("✅ AI 모멘텀(아침) 전송 완료!")
+        elif report:
+            print("✅ AI 모멘텀(아침) 픽 저장(DM 없음 — sbot 후보용)")
         else:
             print("💤 AI 모멘텀(아침) — 픽 생성 실패, 생략")
     except Exception as e:
@@ -1853,10 +1859,12 @@ async def daily_momentum_pm_report():
     print(f"\n🧭 [{kst_now.strftime('%H:%M')}] AI 모멘텀 스캐너(오후) 가동!")
     try:
         channel = await client.fetch_channel(REPORT_CHANNEL_ID)
-        report = await _build_momentum_picks("pm")
-        if report:
+        report = await _build_momentum_picks("pm")   # 픽 저장(ai_momentum_picks.db) = sbot 모멘텀 소스
+        if report and MOMENTUM_DM:
             await send_safe_message(channel, report)
             print("✅ AI 모멘텀(오후) 전송 완료!")
+        elif report:
+            print("✅ AI 모멘텀(오후) 픽 저장(DM 없음 — sbot 후보용)")
         else:
             print("💤 AI 모멘텀(오후) — 픽 생성 실패, 생략")
     except Exception as e:
@@ -3404,16 +3412,16 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 투자전략 스케줄러: {e}")
 
     try:
-        # ★ 12-05 대정리 — 모멘텀 오전 — 대장 '끄자'(코드는 남김, 되살리려면 아래 주석 풀기)
-        # if not daily_momentum_am_report.is_running():
-        #     daily_momentum_am_report.start()
-        # ★ 12-05 대정리 — 모멘텀 오후 — 대장 '끄자'(코드는 남김, 되살리려면 아래 주석 풀기)
-        # if not daily_momentum_pm_report.is_running():
-        #     daily_momentum_pm_report.start()
+        # ★ 12-05 대정리 — 모멘텀 오전·오후 DM은 끄고(MOMENTUM_DM=False) 픽 저장만 — sbot 모멘텀 소스가 이걸로 만들어짐
+        #   (대정리 때 루프째 꺼서 sbot 모멘텀 후보가 끊겼던 것 되살림, 대장 "사장시키면 안 되지")
+        if not daily_momentum_am_report.is_running():
+            daily_momentum_am_report.start()
+        if not daily_momentum_pm_report.is_running():
+            daily_momentum_pm_report.start()
         # ★ 12-05 대정리 — 모멘텀 체크인(7/14일 목표 도달 판정) 대장 "의미가 많이 퇴색해서 끄자"
         # if not daily_momentum_checkin.is_running():
         #     daily_momentum_checkin.start()
-        print("✅ [시스템] AI 모멘텀 스캐너(08:55/14:35) + 체크인(16:00) 스케줄러 가동 성공! (관찰 전용)")
+        print("✅ [시스템] AI 모멘텀 스캐너(08:55/14:35) 픽 저장 가동 (DM 없음, sbot 후보용)")
     except Exception as e: print(f"⚠️ [에러] AI 모멘텀 스케줄러: {e}")
 
     # ★ 2026-10-08 — 키움풀 스캔(kiwoom_pool_scan_loop) 중단(대장 지적 — "거기도

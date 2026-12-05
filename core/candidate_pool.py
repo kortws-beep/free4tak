@@ -65,7 +65,7 @@ CANDIDATE_CAP_PER_SLOT = 3       # 슬롯당 후보 상위 N개만 유지
 YT_MENTION_DAYS      = 21
 YT_MENTION_MIN_COUNT = 2
 YT_MAX_RISE_PCT      = 0.15
-# 12-05 대장: 토마토TV는 거의 안 봐서 매매 후보에서 제외(수집은 계속) — MTN·매경 투톱, 2주 뒤 재평가
+# 12-05 대장: 토마토TV 제외(수집도 중단 — 남은 21일치 기록용) — MTN·매경 투톱, 12-19 재평가
 #   근거(backtest/youtube_pick_review.py): 10일 시장 대비 MTN +1.2%p · 매경 -0.5%p · 토마토 -1.1%p
 YT_EXCLUDE_CHANNELS  = ("토마토TV 증권통",)
 WATCHLIST_REFRESH_SEC = 600  # 10분 캐시
