@@ -147,10 +147,10 @@ def mk():
 
 
 class SbotSell(unittest.TestCase):
-    def test_after_regular_hours_defers_without_calling_api(self):
-        # ★ 2026-10-08: 장종료동시마감/애프터마켓 모두 주문거부가 잦아
-        #   15:20 이후엔 매도 시도 자체를 보류(API 호출 없음).
-        sbot.now_hhmm = lambda: "1600"
+    def test_closing_auction_defers_without_calling_api(self):
+        # ★ 2026-10-08: 장종료동시마감(15:20~15:30)엔 매도 시도 자체를 보류(API 호출 없음).
+        #   ★ 12-06 대장 (나)안: 애프터장(15:30~20:00)은 이제 매도함(AfterHoursSell 참고) — 막는 건 동시호가 10분만.
+        sbot.now_hhmm = lambda: "1525"
         b = mk(); b.positions = {"C": {"entry_price": 900, "qty": 5}}; b.peak_tracker = {"C": {"stage": 1}}
         self.assertFalse(b._do_sell("C", 5, "트레일링", 1000))
         self.assertEqual(b.api.sells, [])
@@ -418,6 +418,29 @@ class DailyResetScoreCache(unittest.TestCase):
         finally:
             sbot._update_state = old
         self.assertEqual(b.score_cache, {})
+
+
+class AfterHoursSell(unittest.TestCase):
+    """12-06 대장 (나)안: sbot 애프터장(15:30~20:00) 매도 열기 — 15:20~15:30·08:50~09:00·20:00~08:00만 막음, 애프터장은 price=0."""
+    def _bot(self):
+        b = sbot.SBot.__new__(sbot.SBot)
+        b.calls = []
+        b.api = type("A", (), {"sell": lambda s_, code, qty, price=0: b.calls.append(price) or False})()
+        return b
+
+    def test_windows(self):
+        old = sbot.now_hhmm
+        try:
+            for t, called, price in (("1525", False, None), ("1545", True, 0), ("1959", True, 0), ("2005", False, None),
+                                     ("0855", False, None), ("0810", True, 1000), ("1000", True, 0)):
+                b = self._bot()
+                sbot.now_hhmm = lambda t=t: t
+                b._do_sell("005930", 1, "test", 1000.0)
+                self.assertEqual(bool(b.calls), called, t)
+                if called:
+                    self.assertEqual(b.calls[0], price, t)
+        finally:
+            sbot.now_hhmm = old
 
 
 if __name__ == "__main__":
