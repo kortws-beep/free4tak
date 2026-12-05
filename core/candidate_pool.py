@@ -47,6 +47,8 @@ YOUTUBE_DB   = os.path.join(_STOCK_BOT, "intelligence", "youtube_picks.db")
 # ============================================================
 SLOT_MOMENTUM = "momentum"
 SLOT_TREND    = "trend"
+# ★ 2026-12-05 대정리(대장 "제거") — sbot 10-12 이후 추세 소스 4건 1승 평균 -4.29% → 후보에서 뺌(되살리려면 True)
+ENABLE_TREND  = False
 SLOT_LIGHT    = "light"
 SLOT_YOUTUBE  = "youtube"
 
@@ -415,7 +417,8 @@ def get_candidates(api=None) -> list:
             "themes":   d.get("themes", []),
         })
     trend_list.sort(key=lambda x: x["score"], reverse=True)
-    candidates += trend_list[:CANDIDATE_CAP_PER_SLOT]
+    if ENABLE_TREND:
+        candidates += trend_list[:CANDIDATE_CAP_PER_SLOT]
 
     # ── 완화트랙 ──────────────────────────────────────────
     already_covered = trend_names | momentum_names

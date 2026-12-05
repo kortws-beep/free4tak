@@ -188,9 +188,9 @@ class SwingDB:
                     INSERT INTO trades
                         (code, buy_price, buy_time, qty, sell_price, sell_time,
                          profit_rate, sell_reason, stock_name, ai_score, ai_reason,
-                         grade, atr_val_at_entry, stage_reached)
+                         grade, atr_val_at_entry, stage_reached, buy_tag)
                     SELECT code, buy_price, buy_time, ?, ?, ?, ?, ?, stock_name, ai_score, ai_reason,
-                           grade, atr_val_at_entry, ?
+                           grade, atr_val_at_entry, ?, buy_tag
                     FROM trades WHERE id=?
                 """, (sold_qty, sell_price, now, round(profit_rate, 2),
                       sell_reason, stage_reached, trade_id))
