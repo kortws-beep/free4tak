@@ -23,6 +23,7 @@ TAG = "swing"
 SRC_LABEL = {"rubber": "고무공", "semi": "반도체", "counter": "반작용"}
 SLOTS = 3                 # 스윙 슬롯(자사주 엔진 1슬롯은 따로) — 그중 반작용 1 고정
 COUNTER_SLOTS = 1
+DOWN_MAIN_SLOTS = 1       # ★ 12-05 대장: 하락장은 고무공·반도체 1 + 반작용 1 = 2종목만(금액은 날씨로)
 BUY_FROM, BUY_UNTIL = "0901", "1000"
 START_PCT, TRAIL1_PCT, TP1_PCT, TP1_RATIO, TRAIL2_PCT = 3.0, 4.0, 5.0, 0.30, 3.0
 STOP_PCT = 15.0

@@ -765,7 +765,8 @@ class DayBot:
 
     def _run_swing_engine(self):
         """★ 12-03 대장 — 단기 스윙 엔진: 오늘 06:00 후보(고무공·반도체·반작용)로 빈 스윙 슬롯 채우기(09:01~10:00).
-        반작용 전용 1슬롯 · 나머지는 국면 50%↑ 고무공 먼저/그 밑 반도체 먼저 · 날씨 '방어'면 반작용 슬롯만 · 하락장(<35%) 1종목 50만."""
+        반작용 전용 1슬롯 · 나머지는 국면 50%↑ 고무공 먼저/그 밑 반도체 먼저 · 날씨 '방어'면 반작용 슬롯만
+        · ★ 12-05 하락장(<35%): 고무공·반도체 1 + 반작용 1, 금액은 날씨(방어 50만·보통/공격 100만)."""
         sw = self._sw
         sw["ts"] = time.time()
         today = today_str()
@@ -787,16 +788,22 @@ class DayBot:
         except Exception:
             defend = False
         main_free, ctr_free = swing_pick.free_slots(self.positions, {buyback_signal.TAG})
-        if down:                                           # 하락장: 스윙 전체 1종목만
-            if any(p.get("buy_tag") == swing_pick.TAG for p in self.positions.values()):
-                return
-            main_free, ctr_free = min(main_free, 1), min(ctr_free, 1)
-        if defend:
-            main_free = 0                                  # 방어: 반작용(대칭점)만
+        if down:
+            # ★ 12-05 대장 — 하락장은 전용 엔진만: 고무공·반도체 1 + 반작용 1 = 2종목, 깊이는 날씨가 금액으로 통제
+            #   (방어 → 절반 DOWN_AMOUNT, 보통·공격 → 한 슬롯 다; 쉼은 날씨가 아예 매수 정지)
+            sw_pos = [p for p in self.positions.values() if p.get("buy_tag") == swing_pick.TAG]
+            ctr_held = sum(1 for p in sw_pos if p.get("swing_src") == "counter")
+            main_free = min(main_free, max(0, swing_pick.DOWN_MAIN_SLOTS - (len(sw_pos) - ctr_held)))
+            ctr_free = min(ctr_free, max(0, swing_pick.COUNTER_SLOTS - ctr_held))
+        elif defend:
+            main_free = 0                                  # 보통·상승장의 방어: 반작용(대칭점)만
         if main_free <= 0 and ctr_free <= 0:
             return
-        amount = DOWN_AMOUNT if down else (BUY_AMT_PER_SLOT if (breadth is None or market_regime.is_strong(breadth))
-                                           else int(BUY_AMT_PER_SLOT * WEAK_MARKET_RATIO))
+        if down:
+            amount = DOWN_AMOUNT if defend else BUY_AMT_PER_SLOT
+        else:
+            amount = BUY_AMT_PER_SLOT if (breadth is None or market_regime.is_strong(breadth)) \
+                else int(BUY_AMT_PER_SLOT * WEAK_MARKET_RATIO)
         held = set(self.positions) | set(self.sold_today) | _lina_all_watches()
         if get_all_positions:
             try:
@@ -807,7 +814,7 @@ class DayBot:
         for lst, free in ((ctr, ctr_free), (main, main_free)):
             bought = 0
             for code, name, src in lst:
-                if bought >= free or (down and bought):
+                if bought >= free:
                     break
                 if code in held or code in sw["tried"]:
                     continue
@@ -873,7 +880,8 @@ class DayBot:
             self._regime = (today, b)
             if b is not None:
                 msg = (f"📏 [daybot] 시장 국면 {b:.0f}% ({cur[0]} 종가, 20일선 위 종목 비율) — "
-                       + ((f"하락장(< {PAUSE_BELOW_PCT:.0f}%) → 오늘 {DOWN_SLOTS}종목·{DOWN_AMOUNT // 10000}만만 운영(점검·데이터용)"
+                       + ((f"하락장(< {PAUSE_BELOW_PCT:.0f}%) → 스윙 전용 엔진만: 고무공·반도체 1 + 반작용 1 "
+                            f"(날씨 방어면 {DOWN_AMOUNT // 10000}만, 보통·공격이면 {BUY_AMT_PER_SLOT // 10000}만)"
                            if DOWN_SLOTS > 0 else
                            f"하락장(< {PAUSE_BELOW_PCT:.0f}%) → 오늘 신규매수 쉬기(후보 기록·보유분 매도는 그대로)")
                           if self._down_market(b)
