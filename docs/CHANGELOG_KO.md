@@ -4,6 +4,7 @@
 대상: sbot · daybot · cbot · 리나 · 키키 · 대시보드 · 서버 · 분석
 (odt 변경이력과 같은 문장. 최신이 위. 더 예전 기록은 git log·SCENARIOS.md)
 
+- 2026-12-06 | 서버 | 제미나이 이름 '아라'(대장 작명, 순우리말 바다 — 넓게 다른 각도로 보는 친구) — GEMINI.md에 이름·팀 소개
 - 2026-12-06 | 서버 | cbot·sbo2 보관 1단계(대장): 코드(bots/cbot.py·lina_bot/sbo2.py·코인 전용 core 2개·키키 업비트 감시·수정 스크립트)·전용 백테스트 17·전용 테스트 15·systemd 유닛 사본·sbo2 .bak 9·cbot 로그 → ~/k-bot/archive_retired_bots_20261206(저장소에선 git rm, 기록엔 남음) · 리나 `!성과`(sbo2)는 안내로 · 2단계(DB·상태 파일과 읽는 코드 정리, 날씨판 공포탐욕 직접 받기)는 다음 주
 - 2026-12-06 | 서버 | 재부팅 때 안티그래비티 자동 실행 파일 준비(scripts/autostart/antigravity.desktop, 로그인 40초 뒤 — 대장이 ~/.config/autostart로 복사) · 재부팅 로그창에서 cbot 창 뺌(open_bot_logs.sh)
 - 2026-12-06 | 서버 | 제미나이 읽기 전용으로 잠금(대장 "수정·배포는 누리, 제미나이는 분석·다른 시각만"): .gemini/settings.json(읽기·검색·웹 검색 도구만, 쓰기·수정·셸·메모리 막음) + .geminiignore(.env·토큰·세션·로그·백업 못 읽음) + GEMINI.md 역할 문구 고침
