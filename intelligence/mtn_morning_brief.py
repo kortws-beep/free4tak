@@ -233,6 +233,32 @@ def split_msg(msg: str, limit: int = 1800) -> list:
     return [p[i:i + limit] for p in parts for i in range(0, len(p), limit)]
 
 
+FUSION = os.path.join(_here, "fusion_morning.json")
+
+
+def fusion_text(today: str, wait_sec: int = 0) -> str:
+    """★ 12-05 대장 — 리나 07:30 융합 마스터 브리핑(파일) → MTN 아침 정리 앞에 '융합 먼저'. 오늘 것 없으면 ''."""
+    import json as _json
+    end = time.time() + wait_sec
+    while True:
+        try:
+            with open(FUSION, encoding="utf-8") as f:
+                d = _json.load(f)
+            if d.get("date") == today and d.get("text"):
+                return d["text"]
+        except (OSError, ValueError):
+            pass
+        if time.time() >= end:
+            return ""
+        time.sleep(15)
+
+
+def _with_fusion(today: str, msg: str) -> str:
+    """MTN이 쉬거나 실패한 날도 리나 07:30 융합 브리핑은 나가게(있으면 앞에 붙임)."""
+    fus = fusion_text(today, wait_sec=0)
+    return (f"☀️ [융합 마스터 전략 {today[5:]}]\n{fus}\n\n" if fus else "") + msg
+
+
 def _notify(msg: str):
     from notifier import Notifier
     n = Notifier(name="MTN아침", route="scan")
@@ -295,7 +321,7 @@ def main():
     if not vid:
         print(f"{today} MTN 라이브 없음 — 쉼")
         if datetime.date.today().weekday() < 5:
-            _notify(f"[MTN 아침] {WAIT_UNTIL[:2]}:{WAIT_UNTIL[2:]}까지 라이브를 못 찾아 오늘 요약 없음")
+            _notify(_with_fusion(today, f"[MTN 아침] {WAIT_UNTIL[:2]}:{WAIT_UNTIL[2:]}까지 라이브를 못 찾아 오늘 요약 없음"))
         return
     # ① 06:00~06:51 녹음 → ② 녹음하는 동안 ① 받아쓰기(스레드)
     p1 = _record(vid, SEG1_END, "1미장")
@@ -304,7 +330,7 @@ def main():
     t1.start()
     p2 = _record(vid, END_HHMM, "2국장")
     if not (p1 or p2):
-        _notify("[MTN 아침] 방송 녹음 실패 — 오늘 요약 없음")
+        _notify(_with_fusion(today, "[MTN 아침] 방송 녹음 실패 — 오늘 요약 없음"))
         return
     # ③ 전문가 전략 녹음은 바로 이어서(스레드) — 그동안 ② 받아쓰고 아침 정리 발송
     p3box = {}
@@ -315,7 +341,7 @@ def main():
     print(f"📝 아침 정리 전사 {len(text)}자", flush=True)
     _save_text(today, "", text)
     if len(text) < 300:
-        _notify(f"[MTN 아침] 받아쓰기가 {len(text)}자뿐이라 요약 생략")
+        _notify(_with_fusion(today, f"[MTN 아침] 받아쓰기가 {len(text)}자뿐이라 요약 생략"))
     else:
         summary = summarize(text, today)
         try:
@@ -327,7 +353,9 @@ def main():
         except Exception as e:
             print(f"⚠️ 이벤트 섹터 고르기 실패: {e}")
             evt = ""
-        _notify(f"📺 [MTN 아침 정리 {today[5:]}]\n{summary}" + (f"\n\n{evt}" if evt else ""))
+        fus = fusion_text(today, wait_sec=300)   # 07:30 융합이 늦으면 5분까지 기다림
+        _notify((f"☀️ [융합 마스터 전략 {today[5:]}]\n{fus}\n\n" if fus else "")
+                + f"📺 [MTN 아침 정리 {today[5:]}]\n{summary}" + (f"\n\n{evt}" if evt else ""))
     t3.join()
     etext = _text_of(p3box.get("p", ""))
     print(f"📝 전문가 전략 전사 {len(etext)}자", flush=True)

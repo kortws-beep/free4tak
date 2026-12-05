@@ -2435,12 +2435,8 @@ async def capitulation_alert_loop():
             # ★ 11-20 대장 — 시나리오1(투매일 반등)·바닥 재시험은 고무공·널뛰기장으로 진화해 폐기 → 아침 규칙 알림 끔(프리장 섹터만)
             msg = ""
             # ★ 2026-10-26 대장 — 아침 알림에 프리장 섹터(테마 1~3위와 그 테마 NXT 1~3위 종목)도 같이, 매일
-            try:
-                import theme_open_obs
-                pre = await asyncio.to_thread(theme_open_obs.premarket_message, today)
-            except Exception as e:
-                pre = ""
-                print(f"⚠️ [프리장 섹터] 오류: {e}")
+            # ★ 12-05 대정리 — 대장 "08:45 프리장섹터 꼭지 끄기" (theme_open_obs 수집 자체는 그대로)
+            pre = ""
             msg = "\n\n".join(m for m in (msg, pre) if m)
             if msg:
                 await send_safe_message(channel, msg)
@@ -2962,8 +2958,19 @@ async def daily_morning_report():
                     regime_line += "\n" + flow_line
             except Exception as e:
                 print(f"⚠️ [브리핑] 금투협 줄 오류: {e}")
-            await send_safe_message(channel, f"☀️ **[대장! 07시 30분 융합 마스터 전략 브리핑이야]** ☀️\n"
-                                             f"{regime_line}\n\n{reply_text}")
+            # ★ 12-05 대장 "07:30 융합 브리핑은 MTN 아침정리와 통합 — 07:40여분에 산야로, 융합 먼저 요약 → MTN 정리":
+            #   여기선 보내지 않고 파일로 남김 → intelligence/mtn_morning_brief.py가 MTN 아침 정리 앞에 붙여 보냄.
+            #   (MTN이 쉬는 날·실패하면 그쪽에서 융합만 따로 보냄)
+            try:
+                _fp = os.path.join(_INTEL_DIR, "fusion_morning.json")
+                with open(_fp + ".tmp", "w", encoding="utf-8") as _f:
+                    json.dump({"date": kst_now.strftime("%Y-%m-%d"), "text": f"{regime_line}\n\n{reply_text}"}, _f, ensure_ascii=False)
+                os.replace(_fp + ".tmp", _fp)
+                print("✅ 07:30 융합 브리핑 저장(MTN 아침 정리에 붙여 보냄)")
+            except Exception as _e:
+                print(f"⚠️ 융합 브리핑 저장 실패 — 바로 보냄: {_e}")
+                await send_safe_message(channel, f"☀️ **[대장! 07시 30분 융합 마스터 전략 브리핑이야]** ☀️\n"
+                                                 f"{regime_line}\n\n{reply_text}")
             print(f"✅ [디버그] 07시 30분 4합 통합 융합 마스터 브리핑 전송 완료!")
     except Exception as e: print(f"❌ 통합 브리핑 전송 에러: {e}")
 
@@ -3027,15 +3034,30 @@ async def daily_news_report():
         except Exception:
             raw_news = "- 국내 장전 뉴스 데이터 없음"
 
+    # ★ 12-05 대장 "07시 아침뉴스 유지 + 세이브 속보 정리(내용은 아침뉴스 형식으로)" — 전 거래일 15:30~지금 세이브 알림(리포트 제외)
+    save_lines = ""
+    try:
+        import sqlite3 as _sq
+        _since = (kst_now - datetime.timedelta(days=3 if kst_now.weekday() == 0 else 1)).strftime("%Y-%m-%dT15:30")
+        _c = _sq.connect(os.path.join(_INTEL_DIR, "save_alerts.db"), timeout=5)
+        _rows = _c.execute("SELECT substr(ts,6,11), headline FROM alerts WHERE ts >= ? AND kind = '뉴스' ORDER BY ts",
+                           (_since,)).fetchall()
+        _c.close()
+        save_lines = "\n".join(f"- [{t.replace('T', ' ')}] {h}" for t, h in _rows[:120])
+    except Exception as e:
+        print(f"⚠️ [아침뉴스] 세이브 알림 읽기 실패: {e}")
     prompt = (
         f"오늘은 {kst_now:%Y-%m-%d}({'월화수목금토일'[kst_now.weekday()]})이야. 너는 아침 뉴스를 브리핑하는 참모 리나야.\n"
         f"아래는 어제 12시~오늘 07시(한국시간) 뉴스 제목들이야(줄 끝 괄호가 출처). 이 중 '오늘 한국 증시·대장 매매'에 영향 있는 것만 "
         f"중요한 순서로 6~8개 골라 한 줄씩 요약해줘 — 미국 증시·빅테크 실적, 연준·금리·환율, 반도체·AI, 외국인 수급, 정책·규제, 지정학, 큰 특징주.\n"
         f"생활·광고·신제품 홍보·인사·지역 소식은 빼. 줄마다 출처를 짧게 붙여. 수집된 실제 데이터만 쓰고 절대 지어내지 마.\n\n"
         f"[오늘 아침 뉴스]\n{raw_news}"
+        + (f"\n\n그리고 아래 '세이브티커 속보'(어제 장 마감 뒤~지금, 미국장 중심)도 같은 형식으로 따로 정리해 줘 — "
+           f"맨 아래에 '🔔 세이브 속보' 제목을 달고 시장 영향 큰 순서로 5~8줄, (카더라)는 카더라라고 표시. 위 뉴스와 겹치면 빼.\n\n"
+           f"[세이브티커 속보]\n{save_lines}" if save_lines else "")
     )
     try:
-        reply_text = await asyncio.to_thread(_call_llm, prompt, max_tokens=1500, system=SYSTEM_PROMPT)
+        reply_text = await asyncio.to_thread(_call_llm, prompt, max_tokens=2500, system=SYSTEM_PROMPT)
         if reply_text:
             await send_safe_message(channel,
                 f"📰 **[대장! 07시 아침 뉴스야]** 📰\n\n{reply_text}")
@@ -3050,9 +3072,30 @@ async def before_daily_news_report():
 
 # 4-1. 08시 50분 MBN골드 투자전략 요약 루프 (★ 2026-07-01 신규)
 @tasks.loop(minutes=1)
+def _weather_and_calendar_brief(today: str) -> str:
+    """★ 12-05 대장 '08:55로 옮기면서 날씨판정 뒤 간단 요약 + 달력상 오늘의 일정 간단 표시'."""
+    import sqlite3 as _sq
+    L = []
+    try:
+        c = _sq.connect(os.path.join(_INTEL_DIR, "money_weather.db"), timeout=5)
+        st = dict(c.execute("SELECT layer, state FROM board_daily WHERE date=? AND layer IN ('stock_total','coin_total')", (today,)))
+        nb = c.execute("SELECT summary FROM news_board WHERE date=? AND phase=1", (today,)).fetchone()
+        ev = c.execute("SELECT time_kst, kind, title FROM events WHERE date=? ORDER BY time_kst", (today,)).fetchall()
+        c.close()
+        if st:
+            L.append(f"🌦️ **오늘 최종 날씨(08:55)** 주식 {st.get('stock_total', '-')} · 코인 {st.get('coin_total', '-')}"
+                     + (f"\n   {nb[0][:220]}" if nb and nb[0] else ""))
+        if ev:
+            L.append("📅 **오늘 일정**\n" + "\n".join(f"   • {(t or '').strip() or '--:--'} [{k}] {ti[:60]}" for t, k, ti in ev[:8]))
+    except Exception as e:
+        print(f"⚠️ [08:58 브리핑] 날씨·달력 읽기 실패: {e}")
+    return "\n\n".join(L)
+
+
 async def daily_strategy_report():
     kst_now = datetime.datetime.now(KST)
-    if kst_now.hour != 8 or kst_now.minute != 50:
+    # ★ 12-05 대장 — 08:50 → 08:58(키키 08:55 최종 날씨 판정 뒤) + 날씨 요약·오늘 일정
+    if kst_now.hour != 8 or kst_now.minute != 58:
         return
     if not _is_trading_day():
         print(f"🎌 [MBN전략] 주말/휴장일 — 스킵")
@@ -3063,15 +3106,18 @@ async def daily_strategy_report():
     except Exception as e:
         print(f"❌ 전략 채널 접속 실패: {e}"); return
     try:
-        result = await fetch_mbn_strategy(cutoff_hour=8, cutoff_minute=50)
-        if result:
+        result = await fetch_mbn_strategy(cutoff_hour=8, cutoff_minute=58)
+        extra = await asyncio.to_thread(_weather_and_calendar_brief, kst_now.strftime("%Y-%m-%d"))
+        if result or extra:
             await send_safe_message(
                 channel,
-                f"📊 **[대장! 오늘 전문가 투자전략/시황 요약이야 (07:30~08:50)]** 📊\n\n{result}"
+                (f"📊 **[대장! 오늘 전문가 투자전략/시황 요약이야 (07:30~08:58)]** 📊\n\n{result}" if result
+                 else "📊 **[08:58 장 시작 전 정리]** (매경 장전시황 새 글 없음)")
+                + (f"\n\n{extra}" if extra else "")
             )
-            print("✅ MBN 투자전략 요약 전송 완료!")
+            print("✅ 08:58 장전 정리 전송 완료!")
         else:
-            print("💤 MBN 투자전략 07:30~08:50 사이 새 글 없음")
+            print("💤 MBN 투자전략 07:30~08:58 사이 새 글 없음")
     except Exception as e:
         print(f"❌ MBN 투자전략 요약 에러: {e}")
 
@@ -3339,8 +3385,9 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 뉴스 스케줄러: {e}")
 
     try:
-        if not daily_master_report.is_running():
-            daily_master_report.start()
+        # ★ 12-05 대정리 — 07:20 스윙마스터 리포트 — 대장 '별 내용 없음, 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not daily_master_report.is_running():
+        #     daily_master_report.start()
         print("✅ [시스템] 07:20 마스터 리포트 스케줄러 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 마스터 스케줄러: {e}")
 
@@ -3357,10 +3404,12 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 투자전략 스케줄러: {e}")
 
     try:
-        if not daily_momentum_am_report.is_running():
-            daily_momentum_am_report.start()
-        if not daily_momentum_pm_report.is_running():
-            daily_momentum_pm_report.start()
+        # ★ 12-05 대정리 — 모멘텀 오전 — 대장 '끄자'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not daily_momentum_am_report.is_running():
+        #     daily_momentum_am_report.start()
+        # ★ 12-05 대정리 — 모멘텀 오후 — 대장 '끄자'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not daily_momentum_pm_report.is_running():
+        #     daily_momentum_pm_report.start()
         if not daily_momentum_checkin.is_running():
             daily_momentum_checkin.start()
         print("✅ [시스템] AI 모멘텀 스캐너(08:55/14:35) + 체크인(16:00) 스케줄러 가동 성공! (관찰 전용)")
@@ -3374,8 +3423,9 @@ async def on_ready():
     #   조용해질 뿐, 에러 없음).
 
     try:
-        if not daily_market_context_report.is_running():
-            daily_market_context_report.start()
+        # ★ 12-05 대정리 — 09:35 시장맥락·쏠림 코멘트 — 대장 '대시보드 맵 전광판 생겨서 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not daily_market_context_report.is_running():
+        #     daily_market_context_report.start()
         print("✅ [시스템] 09:35 시장 쏠림 종합 브리핑 스케줄러 가동 성공! (관찰 전용)")
     except Exception as e: print(f"⚠️ [에러] 쏠림 브리핑 스케줄러: {e}")
 
@@ -3400,14 +3450,16 @@ async def on_ready():
     except Exception as e: print(f"⚠️ [에러] 3개월수급 스케줄러: {e}")
 
     try:
-        if not leader_scan_watch.is_running():
-            leader_scan_watch.start()
+        # ★ 12-05 대정리 — 주도주 스캔 감시(하루 13 DM) — 대장 '단타봇에서 안 쓰니 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not leader_scan_watch.is_running():
+        #     leader_scan_watch.start()
         print("✅ [시스템] 주도주검색식3 파이썬판 (09:00~15:20, 3분 주기) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 주도주3 스케줄러: {e}")
 
     try:
-        if not danta_scan_watch.is_running():
-            danta_scan_watch.start()
+        # ★ 12-05 대정리 — 단타 스캔 감시(하루 9 DM) — 대장 '단타봇에서 안 쓰니 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
+        # if not danta_scan_watch.is_running():
+        #     danta_scan_watch.start()
         print("✅ [시스템] 단타000 파이썬판 (09:00~15:20, 1분 주기) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 단타000 스케줄러: {e}")
 
