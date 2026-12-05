@@ -3071,7 +3071,6 @@ async def before_daily_news_report():
 
 
 # 4-1. 08시 50분 MBN골드 투자전략 요약 루프 (★ 2026-07-01 신규)
-@tasks.loop(minutes=1)
 def _weather_and_calendar_brief(today: str) -> str:
     """★ 12-05 대장 '08:55로 옮기면서 날씨판정 뒤 간단 요약 + 달력상 오늘의 일정 간단 표시'."""
     import sqlite3 as _sq
@@ -3092,6 +3091,7 @@ def _weather_and_calendar_brief(today: str) -> str:
     return "\n\n".join(L)
 
 
+@tasks.loop(minutes=1)
 async def daily_strategy_report():
     kst_now = datetime.datetime.now(KST)
     # ★ 12-05 대장 — 08:50 → 08:58(키키 08:55 최종 날씨 판정 뒤) + 날씨 요약·오늘 일정
