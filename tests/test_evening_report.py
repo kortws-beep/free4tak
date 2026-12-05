@@ -41,46 +41,18 @@ class Report(unittest.TestCase):
         self.assertEqual((day["daybot"]["n"], day["daybot"]["win"], day["daybot"]["stops"]), (2, 1, 1))
         self.assertAlmostEqual(day["daybot"]["krw"], -35_000 + 30_000)
         self.assertEqual(day["sbot"]["worst"][0], "다")
-        self.assertEqual((day["cbot"]["n"], day["cbot"]["stops"]), (2, 0))
         self.assertEqual(E.bot_month(D, DB)["daybot"][1], 3 if D[8:] != "01" else 3)
 
     def test_build(self):
         out = E.build(D, DB)
         self.assertIn("데이봇", out); self.assertIn("1승1패", out)
         self.assertIn("sbot 일손실 한도 도달", out)
-        self.assertIn("cbot 일손실 한도로 멈춤", out)
-        self.assertIn("눌림목 보유 2", out); self.assertIn("XRP", out)
+        self.assertNotIn("cbot", out)                            # ★ 12-06 cbot 접음 — 성적표에서 뺌
+        self.assertNotIn("눌림목", out)                          # ★ 12-06 cbot 접음 — 눌림목 줄 뺌
         self.assertIn("국면 42%", out); self.assertIn("내일 데이봇·sbot 매수금 절반", out)
 
-    def test_dip_in_month(self):
-        # ★ 10-29 대장 — 눌림목 주머니 청산(ETH·XRP·SOL 기한청산)도 cbot 이달 성과에 포함
-        c = sqlite3.connect("cbot_trade_history.db")
-        c.execute("CREATE TABLE IF NOT EXISTS dip_trades (id INTEGER PRIMARY KEY, market TEXT, sell_time TEXT, "
-                  "profit_rate REAL, profit_krw REAL, sell_reason TEXT)")
-        c.execute("DELETE FROM dip_trades")
-        c.executemany("INSERT INTO dip_trades (market, sell_time, profit_rate, profit_krw, sell_reason) VALUES (?,?,?,?,?)",
-                      [("KRW-ETH", f"{D}T09:01:03", -6.3, -15745, "기한20일"), ("KRW-SOL", f"{D}T09:01:06", -8.6, -21417, "기한20일")])
-        c.commit(); c.close()
-        try:
-            self.assertEqual(E.dip_month(D), (-37162, 2))
-            out = E.build(D, DB)
-            self.assertIn("cbot 이달에 포함", out); self.assertIn("이달 -3.7만(2건", out)
-        finally:
-            os.remove("cbot_trade_history.db")
+    # ★ 12-06 cbot 접음 — 눌림목 주머니·cbot 재개 테스트(test_dip_in_month·test_cbot_resumed_after_loss_limit) 삭제
 
-    def test_cbot_resumed_after_loss_limit(self):
-        with open("cbot_state.json", "w") as f:
-            json.dump({"paused": False, "loss_base": -152362, "loss_base_date": D}, f)
-        try:
-            out = E.build(D, DB)
-        finally:
-            with open("cbot_state.json", "w") as f:
-                json.dump({"paused": True, "pause_reason": "loss_limit",
-                           "dip": {"KRW-XRP": {"held": True}, "KRW-SOL": {"held": True}, "KRW-BTC": {}}}, f)
-        self.assertIn("cbot 일손실 한도로 멈췄다가 시장점검 뒤 재개", out)
-
-
-class OpenPositions(unittest.TestCase):
     def test_stale_rows_excluded(self):
         # ★ 2026-10-13 — sbot에서 06월 매도분 4건이 master_positions에서 안 지워진 채
         #   몇 달째 남아 보유 6인데 10으로 집계되던 버그. 봇은 매루프 갱신하므로

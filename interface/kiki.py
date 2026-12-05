@@ -569,7 +569,7 @@ class AIAssistant:
 ━━━ 📊 봇 현황 ━━━
 📈 단타봇(daybot): {nbot_paused} | 포지션:{nbot_pos_cnt}개{nbot_pos_str}
 📊 스윙봇(sbot): {sbot_paused} | 점수기준:{nbot_score}점 | 포지션:{sbot_pos_cnt}개
-🪙 코인봇: {cbot_paused} | KRW:{cbot_krw:,}원{cbot_pos_str}
+🪙 코인봇(cbot): 12-06 접음(대장 "주식 집중") — 거래 없음
 💰 오늘 실현손익: {pnl_str}
 🏭 활성업종: {sector_info}
 {search_hint}
@@ -860,24 +860,11 @@ async def execute_command(ctx, cmd: str):
     # ── 종가봇 (★ 신규) ─────────────────────────────────────
 
     # ── 코인봇 ───────────────────────────────────────────────
-    elif cmd == "!c상태":
-        await cmd_cbot_status(ctx)
-    elif cmd == "!c전체매도":
-        await cmd_cbot_sell_all(ctx)
-    elif cmd.startswith("!c매도"):
-        parts = cmd.split()
-        if len(parts) == 2:
-            await cmd_cbot_sell(ctx, parts[1])
-        else:
-            await ctx.send("❌ 사용법: !c매도 BTC")
-    elif cmd == "!c정지":
-        await cmd_pause(ctx, True, "cbot")
-    elif cmd == "!c시작":
-        await cmd_pause(ctx, False, "cbot")
-    elif cmd == "!c재시작":
-        await cmd_restart(ctx, "cbot")
+    # ★ 12-06 cbot 접음 — !c성과(지난 기록)만 남기고 나머지는 안내만(되살리려면 아래 옛 줄 참고: cmd_cbot_status·sell·pause·restart)
     elif cmd == "!c성과":
         await cmd_cbot_performance(ctx)
+    elif cmd in ("!c상태", "!c전체매도", "!c정지", "!c시작", "!c재시작") or cmd.startswith("!c매도"):
+        await ctx.send("🪙 cbot은 12-06에 접었어요(대장 \"주식에 집중\") — 서비스 꺼짐·자동시작 해제. 지난 성적은 `!c성과`.")
 
     # ── 섹터 모니터 (재시작만 지원) ─────────────────────────
     # ★ 2026-10-06: 텔레그램 재시작 명령 제거 — 계정탈취 사고(10-03)로 코드를
@@ -930,7 +917,7 @@ async def execute_command(ctx, cmd: str):
         what = cmd.split()[1] if len(cmd.split()) > 1 else "주식"
         bots = weather_control.RELEASE_WORDS.get(what)
         if bots is None:
-            await ctx.send("❌ 사용법: `!날씨해제` (주식만 — sbot·daybot) · `!날씨해제 코인` (cbot) · `!날씨해제 전체` (셋 다)")
+            await ctx.send("❌ 사용법: `!날씨해제` (sbot·daybot) — 12-06 cbot 접어서 코인은 없음")
         else:
             b = await asyncio.to_thread(weather_board.board)
             acts = await asyncio.to_thread(weather_control.apply, b, "보통", bots)
@@ -1085,7 +1072,7 @@ async def money_weather_collector():
                 ch = bot.get_channel(CHANNEL_ID)
                 if ch:
                     if before == after:
-                        await send_long(ch, f"🗼 **08:55 최종 날씨** — 07:10과 같음: 주식 {after[0] or '-'} · 코인 {after[1] or '-'} "
+                        await send_long(ch, f"🗼 **08:55 최종 날씨** — 07:10과 같음: 주식 {after[0] or '-'} "
                                             f"(뉴스 {nw.get('n', 0)}건 · 재료: {', '.join(nw.get('sources') or []) or '-'})")
                     else:
                         await send_long(ch, f"🗼 **08:55 최종 날씨 — 바뀜** 주식 {before[0] or '-'}→{after[0] or '-'} · "

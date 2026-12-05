@@ -559,8 +559,7 @@ def _build_briefing_msg() -> str:
     sbo2_paused = "⏸️" if sbo2_state.get("paused") else "▶️"
     msg += (f"\n📊 스윙봇2: {sbo2_paused} | 포지션:{sbo2_pos}개"
             f"{f' | 평가손익:{sbo2_profit:+,}원' if sbo2_profit else ''}\n")
-    msg += (f"\n🪙 코인봇: {'⏸️' if cbot_state.get('paused') else '▶️'} | "
-            f"KRW:{cbot_status.get('krw', 0):,}원\n")
+    # ★ 12-06 cbot 접음 — 코인봇 줄 뺌
 
 
     # ★ AI 종합 전망
@@ -765,7 +764,7 @@ def _build_evening_briefing_msg() -> str:
         sbo2_status3 = sbo2_state3.get("last_status", {})
         msg += f"📊 스윙봇 평가: {sbot_status3.get('total_profit', 0):+,}원\n"
         msg += f"📊 스윙봇2 평가: {sbo2_status3.get('total_profit', 0):+,}원\n"
-        msg += f"🪙 코인봇 평가: {cbot_status.get('total_profit', 0):+,}원\n"
+        pass                                    # ★ 12-06 cbot 접음 — 코인봇 평가 줄 뺌
 
     msg += "📌 내일도 좋은 장 되세요! 🌙"
     return msg

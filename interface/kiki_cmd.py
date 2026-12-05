@@ -73,9 +73,8 @@ DAYBOT_SOURCE_DISPLAY = {
 #   아예 없었음(사용자 지적 — "전체재시작은 잘 되는데 개별 cbot 등
 #   재시작은 안 먹히네"). cmd_restart_all()도 이 상수를 재사용하도록 변경.
 RESTART_SERVICES = {
-    "sbo2":      "yeongam9-sbo2",
+    # ★ 12-06 cbot 접음·sbo2 폐기 — !전체재시작이 접은 cbot을 다시 켜지 않게 뺌
     "sbot":      "yeongam9-sbot",
-    "cbot":      "yeongam9-cbot",
     "daybot":    "yeongam9-daybot",
     # ★ 2026-10-06: "telegram" 제거 — 10-03 계정탈취 사고로 코드를 걷어냈는데
     #   유닛 파일은 남아있어서(대장 수동삭제 대기), !전체재시작이 꺼둔

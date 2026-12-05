@@ -129,7 +129,7 @@ def _gather_bot_context() -> dict:
         "bots":           {},
     }
     # ★ 2026-10-06: 폐기된 nbot 대신 sbot에 시장상태 정보를 붙임
-    for bot_name in ("sbot", "cbot"):
+    for bot_name in ("sbot",):          # ★ 12-06 cbot 접음 — 멈춘 상태 파일(BTC·공포탐욕)로 알림 나가지 않게
         state  = _read_state(bot_name)
         status = state.get("last_status", {})
         if status:
@@ -476,7 +476,7 @@ async def proactive_daily_review():
 
             lines = [f"📊 **키키 일일 리뷰** [{now.strftime('%m/%d')}]",
                      "━━━━━━━━━━━━━━━━━━━━"]
-            for bot_type in ["sbot", "sbo2", "cbot"]:
+            for bot_type in ["sbot", "daybot"]:        # ★ 12-06 sbo2 폐기·cbot 접음, daybot 빠져 있던 것 넣음
                 bot_pos = [p for p in positions if p["bot_type"] == bot_type]
                 if bot_pos:
                     pos_str = ", ".join(

@@ -31,8 +31,7 @@ class WeatherControlTest(unittest.TestCase):
         wc.apply(board("🔴 쉼", "🟠 방어"))
         self.assertTrue(self.st("sbot")["paused"])
         self.assertEqual(self.st("sbot")["pause_reason"], wc.PAUSE_REASON)
-        self.assertFalse(self.st("cbot")["paused"])
-        self.assertEqual(wc.today_weather(self.st("cbot"), "2026-11-17"), "방어")
+        self.assertNotIn("cbot", wc.STATE_FILES)                # ★ 12-06 cbot 접음 — 날씨판 적용 대상 아님
         wc.apply(board("🟡 보통", "🟡 보통", "2026-11-18"))
         self.assertFalse(self.st("sbot")["paused"])
         self.assertEqual(wc.today_weather(self.st("sbot"), "2026-11-18"), "보통")
@@ -47,18 +46,16 @@ class WeatherControlTest(unittest.TestCase):
     def test_override_releases_weather_pause(self):
         wc.apply(board("🔴 쉼", "🔴 쉼"))
         wc.apply(board("🔴 쉼", "🔴 쉼"), override="보통")
-        self.assertFalse(self.st("cbot")["paused"])
-        self.assertTrue(self.st("cbot")["weather"]["override"])
+        self.assertFalse(self.st("sbot")["paused"])
+        self.assertTrue(self.st("sbot")["weather"]["override"])
 
-    def test_override_stock_only_keeps_coin_paused(self):
-        """★ 11-25 `!날씨해제 주식` — sbot·daybot만 풀고 cbot은 쉼 그대로(코인만도 반대로)."""
+    def test_override_stock_only(self):
+        """★ 11-25 `!날씨해제 주식` — sbot·daybot 풀기(12-06 cbot 접어 코인 대상 없음)."""
         wc.apply(board("🔴 쉼", "🔴 쉼"))
         wc.apply(board("🔴 쉼", "🔴 쉼"), override="보통", bots=wc.RELEASE_WORDS["주식"])
         self.assertFalse(self.st("sbot")["paused"])
         self.assertFalse(self.st("daybot")["paused"])
-        self.assertTrue(self.st("cbot")["paused"])
-        wc.apply(board("🔴 쉼", "🔴 쉼"), override="보통", bots=wc.RELEASE_WORDS["코인"])
-        self.assertFalse(self.st("cbot")["paused"])
+        self.assertEqual(wc.RELEASE_WORDS["코인"], ())
 
     def test_recompute_same_day_keeps_override(self):
         """★ 11-25 재부팅 뒤 07:10 계산이 다시 돌아도 대장 해제는 유지."""

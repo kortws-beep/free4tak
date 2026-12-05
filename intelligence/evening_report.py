@@ -25,7 +25,7 @@ for _d in ("core", "intelligence"):
         sys.path.insert(0, _p)
 
 MASTER_DB = os.path.join(_BASE, "master_trades.db")
-BOTS = (("daybot", "데이봇"), ("sbot", "sbot"), ("cbot", "cbot"))
+BOTS = (("daybot", "데이봇"), ("sbot", "sbot"))      # ★ 12-06 cbot 접음
 # 봇별 일손실 한도(2026-10-12 대장 결정, 시드의 5%) — 각 봇 코드의 값과 같게
 LIMITS = {"daybot": -200_000, "sbot": -500_000, "cbot": -150_000}   # ★ 12-05 daybot 시드 400만 → -20만
 STOP_WORDS = ("손절", "급락")
@@ -154,10 +154,7 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
     dt = datetime.date.fromisoformat(date)
     wd = "월화수목금토일"[dt.weekday()]
     day, month, pos = bot_day(date, db), bot_month(date, db), open_positions(db)
-    dm = dip_month(date)
-    if dm[1]:   # cbot 이달에 눌림목 주머니 포함(줄은 아래 눌림목 줄에 따로 표시)
-        ck, cn = month.get("cbot", (0.0, 0))
-        month["cbot"] = (ck + dm[0], cn + dm[1])
+    # ★ 12-06 cbot 접음 — 눌림목 주머니(cbot) 줄 뺌
     L = [f"🌙 **봇 성적표 — {dt:%m-%d}({wd})**"]
     try:
         import market_regime as mr
@@ -177,14 +174,11 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
         L.append(line)
         if d["n"]:
             L.append(f"      최고 {d['best'][0]} {d['best'][1]:+.1f}% · 최저 {d['worst'][0]} {d['worst'][1]:+.1f}%")
-    dip = dip_status(date)
-    dip_krw = sum(k or 0 for _, _, k, _ in dip["closed"])
-    L.append(f"■ 눌림목 보유 {len(dip['held'])}" + (f"({'·'.join(dip['held'])})" if dip["held"] else "")
-             + (f" · 오늘 청산 {len(dip['closed'])}건 {_won(dip_krw)}" if dip["closed"] else "")
-             + (f" · 이달 {_man(dm[0])}({dm[1]}건, cbot 이달에 포함)" if dm[1] else ""))
-    L.append(f"■ 합계 오늘 실현 {_won(total + dip_krw)} · 이달 {_man(sum(v[0] for v in month.values()))}")
+    L.append(f"■ 합계 오늘 실현 {_won(total)} · 이달 {_man(sum(v[0] for b, v in month.items() if b in dict(BOTS)))}")
     # ★ 12-06 대장 — 계좌 체결 장부: 이달 실현을 '산 주체'(봇·대장·리나)별로(core/account_ledger, 세금·수수료 전)
     try:
+        if db != MASTER_DB:                       # 시험용 DB로 부를 땐 실제 계좌 장부·시드 계단은 안 붙임
+            raise RuntimeError("test db")
         import account_ledger as _al
         for b, label in (("daybot", "데이봇"), ("sbot", "sbot")):
             m = _al.month_by_actor(b)
@@ -210,17 +204,14 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
     lim = " · ".join(f"{label} {_man(day[b]['krw'])}/{_man(LIMITS[b])}" for b, label in BOTS)
     L.append(f"🛡️ 일손실 한도 대비 {lim}")
     warn = []
-    cp = cbot_paused(date)
     for b, label in BOTS:
-        if day[b]["krw"] <= LIMITS[b] and not (b == "cbot" and cp):
+        if day[b]["krw"] <= LIMITS[b]:
             warn.append(f"{label} 일손실 한도 도달(오늘 신규매수 멈춤)")
-    if cp:
-        warn.append(f"cbot {cp}")
     try:
         import master_db
         rs = master_db.get_risk_state(db)
         if master_db.is_paused_all(db):
-            warn.append("세 봇 합산 한도 → 전봇 매수 중단 중")
+            warn.append("봇 합산 한도 → 전봇 매수 중단 중")
         elif rs.get("risk_level") == "warning" and rs.get("date") == date:
             warn.append(f"합산 손실 경고({rs.get('total_loss_krw', 0):,.0f}원)")
     except Exception:

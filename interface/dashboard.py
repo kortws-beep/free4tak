@@ -143,9 +143,9 @@ HTML = """<!DOCTYPE html>
     <div class="card-sub" id="sbot-trade">—</div>
   </div>
   <div class="card">
-    <div class="card-title">cbot 손익</div>
-    <div class="card-value" id="cbot-pnl">—</div>
-    <div class="card-sub" id="cbot-trade">—</div>
+    <div class="card-title">cbot</div>
+    <div class="card-value" style="font-size:16px">접음</div>
+    <div class="card-sub">12-06 대장 "주식 집중" · 지난 기록은 키키 !c성과</div>
   </div>
 </div>
 
@@ -248,7 +248,7 @@ async function fetchData() {
 function updateSummary(data) {
   let total = 0;
   let totalTrades = 0, totalWins = 0;
-  ['daybot','sbot','cbot'].forEach(bot => {
+  ['daybot','sbot'].forEach(bot => {   // ★ 12-06 cbot 접음
     const d = data[bot] || {};
     const pnl = d.pnl || 0;
     total += pnl;

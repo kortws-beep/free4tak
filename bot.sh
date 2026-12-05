@@ -23,7 +23,7 @@
 #   youtube_live_monitor.py라 "youtube-live.py"와 안 맞아 매칭 안 되지만,
 #   그건 수동실행 잔재 프로세스 청소용이라 무해(systemctl 쪽은 이름이
 #   정확히 yeongam9-youtube-live라 정상 동작).
-BOTS="sbot cbot daybot kiki sector dashboard lina youtube-live"
+BOTS="sbot daybot kiki sector dashboard lina youtube-live"   # ★ 12-06 cbot 접음
 KNOWN="$BOTS sbo2"     # 개별 지정만 되는 서비스(전체 목록엔 없음)
 
 # start/stop/restart 대상: 이름 없음·all → 전체($BOTS), 아는 이름 → 그 봇만, 그 외 → 에러로 종료

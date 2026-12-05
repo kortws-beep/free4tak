@@ -17,15 +17,15 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # (파일, 표, 날짜 칸, 허용 일수, 설명) — 허용 일수 None = 의도적으로 멈춘 자료
 CATALOG = [
     # ── 매매 기록 ──
-    ("master_trades.db", "master_trades", "sell_time", 10, "3봇 통합 매매 기록(성적표·손실한도)"),
+    ("master_trades.db", "master_trades", "sell_time", 10, "봇 통합 매매 기록(성적표·손실한도)"),
     ("sbot_trade_history.db", "trades", "buy_time", 30, "sbot 매매"),
     ("sbot_trade_history.db", "candidate_log", "ts", 5, "sbot 후보(11-14~)"),
     ("daybot_trade_history.db", "trades", "buy_time", 30, "daybot 매매"),
     ("account_ledger.db", "fills", "synced_at", 3, "계좌 체결 장부(daybot·sbot, 주체 포함)"),
     ("intelligence/mtn_screen.db", "screens", "date", 3, "MTN 아침 화면 판독(표·자막·묶음 표)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
-    ("cbot_trade_history.db", "trades", "buy_time", 10, "cbot 매매"),
-    ("cbot_trade_history.db", "candidate_log", "ts", 3, "cbot 후보(11-28~, AI 점수 받은 코인 전부)"),
+    ("cbot_trade_history.db", "trades", "buy_time", None, "cbot 매매(12-06 접음)"),
+    ("cbot_trade_history.db", "candidate_log", "ts", None, "cbot 후보(12-06 접음)"),
     # ── 리나 관찰·시장 ──
     ("lina_bot/three_month_leader_log.db", "leader_obs", "date", 5, "주도주검색식3 파이썬판 통과/탈락"),
     ("lina_bot/three_month_leader_log.db", "danta_obs", "date", 5, "단타000 파이썬판"),
@@ -75,7 +75,7 @@ CATALOG = [
     ("intelligence/money_weather.db", "sector_board", "date", 5, "분야 날씨 기록(관찰)"),
     ("intelligence/money_weather.db", "news_board", "date", 5, "뉴스 층(1차 전일12~07시·2차 07~11:30, Claude 판단·출처)"),
     # ── 코인 ──
-    ("coin_price_ticks.db", "price_ticks", "ts", 2, "코인 시세 틱(cbot)"),
+    ("coin_price_ticks.db", "price_ticks", "ts", None, "코인 시세 틱(cbot — 12-06 접음)"),
     ("backtestc/coin_backtest.db", "daily_ohlcv", "date", 3, "코인 봉"),
     ("backtestc/coin_global.db", "funding", "ts", 3, "펀딩비·김프 등 해외 지표"),
     # ── 의도적으로 멈춘 자료(참고) ──

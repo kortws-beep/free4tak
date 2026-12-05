@@ -19,8 +19,9 @@ import datetime
 import os
 
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_FILES = {"sbot": "sbot_state.json", "daybot": "daybot_state.json", "cbot": "cbot_state.json"}
-BOT_LAYER = {"sbot": "stock_total", "daybot": "stock_total", "cbot": "coin_total"}
+# ★ 12-06 cbot 접음 — 날씨판 태세를 적용할 봇에서 뺌(코인 태세는 날씨판 정보로만 남음)
+STATE_FILES = {"sbot": "sbot_state.json", "daybot": "daybot_state.json"}
+BOT_LAYER = {"sbot": "stock_total", "daybot": "stock_total"}
 PAUSE_REASON = "weather_rest"
 ACTION_TEXT = {
     "쉼": "신규매수 정지(매도·손절 감시는 계속)",
@@ -49,7 +50,7 @@ def action_for(bot: str, word: str) -> str:
     return a.get(bot, "") if isinstance(a, dict) else a
 
 
-STOCK_BOTS, COIN_BOTS = ("sbot", "daybot"), ("cbot",)
+STOCK_BOTS, COIN_BOTS = ("sbot", "daybot"), ()   # ★ 12-06 cbot 접음
 RELEASE_WORDS = {"주식": STOCK_BOTS, "코인": COIN_BOTS, "전체": STOCK_BOTS + COIN_BOTS}
 
 
