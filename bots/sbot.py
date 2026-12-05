@@ -288,6 +288,30 @@ def avg_trade_value_eok(name: str, days: int = 20, db: str = None):
     return sum(r[0] for r in rows) / len(rows) / 1e8 if len(rows) >= 5 else None
 
 
+# ★ 2026-12-06 대장 "적용" — 안 움직이는 종목 거르기: 직전 60거래일 하루 수익률 표준편차가 LOW_VOL_PCT 미만이면 일반 후보에서 뺌.
+#   근거: sbot 후보 783건(11-16~) 2% 미만 10일 안 +5% 도달 33%(6%↑ 80%), 실제 매수 86건 중 3% 미만 11건 평균 0.00%(나머지 +1.95%)
+#   — +5%를 찍어야 익절·트레일링이 시작되는 구조라 안 움직이면 흐느적거리다 끝남(유한양행·세방·하이록코리아).
+#   하락장(국면<35%)·S7 대형주 급락매수는 예외(덜 움직이는 게 장점인 자리). 끄려면 .env SBOT_LOW_VOL_PCT=0
+LOW_VOL_PCT = float(_os.getenv("SBOT_LOW_VOL_PCT", "3.0") or 0)
+
+
+def daily_vol_pct(name: str, days: int = 60, db: str = None):
+    """리나 일봉 DB에서 직전 days거래일 하루 수익률 표준편차(%). 40일 못 되면 None(거르지 않음)."""
+    db = db or _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "lina_bot", "kr_theme_finance.db")
+    try:
+        conn = _sqlite3.connect(db, timeout=5)
+        cl = [r[0] for r in conn.execute("SELECT close_price FROM kr_stock_daily_data WHERE stock_name=? AND close_price > 0 "
+                                         "ORDER BY date DESC LIMIT ?", (name, days + 1))][::-1]
+        conn.close()
+    except Exception:
+        return None
+    if len(cl) < 40:
+        return None
+    rets = [cl[i] / cl[i - 1] - 1 for i in range(1, len(cl))]
+    m = sum(rets) / len(rets)
+    return (sum((r - m) ** 2 for r in rets) / len(rets)) ** 0.5 * 100
+
+
 # ★ 1차 익절 후 슬롯 반환 보너스 적용 현금 하한선 — 기존 100만원에서
 #   50만원으로 완화(대장 지정 — 슬롯이 165만원으로 커진 것과 별개로
 #   적은 잔액도 기회를 놓치지 않게).
@@ -1420,6 +1444,34 @@ class SBot:
     def _rank_score(self, c: dict) -> float:
         return max(c["score"], RANK_SCORE_FLOOR.get(c["grade"], 0))
 
+    def _drop_low_vol(self, cands: list) -> list:
+        """★ 12-06 안 움직이는 종목(60일 하루 변동 < LOW_VOL_PCT) 일반 후보에서 빼기 — 하락장·S7은 예외. 하루 캐시."""
+        if LOW_VOL_PCT <= 0:
+            return cands
+        b = self._market_breadth()
+        if b is not None and PAUSE_BELOW_PCT > 0 and b < PAUSE_BELOW_PCT:
+            return cands
+        today = today_str()
+        if getattr(self, "_vol_cache", (None, {}))[0] != today:
+            self._vol_cache = (today, {})
+        cache = self._vol_cache[1]
+        keep, dropped = [], []
+        for c in cands:
+            name = c.get("name") or ""
+            if c.get("grade") == SLOT_S7 or not name:
+                keep.append(c)
+                continue
+            if name not in cache:
+                cache[name] = daily_vol_pct(name)
+            v = cache[name]
+            if v is not None and v < LOW_VOL_PCT:
+                dropped.append(f"{name}({v:.1f}%)")
+            else:
+                keep.append(c)
+        if dropped:
+            print(f"   🐢 안 움직이는 종목 제외(60일 하루변동<{LOW_VOL_PCT:g}%): {', '.join(sorted(set(dropped))[:10])}")
+        return keep
+
     def _rank_key(self, c: dict) -> tuple:
         """정렬 열쇠 — ★ 12-05 대장: 바닥점수(110)로 소스들이 거의 다 동점이라 '목록 먼저 온 순'으로 사던 것 →
         동점이면 소스 실측 순(SOURCE_PRIORITY) → 그다음 AI 점수. 12-19 소스 평가 뒤 국면별 실측 점수로 바꿀 임시 순서."""
@@ -1467,6 +1519,8 @@ class SBot:
         all_candidates += [self._normalize_pool_candidate(c) for c in self._pool_candidates]
 
         all_candidates += self._get_megacap_candidates(psbl_cash)
+
+        all_candidates = self._drop_low_vol(all_candidates)
 
         # code 중복 제거(같은 종목이 여러 소스에서 나올 경우 더 높은
         # rank_score를 쓰는 쪽만 유지)

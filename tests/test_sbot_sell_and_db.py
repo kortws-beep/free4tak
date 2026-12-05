@@ -384,5 +384,26 @@ class FixedStop(unittest.TestCase):
             self.assertEqual(st.calc_atr_levels(10_000, atr)["stop_price"], 9_000)
 
 
+class LowVolFilter(unittest.TestCase):
+    """12-06 대장: 60일 하루 변동 3% 미만 일반 후보 제외 — 하락장·S7 예외."""
+    def _bot(self, breadth):
+        b = sbot.SBot.__new__(sbot.SBot)
+        b._market_breadth = lambda: breadth
+        return b
+
+    def test_filter(self):
+        vols = {"느림": 2.1, "보통": 4.5, "대형": 1.8}
+        old = sbot.daily_vol_pct
+        sbot.daily_vol_pct = lambda n, **k: vols.get(n)
+        try:
+            cs = [{"name": "느림", "grade": "light"}, {"name": "보통", "grade": "light"},
+                  {"name": "대형", "grade": sbot.SLOT_S7}, {"name": "모름", "grade": "youtube"}]
+            got = [c["name"] for c in self._bot(55)._drop_low_vol(cs)]
+            self.assertEqual(got, ["보통", "대형", "모름"])
+            self.assertEqual(len(self._bot(20)._drop_low_vol(cs)), 4)          # 하락장은 안 거름
+        finally:
+            sbot.daily_vol_pct = old
+
+
 if __name__ == "__main__":
     unittest.main()
