@@ -49,7 +49,7 @@ CATALOG = [
     ("intelligence/intraday_flow.db", "broker", "date", 5, "거래원(외국계 창구)"),
     ("intelligence/sector_monitor.db", "sector_flow", "ts", 5, "키움 테마 흐름"),
     ("intelligence/sector_monitor.db", "stock_momentum", "ts", 5, "테마 내 종목 모멘텀"),
-    ("intelligence/market_concentration.db", "concentration_snapshot", "ts", 5, "대형주 쏠림"),
+    ("intelligence/market_concentration.db", "concentration_snapshot", "ts", None, "대형주 쏠림(12-05 수집 중단 — 날씨판이 대신)"),
     ("intelligence/kind_disclosure.db", "disc", "date", 5, "KIND 공시"),
     ("intelligence/feature_news.db", "news", "collected_at", 5, "[특징주] 뉴스"),
     ("intelligence/hk_consensus.db", "reports", "date", 7, "한경 컨센서스 리포트"),
