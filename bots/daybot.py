@@ -129,7 +129,10 @@ BASE_MAX_POSITIONS = 3                # ★ 2026-10-02 대장 지정(2→3) — 
 #   _run_candidate_scan_and_maybe_buy()가 실시간 잔고로 다시 판단한다.
 BONUS_SLOT_MIN_CASH = 500_000
 MAX_POSITIONS = BASE_MAX_POSITIONS + 1
-BUY_AMT_PER_SLOT = 1_000_000          # ★ 2026-10-02 대장 지정(150만→100만) — 손실이 계속
+# ★ 2026-12-05 대장 — 시드 기준 300만 → 400만(cbot 접은 돈 100만 추가): "1종목당 진입가를 높일 생각". 스윙 3슬롯 × 115만
+#   + 자사주 엔진 50만 = 395만. 400만 되면 올리든지 수익 빼든지(대장). 돈 들어오기 전엔 마지막 슬롯 규칙으로 남은 현금만큼만 삼.
+SEED_BASE = 4_000_000
+BUY_AMT_PER_SLOT = 1_150_000          # (예전) ★ 2026-10-02 대장 지정(150만→100만) — 손실이 계속
                                        # 쌓이는 걸 보고 종목당 금액을 낮춰 리스크 축소. 승률
                                        # 50%+ 달성하면 150만으로 재상향 검토(대장 명시).
                                        # 부족하면 kis_api.buy()가 자체적으로 최소1주까지 축소시도.
@@ -205,7 +208,7 @@ PAUSE_BELOW_PCT = float(os.getenv("DAYBOT_PAUSE_BELOW", "35") or 0)
 DOWN_SLOTS = int(os.getenv("DAYBOT_DOWN_SLOTS", "1") or 0)
 # ★ 2026-11-06 대장 — 일반 엔진 후보 시총 하한(억원, 0이면 끔). 음봉·이벤트 엔진은 따로(이미 거래대금·대장 기준).
 MIN_CAP_EOK = float(os.getenv("DAYBOT_MIN_CAP_EOK", "10000") or 0)
-DOWN_AMOUNT = int(os.getenv("DAYBOT_DOWN_AMOUNT", "500000") or 500000)
+DOWN_AMOUNT = int(os.getenv("DAYBOT_DOWN_AMOUNT", "0") or 0) or BUY_AMT_PER_SLOT // 2   # ★ 12-05 한 슬롯의 절반(115만→57.5만)
 # ★ 2026-10-30 12:3x 대장 결정 — "슬롯이 있었으면 하나 들어가서 기다려보면 되지"(HMM이 하락장 슬롯을 쓰는 동안 지수 반등 신호를 놓침)
 #   → 음봉 엔진 전용 슬롯(대장이 시드 51만 추가). 양봉 엔진(하락장·정상장 슬롯) 수와 따로 셈, 국면과 상관없이 지수 -2% 날 작동.
 DIP_SLOTS = int(os.getenv("DAYBOT_DIP_SLOTS", "1") or 0)
@@ -213,7 +216,7 @@ DIP_AMOUNT = int(os.getenv("DAYBOT_DIP_AMOUNT", "500000") or 500000)
 # ★ 2026-10-12 대장 결정 — 시드 300만 기준 일손실 한도 -15만(5%). 오늘 실현손익이 이 아래면
 #   그날 신규매수만 멈춤(보유 종목 손절·트레일링은 계속), 다음 날 자동 해제. 너무 작게 잡으면
 #   민감하게 멈춰 기회를 놓친다는 대장 판단으로 5%.
-DAILY_LOSS_LIMIT = int(os.getenv("DAYBOT_DAILY_LOSS_LIMIT", "-150000") or -150000)
+DAILY_LOSS_LIMIT = int(os.getenv("DAYBOT_DAILY_LOSS_LIMIT", "0") or 0) or -SEED_BASE * 5 // 100   # ★ 12-05 시드 400만의 5% = -20만
 # ★ 2026-10-08 대장 지정 — "정규장에서만 처리하자." 장종료동시마감(15:20~15:30,
 #   시장가 주문이 '129 주문불가시간'으로 거부됨)과 애프터마켓(AFTERHOURS_ORD_DVSN
 #   코드가 실거래로 거부되는 걸 확인 — LG에너지솔루션 손절 10회 연속 실패)

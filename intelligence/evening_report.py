@@ -27,7 +27,7 @@ for _d in ("core", "intelligence"):
 MASTER_DB = os.path.join(_BASE, "master_trades.db")
 BOTS = (("daybot", "데이봇"), ("sbot", "sbot"), ("cbot", "cbot"))
 # 봇별 일손실 한도(2026-10-12 대장 결정, 시드의 5%) — 각 봇 코드의 값과 같게
-LIMITS = {"daybot": -150_000, "sbot": -500_000, "cbot": -150_000}
+LIMITS = {"daybot": -200_000, "sbot": -500_000, "cbot": -150_000}   # ★ 12-05 daybot 시드 400만 → -20만
 STOP_WORDS = ("손절", "급락")
 
 

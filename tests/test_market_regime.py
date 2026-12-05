@@ -123,9 +123,9 @@ class DaybotLossLimit(unittest.TestCase):
         b = object.__new__(daybot.DayBot)
         b.notes = []
         b._notify = lambda m, critical=False: b.notes.append(m)
-        b.db = type("D", (), {"get_today_realized": lambda self: -149_000})()
+        b.db = type("D", (), {"get_today_realized": lambda self: daybot.DAILY_LOSS_LIMIT + 1_000})()
         self.assertFalse(b._daily_loss_hit())
-        b.db = type("D", (), {"get_today_realized": lambda self: -150_000})()
+        b.db = type("D", (), {"get_today_realized": lambda self: daybot.DAILY_LOSS_LIMIT})()
         self.assertTrue(b._daily_loss_hit()); self.assertTrue(b._daily_loss_hit())
         self.assertEqual(len(b.notes), 1); self.assertIn("신규매수 중단", b.notes[0])
         b._scan_conditions = lambda: self.fail("한도 걸리면 스캔도 안 함")

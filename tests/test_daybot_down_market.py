@@ -102,7 +102,7 @@ class DipEngineBuy(unittest.TestCase):
             D.index_status = lambda: {"kospi": (-5.2, 0.2), "kosdaq": (-4.4, 0.1)}    # 반등 없어도 장중 -2%↓면
             b = self._bot(None)
             b._run_dip_engine()
-            self.assertEqual(b.bought, [("A", D.TAG, daybot.DOWN_AMOUNT)])
+            self.assertEqual(b.bought, [("A", D.TAG, daybot.DIP_AMOUNT)])
             self.assertIn("음봉 엔진 매수", b.notes[0]); self.assertIn("50% 익절", b.notes[0])
             D.index_status = lambda: {"kospi": (-1.0, 0.5), "kosdaq": (-0.5, 0.2)}    # 저가도 -1.5%: 안 빠진 날
             b = self._bot(None)
