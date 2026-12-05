@@ -376,5 +376,13 @@ class RankKeyTieBreak(unittest.TestCase):
                                (sbot.SLOT_KISNEW, 90), ("youtube", 50)])
 
 
+class FixedStop(unittest.TestCase):
+    """12-05 대장: ATR 손절 빼고 고정 -10%(ATR 있든 없든)."""
+    def test_fixed(self):
+        st = sbot_strategy.SwingStrategy()
+        for atr in (0.0, 0.02, 0.09):
+            self.assertEqual(st.calc_atr_levels(10_000, atr)["stop_price"], 9_000)
+
+
 if __name__ == "__main__":
     unittest.main()

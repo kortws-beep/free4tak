@@ -1897,7 +1897,7 @@ class SBot:
             f"🚀 [영암9 SWING1] 스윙봇 가동\n"
             f"⏰ {now_kst().strftime('%Y-%m-%d %H:%M:%S')}\n"
             f"💰 1차:{fmt_won(BUY_1ST_AMT_BASE)} / 최대 {MAX_POSITIONS}종목\n"
-            f"🎯 손절:ATR×2(최대 -10%) | +5%에 30%매도 → 고점-3% 트레일링 | 물타기 끔\n"
+            f"🎯 손절:-10% 고정 | +5%에 30%매도 → 고점-3% 트레일링 | 물타기 끔\n"
             f"⏳ 매수: {BUY_START_TIME} 이후",
             critical=True,
         )

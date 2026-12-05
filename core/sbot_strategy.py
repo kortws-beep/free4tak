@@ -62,6 +62,10 @@ ATR_TRAIL_MULT   = 1.5    # (2026-10-12부터 미사용 — TRAIL_PCT로 교체)
 #   · 나머지는 고점 대비 -5% 트레일링(ATR×1.5는 고변동 종목에서 너무 넓었음)
 #   · 보유기한 청산은 다시 넣지 않음(07-06 대장이 제거)
 STOP_CAP_RATE  = -0.10   # 손절선이 이보다 깊어지지 않게
+# ★ 2026-12-05 대장 "(가) 안으로" — ATR 손절 빼고 고정 -10%: 실제 매수 86건(9월~) 중 83%가 이미 -10% 상한에 걸려
+#   사실상 고정이었음(평균 -9.8%). 같은 매수 재현 ATR×2 +1.75% vs 고정 -10% +1.70%(차이 없음, 단순화).
+#   ATR 값 자체는 기록용(atr_val)으로만 계속 계산. 되돌리려면 USE_ATR_STOP=True
+USE_ATR_STOP = False
 ENABLE_BUY2    = False   # 물타기(2차 매수)
 FIRST_TP_RATIO = 0.30    # 1차 익절 매도 비율
 TRAIL_PCT      = 0.03    # stage1 이후 고점 대비 하락폭 — ★ 12-03 대장 5%→3%(backtest/sbot_exit_review.py)
@@ -195,8 +199,11 @@ class SwingStrategy:
         """
         if atr_rate > 0:
             atr_val  = entry * atr_rate
-            stop     = round(entry - atr_val * ATR_STOP_MULT, 0)
-            stop     = max(stop, round(entry * (1 + STOP_CAP_RATE), 0))   # ★ 10-12 손절 상한 -10%
+            if USE_ATR_STOP:
+                stop = round(entry - atr_val * ATR_STOP_MULT, 0)
+                stop = max(stop, round(entry * (1 + STOP_CAP_RATE), 0))   # ★ 10-12 손절 상한 -10%
+            else:
+                stop = round(entry * (1 + STOP_CAP_RATE), 0)             # ★ 12-05 고정 -10%
             # ★ 목표가1 상한 캡 (2026-06-23) — ATR×3과 +20% 중 작은 값
             #   고변동성 종목(예: 테크윙)은 ATR×3이 +50~80%까지 치솟아
             #   1차 목표가 사실상 도달불가능해지는 문제 방지
@@ -206,10 +213,10 @@ class SwingStrategy:
         else:
             # ATR 없을 때 폴백
             atr_val  = entry * abs(FALLBACK_STOP) / ATR_STOP_MULT
-            stop     = round(entry * (1 + FALLBACK_STOP), 0)
+            stop     = round(entry * (1 + (FALLBACK_STOP if USE_ATR_STOP else STOP_CAP_RATE)), 0)   # ★ 12-05 ATR 없어도 -10%
             target1  = round(entry * (1 + FALLBACK_TARGET), 0)
 
-        print(f"   📐 ATR 타점 | 손절:{stop:,.0f} | 목표1:{target1:,.0f} "
+        print(f"   📐 타점 | 손절:{stop:,.0f}({'ATR' if USE_ATR_STOP else '고정 -10%'}) | 목표1:{target1:,.0f} "
               f"| ATR:{atr_rate:.2%}")
         return {"stop_price": stop, "target1": target1, "atr_val": atr_val}
 
