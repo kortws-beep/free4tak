@@ -8,6 +8,7 @@ kiki_system.py — 키키(SP) 시스템·봇 상태 감시 (2026-12-06, 대장 �
   ② 합산 손실 한도 감시 → 넘으면 전봇 매수 중단(core/unified_risk)
   ③ 한투 서버 연결 감시 → 5분 넘게 안 되면 알림·돌아오면 복구 알림(core/kis_health)
   ④ 16:00 봇 성적표(intelligence/evening_report — 봇 성적·손실 한도·시드 계단·계좌 장부)
+  ⑤ 장중 미국(23시간 거래)·아시아 흐름 기록 + '장중 날씨 하향' 관찰 알림(intelligence/us_intraday_watch — 12-06, 관찰 모드)
 키키 on_ready에서 start(bot, channel_id, send_long)로 한 번 띄움.
 """
 import asyncio
@@ -188,12 +189,28 @@ async def evening_once():
     await _send(text)
 
 
+# ── ⑤ 장중 미국·아시아 흐름(관찰 모드) ─────────────────────────
+_USW = {"w": None}
+
+
+async def us_watch_once():
+    now = _now()
+    if not ("0900" <= now.strftime("%H%M") <= "1520") or not is_trading_day(now):
+        return
+    import us_intraday_watch
+    if _USW["w"] is None:
+        _USW["w"] = us_intraday_watch.Watch()
+    for m in await asyncio.to_thread(_USW["w"].tick, now):
+        await _send(m)
+
+
 def start(bot, channel_id: int, send_long_fn):
     """키키 on_ready에서 한 번(재접속 때 또 불려도 한 번만)."""
     if _ctx["started"]:
         return
     _ctx.update(bot=bot, ch=channel_id, send=send_long_fn, started=True)
     for fn, name in ((log_watch_once, "봇 로그 감시"), (risk_once, "합산 손실 한도"),
-                     (kis_once, "한투 연결"), (evening_once, "봇 성적표")):
+                     (kis_once, "한투 연결"), (evening_once, "봇 성적표"),
+                     (us_watch_once, "장중 미국 감시")):
         asyncio.ensure_future(_every_minute(fn, name))
-    print("🦊 [키키 시스템] 봇 로그 감시·합산 손실 한도·한투 연결·16:00 봇 성적표 시작")
+    print("🦊 [키키 시스템] 봇 로그 감시·합산 손실 한도·한투 연결·16:00 봇 성적표·장중 미국 감시 시작")

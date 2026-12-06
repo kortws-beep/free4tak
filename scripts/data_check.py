@@ -23,6 +23,7 @@ CATALOG = [
     ("daybot_trade_history.db", "trades", "buy_time", 30, "daybot 매매"),
     ("account_ledger.db", "fills", "synced_at", 3, "계좌 체결 장부(daybot·sbot, 주체 포함)"),
     ("intelligence/mtn_screen.db", "screens", "date", 3, "MTN 아침 화면 판독(표·자막·묶음 표)"),
+    ("intelligence/us_intraday.db", "ticks", "ts", 3, "우리 장중 미국(QQQ·SMH·NQ)·아시아·한국 1분 기록(12-07~)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
     ("cbot_trade_history.db", "trades", "buy_time", None, "cbot 매매(12-06 접음)"),
     ("cbot_trade_history.db", "candidate_log", "ts", None, "cbot 후보(12-06 접음)"),
