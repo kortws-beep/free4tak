@@ -1,0 +1,39 @@
+"""받아쓰기 종목명 보정 — 소리 비슷한 후보·맥락 선택·지어낸 이름 거부·실패 시 원문 (2026-12-07)."""
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "intelligence"))
+import name_fix as N  # noqa: E402
+
+NAMES = ["산일전기", "아모텍", "삼현", "서연", "로보티즈", "효성중공업", "코리아써키트"]
+
+
+class T(unittest.TestCase):
+    def test_candidates(self):
+        self.assertEqual(N.candidates("탄일전기", NAMES)[0][1], "산일전기")
+        self.assertEqual(N.candidates("암호텍", NAMES)[0][1], "아모텍")
+        self.assertIn("삼현", [n for _, n in N.candidates("사면", NAMES)])
+        self.assertEqual(N.candidates("코리아서키트", NAMES)[0][1], "코리아써키트")
+
+    def test_fix(self):
+        def ask(p):
+            if p.startswith("아래 증권"):
+                return json.dumps([{"name": "탄일전기", "ctx": "전력"}, {"name": "로보티즈", "ctx": "로봇"},
+                                   {"name": "암호텍", "ctx": "MLCC"}, {"name": "엉터리", "ctx": "?"}], ensure_ascii=False)
+            return json.dumps({"탄일전기": "산일전기", "암호텍": "가짜종목"}, ensure_ascii=False)
+        out, ch = N.fix("전력주 탄일전기, 로보티즈, 픽 암호텍, 엉터리", ask=ask, names=NAMES)
+        self.assertIn("산일전기", out)
+        self.assertIn("암호텍(확인 필요)", out)            # 후보 밖 이름은 안 씀
+        self.assertIn("로보티즈,", out)                    # 맞는 이름은 그대로
+        self.assertIn(("탄일전기", "산일전기"), ch)
+
+    def test_fail_safe(self):
+        def boom(p):
+            raise RuntimeError("x")
+        self.assertEqual(N.fix("원문", ask=boom, names=NAMES), ("원문", []))
+
+
+if __name__ == "__main__":
+    unittest.main()

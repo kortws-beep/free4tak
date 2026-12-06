@@ -344,6 +344,8 @@ def main():
         _notify(_with_fusion(today, f"[MTN 아침] 받아쓰기가 {len(text)}자뿐이라 요약 생략"))
     else:
         summary = summarize(text, today)
+        import name_fix                                # ★ 12-07 대장 — 받아쓰기 종목명(탄일전기·암호텍) 실제 종목으로
+        summary = name_fix.fix(summary)[0]
         try:
             save_day(today, summary)
         except Exception as e:
@@ -361,7 +363,8 @@ def main():
     print(f"📝 전문가 전략 전사 {len(etext)}자", flush=True)
     if len(etext) >= 300:
         _save_text(today, "_전문가", etext)
-        _notify(f"🎙️ [MTN 오늘 전문가 전략 {today[5:]}]\n{_ask(expert_prompt(etext, today))}")
+        import name_fix
+        _notify(f"🎙️ [MTN 오늘 전문가 전략 {today[5:]}]\n{name_fix.fix(_ask(expert_prompt(etext, today)))[0]}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,164 @@
+"""
+name_fix.py — 받아쓰기(Whisper) 종목명 보정: 소리 비슷한 실제 종목으로 (2026-12-07, 대장)
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+대장(12-07): MTN 전문가 전략에 "탄일전기·사면·암호텍"이 나옴 → 실제는 산일전기·삼현·아모텍. "종목명은 더 정확해야, 보정이 필요해."
+  ① 요약문에서 종목 이름처럼 보이는 것을 하이쿠가 뽑음(어떤 분야 얘기였는지 같이)
+  ② 실제 상장 종목(kr_stock_master)에 그대로 있으면 통과
+  ③ 없으면 '소리' 기준으로 비슷한 종목 후보를 찾음 — 글자를 자음·모음으로 쪼개 비교(암호텍=ㅇㅏㅁㅎㅗ.. ↔ 아모텍=ㅇㅏㅁㅗ..)
+     → 후보와 각 후보의 테마(분야)를 하이쿠에 주고, 방송 맥락에 맞는 하나를 고르게 함(못 고르면 '(확인 필요)')
+  ④ 요약문에서 바꿔 씀: "아모텍" (원래 받아쓰기 이름은 끝에 '종목명 보정' 한 줄로 남김)
+실패하면 원문 그대로(보정이 요약을 막지 않음).
+"""
+import json
+import os
+import re
+import sqlite3
+
+_BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+THEME_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
+MODEL = "claude-haiku-5-5"
+MAX_DIST = 2
+_NAMES = {"list": None}
+
+
+def jamo(s: str) -> list:
+    out = []
+    for ch in s.replace(" ", ""):
+        c = ord(ch) - 0xAC00
+        if 0 <= c < 11172:
+            out += [chr(0x1100 + c // 588), chr(0x1161 + (c % 588) // 28)] + ([chr(0x11A7 + c % 28)] if c % 28 else [])
+        else:
+            out.append(ch.upper())
+    return out
+
+
+def lev(a, b) -> int:
+    p = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        q = [i]
+        for j, y in enumerate(b, 1):
+            q.append(min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (x != y)))
+        p = q
+    return p[-1]
+
+
+def all_names(db: str = THEME_DB) -> list:
+    if _NAMES["list"] is None:
+        try:
+            c = sqlite3.connect(db, timeout=5)
+            _NAMES["list"] = [r[0] for r in c.execute("SELECT name FROM kr_stock_master") if r[0]]
+            c.close()
+        except Exception as e:
+            print(f"⚠️ [종목명 보정] 종목 목록 오류: {e}")
+            _NAMES["list"] = []
+    return _NAMES["list"]
+
+
+def is_real(name: str, names: list) -> bool:
+    n = name.replace(" ", "")
+    return any(n == x.replace(" ", "") for x in names)
+
+
+def candidates(name: str, names: list, k: int = 5) -> list:
+    """소리 비슷한 실제 종목 [(거리, 이름)] — 짧은 이름(2글자)은 1글자 길이 차까지만."""
+    jw, n = jamo(name), len(name.replace(" ", ""))
+    out = []
+    for x in names:
+        if abs(len(x) - n) > 1:
+            continue
+        d = lev(jw, jamo(x))
+        if d <= MAX_DIST:
+            out.append((d, x))
+    return sorted(out)[:k]
+
+
+def themes_of(name: str, db: str = THEME_DB) -> str:
+    try:
+        c = sqlite3.connect(db, timeout=5)
+        rows = c.execute("SELECT DISTINCT theme_name FROM kr_theme_stocks WHERE stock_name LIKE ? LIMIT 4",
+                         (f"{name}KOS%",)).fetchall()
+        c.close()
+        return ", ".join(r[0] for r in rows)
+    except Exception:
+        return ""
+
+
+def _ask(prompt: str, max_tokens: int = 1500) -> str:
+    import anthropic
+    from common_utils import extract_claude_text
+    res = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY")).messages.create(
+        model=MODEL, max_tokens=max_tokens, messages=[{"role": "user", "content": prompt}])
+    return extract_claude_text(res)
+
+
+def _json(text: str):
+    m = re.search(r"[\[{].*[\]}]", text or "", re.S)
+    return json.loads(m.group(0)) if m else None
+
+
+def extract(text: str, ask=_ask) -> list:
+    """→ [{"name": 받아쓴 이름, "ctx": 어떤 분야·맥락}]."""
+    r = _json(ask("아래 증권 방송 요약에서 '한국 상장 종목 이름'으로 쓰인 것만 전부 뽑아. 음성인식이라 틀린 이름도 그대로 적어. "
+                  "지수·업종·해외 종목·회사 아닌 말은 빼.\n"
+                  'JSON 배열만: [{"name":"요약에 적힌 그대로","ctx":"그 종목을 말한 분야·맥락 10자 안팎"}]\n\n' + text))
+    return [x for x in (r or []) if isinstance(x, dict) and x.get("name")]
+
+
+def resolve(items: list, ask=_ask) -> dict:
+    """items [{"name","ctx","cands":[(이름, 테마)]}] → {받아쓴 이름: 고른 실제 이름 또는 ""}."""
+    if not items:
+        return {}
+    lines = []
+    for it in items:
+        cs = " / ".join(f"{n}({t or '테마 정보 없음'})" for n, t in it["cands"]) or "후보 없음"
+        lines.append(f"- 받아쓴 이름 '{it['name']}' · 맥락: {it.get('ctx', '')} · 소리 비슷한 실제 종목: {cs}")
+    r = _json(ask("증권 방송 음성인식에서 종목 이름이 틀리게 적혔어. 각 이름마다 소리가 비슷한 실제 종목 후보와 그 테마를 줄게. "
+                  "테마 정보가 없으면 네가 아는 그 회사의 실제 사업으로 판단해. 맥락(분야)에 맞는 실제 종목 하나를 골라. "
+                  "맥락에 맞는 게 없거나 확신 없으면 빈 문자열.\n"
+                  + "\n".join(lines) + '\n\nJSON 객체만: {"받아쓴 이름":"고른 실제 종목 이름 또는 빈 문자열"}'))
+    return {k: (v if isinstance(v, str) else "") for k, v in (r or {}).items()}
+
+
+def fix(text: str, ask=_ask, names: list = None) -> tuple:
+    """요약문 → (보정된 요약문, [(받아쓴 이름, 고친 이름 또는 '')]). 실패면 (원문, [])."""
+    try:
+        names = names if names is not None else all_names()
+        if not names:
+            return text, []
+        found = extract(text, ask)
+        try:                                        # 영문 약칭(HVM=에이치브이엠)은 기존 자동 약칭표로
+            import stock_name_alias
+            alias = stock_name_alias.build(names)
+        except Exception:
+            alias = {}
+        todo = []
+        for it in found:
+            nm = it["name"].strip().strip("*")
+            if not nm or is_real(nm, names) or nm in {t["name"] for t in todo}:
+                continue
+            al = alias.get(nm.replace(" ", "").upper())
+            if al:
+                todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [(al, themes_of(al))]})
+                continue
+            cs = candidates(nm, names)
+            todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [(n, themes_of(n)) for _, n in cs]})
+        if not todo:
+            return text, []
+        pick = resolve([t for t in todo if t["cands"]], ask)
+        changes = []
+        for t in todo:
+            new = pick.get(t["name"], "")
+            if new and not is_real(new, names):     # 하이쿠가 후보 밖 이름을 지어내면 안 씀
+                new = ""
+            if new:
+                text = re.sub(re.escape(t["name"]) + r"(?!\(확인 필요\))", new, text)
+            elif "(확인 필요)" not in text.split(t["name"], 1)[-1][:8]:
+                text = text.replace(t["name"], f"{t['name']}(확인 필요)", 1)
+            changes.append((t["name"], new))
+        if changes:
+            text += "\n🔧 종목명 보정(받아쓰기→실제): " + " · ".join(f"{a}→{b or '?'}" for a, b in changes)
+        return text, changes
+    except Exception as e:
+        print(f"⚠️ [종목명 보정] 실패 — 원문 그대로: {e}")
+        return text, []
