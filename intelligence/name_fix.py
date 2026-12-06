@@ -84,7 +84,7 @@ def themes_of(name: str, db: str = THEME_DB) -> str:
         return ""
 
 
-def _ask(prompt: str, max_tokens: int = 1500) -> str:
+def _ask(prompt: str, max_tokens: int = 6000) -> str:
     import anthropic
     from common_utils import extract_claude_text
     res = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY")).messages.create(

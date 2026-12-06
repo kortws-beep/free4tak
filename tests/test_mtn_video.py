@@ -21,11 +21,24 @@ RES = {"day": "20261204", "frames": 4, "input_tokens": 0, "output_tokens": 0,
 
 class T_(unittest.TestCase):
     def test_summary(self):
-        s = M.summary(RES)
+        s = M.summary(RES, ask=lambda p: "")                  # 하이쿠 정리 실패 → 화면 제목 목록
         self.assertIn("광고 1", s)
-        self.assertEqual(s.count("📚"), 1)                     # 같은 표 두 장면 → 한 번
-        self.assertIn("산일전기🆕", s); self.assertNotIn("효성중공업🆕", s)
+        self.assertEqual(s.count("📚 **"), 1)                  # 같은 표 두 장면 → 한 번
+        self.assertIn("**산일전기**🆕", s); self.assertNotIn("효성중공업**🆕", s)
+        self.assertIn("🆕 = 우리 관심그룹에 없는 종목 2개", s)
+        self.assertIn("· 부스덕트: **산일전기**🆕, **일진전기**🆕", s)     # 분야마다 한 줄
         self.assertIn("코스피 시총 상위", s)
+
+    def test_digest(self):
+        got = {}
+
+        def ask(p):
+            got["p"] = p
+            return "🔥 오늘 화면의 화두: 보안"
+        s = M.summary(RES, ask=ask)
+        self.assertIn("🔥 오늘 화면의 화두: 보안", s)
+        self.assertNotIn("• 코스피 시총 상위", s)              # 정리가 되면 제목 목록 대신
+        self.assertIn("코스피 시총 상위", got["p"])
 
     def test_save(self):
         db = os.path.join(tempfile.mkdtemp(), "s.db")

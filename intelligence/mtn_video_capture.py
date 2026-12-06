@@ -201,27 +201,60 @@ def save_db(res: dict, db: str = None) -> int:
     return n_theme
 
 
-def summary(res: dict, max_screens: int = 18) -> str:
-    """산야로 보낼 '📺 MTN 화면 표' — 쓸모 있는 화면(표·차트·자막, 광고·사람만 뺌)을 제목별 한 번씩 + 분야 묶음 표."""
+DIGEST_PROMPT = """아래는 오늘 아침 MTN 증시 방송 화면에서 글자로 읽어 낸 목록이야(장면 순서, 제목 — 항목들). 화면 판독이라 차트 눈금·버튼·
+화면 하단 시세 같은 잡음이 섞여 있어. 이걸 투자자가 30초 안에 읽을 수 있게 정리해 줘. 오늘은 {today}.
+[형식 — 한국어, 디스코드용, 900자 이내, 아래 머리말 그대로]
+🔥 오늘 화면의 화두: 방송이 화면을 가장 많이 쓴 이야기 1~3개, 각 한 줄(무슨 일·숫자 하나·한국 쪽 연결이 화면에 있으면 그것까지)
+🇺🇸 간밤 숫자: 지수·반도체·금리·유가·환율·VIX 중 화면에 있는 것만 한 줄씩(값과 등락, 같은 값 반복 금지)
+📌 눈에 띄는 숫자: 고용·특정 종목 급등락 등 위에 없는 핵심 숫자 2~4개
+📅 이번 주 일정: 화면에 나온 일정만 한 줄로
+[규칙] 화면 목록에 없는 내용·숫자는 절대 지어내지 마. 차트 눈금·기간 버튼·'이름 잘림' 같은 잡음은 버려. 값이 서로 다르면(예: 같은 지표 두 값) 빼.
+
+[화면 목록]
+{body}"""
+
+
+def digest(lines: list, today: str, ask=None) -> str:
+    """★ 12-07 대장 "이렇게 주면 내가 알아볼 수 있을까?" — 화면 목록을 하이쿠가 화두·숫자·일정으로 한 번 정리. 실패면 ''."""
+    if not lines:
+        return ""
+    try:
+        if ask is None:
+            import anthropic
+            from common_utils import extract_claude_text
+
+            def ask(prompt):
+                r = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY")).messages.create(
+                    model=VIDEO_MODEL, max_tokens=8000, messages=[{"role": "user", "content": prompt}])
+                return extract_claude_text(r)
+        return (ask(DIGEST_PROMPT.format(today=today, body="\n".join(lines)[:20000])) or "").strip()
+    except Exception as e:
+        print(f"⚠️ 화면 정리 실패 — 목록으로: {e}")
+        return ""
+
+
+def summary(res: dict, max_screens: int = 18, ask=None) -> str:
+    """산야로 보낼 '📺 MTN 화면 표' — ① 하이쿠가 정리한 화두·숫자·일정(실패면 화면 제목 목록) ② 분야·공급망 묶음 표(분야마다 한 줄, 🆕)."""
     day = res["day"]
-    seen, lines = set(), []
+    seen, lines, all_lines = set(), [], []
     useful = [it for it in res["items"] if it.get("kind") in USEFUL and (it.get("items") or it.get("caption"))]
     for it in useful:
         t = (it.get("title") or it.get("caption") or "").strip()[:40]
+        vals_all = ", ".join(f"{x.get('name')} {x.get('value') or ''}".strip() for x in (it.get("items") or [])[:8])
+        all_lines.append(f"- {t}" + (f" — {vals_all[:240]}" if vals_all else ""))
         if not t or t in seen:
             continue
         seen.add(t)
         vals = ", ".join(f"{x.get('name')} {x.get('value') or ''}".strip() for x in (it.get("items") or [])[:5])
-        lines.append(f"• {t}" + (f" — {vals[:160]}" if vals else ""))
-        if len(lines) >= max_screens:
-            break
+        if len(lines) < max_screens:
+            lines.append(f"• {t}" + (f" — {vals[:160]}" if vals else ""))
     names = _names()
     try:
         import kr_heatmap
         mine = {n for v in kr_heatmap.load_groups().values() for _, n in v}
     except Exception:
         mine = set()
-    themes, seen_sets = [], []
+    themes, seen_sets, n_new = [], [], 0
     for it in res["items"]:
         if not it.get("theme_table"):
             continue
@@ -235,16 +268,26 @@ def summary(res: dict, max_screens: int = 18) -> str:
         g = {}
         for x in st:
             n = x["name"].strip()
-            g.setdefault(x.get("group") or "-", []).append(n + ("" if (not mine or n in mine) else "🆕"))
-        themes.append(f"📚 {it.get('title') or '(제목 없음)'}: " + " / ".join(f"{k}: {', '.join(v[:6])}" for k, v in list(g.items())[:5]))
+            new = bool(mine) and n not in mine
+            n_new += new
+            g.setdefault(x.get("group") or "", []).append(f"**{n}**🆕" if new else n)
+        rows = [f"   · {k}: {', '.join(v[:8])}" if k and k != it.get("title") else f"   · {', '.join(v[:8])}"
+                for k, v in list(g.items())[:6]]
+        themes.append(f"📚 **{it.get('title') or '(제목 없음)'}**\n" + "\n".join(rows))
     kinds = {}
     for it in res["items"]:
         kinds[it.get("kind")] = kinds.get(it.get("kind"), 0) + 1
-    head = (f"📺 [MTN 화면 표 {day[4:6]}-{day[6:]}] 06:00~08:11 사진 {res['frames']}장 중 쓸 만한 화면 {len(useful)}장"
-            f"(광고 {kinds.get('광고', 0)}·사람만 {kinds.get('사람만', 0)} 뺌)")
-    body = "\n".join(lines) or "쓸 만한 표 없음"
-    tail = ("\n\n" + "\n".join(themes) + "\n🆕 = 우리 관심그룹에 없는 종목(지도·분류 다시 정리할 때 재료, mtn_screen.db theme_lists)") if themes else ""
-    return head + "\n" + body + tail
+    date = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    head = f"📺 **[MTN 화면 정리 {day[4:6]}-{day[6:]}]**"
+    dg = digest(all_lines, date, ask)
+    body = dg or ("\n".join(lines) or "쓸 만한 표 없음")
+    tail = ""
+    if themes:
+        tail = ("\n\n**📚 분야·공급망 묶음 표** (방송 화면에 나온 종목 묶음 — 🆕 = 우리 관심그룹에 없는 종목 " + str(n_new) + "개)\n"
+                + "\n".join(themes))
+    foot = (f"\n\n_(06:00~08:11 사진 {res['frames']}장 중 표·자막 {len(useful)}장 판독 · 광고 {kinds.get('광고', 0)}·사람만 "
+            f"{kinds.get('사람만', 0)} 뺌 · 원본 mtn_screen.db)_")
+    return head + "\n" + body + tail + foot
 
 
 def daily():
