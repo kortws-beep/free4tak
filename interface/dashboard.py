@@ -142,11 +142,6 @@ HTML = """<!DOCTYPE html>
     <div class="card-value" id="sbot-pnl">—</div>
     <div class="card-sub" id="sbot-trade">—</div>
   </div>
-  <div class="card">
-    <div class="card-title">cbot</div>
-    <div class="card-value" style="font-size:16px">접음</div>
-    <div class="card-sub">12-06 대장 "주식 집중" · 지난 기록은 키키 !c성과</div>
-  </div>
 </div>
 
 <!-- 합산 총손익 -->

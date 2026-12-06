@@ -74,7 +74,7 @@ def build() -> dict:
     return {
         "date": day, "now": datetime.datetime.now().strftime("%H:%M"),
         "layers": [{"name": n, "score": b[k][0], "state": b[k][1], "items": [list(i) for i in b[k][2]]}
-                   for k, n in (("global", "1층 글로벌 자금"), ("kr", "2층 한국 주식"), ("coin", "2층 코인"))],
+                   for k, n in (("global", "1층 글로벌 자금"), ("kr", "2층 한국 주식"))],
         "stock": stock_now, "coin": coin_now, "bots": bots, "news": _news(day),
         "sectors": [{"grp": g, "score": sc, "state": st, "leader": ld or "",
                      "why": " · ".join(f"{n} {why}" for n, s, why in it if s)} for g, sc, st, it, ld in sec],
@@ -100,9 +100,9 @@ HTML = """<!DOCTYPE html>
  .small{font-size:11px;color:var(--sub)}.warn{font-size:11px;color:var(--o);margin-top:6px}
 </style></head><body>
 <h1>🌦️ 자금시장 날씨판</h1><div class="sub" id="sub">불러오는 중…</div>
-<div class="big"><div class="card">주식 봇 태세<b id="stock">-</b></div><div class="card">코인 봇 태세<b id="coin">-</b></div></div>
+<div class="big"><div class="card">주식 봇 태세<b id="stock">-</b></div></div>
 <div class="card"><h2>🗼 키키 관제 — 봇에 실제로 건 오늘 태세</h2><div id="bots"></div>
- <div class="small">🔴쉼=신규매수 정지(매도·손절 계속) · 🟠방어=daybot 음봉·이벤트 엔진만/sbot 1슬롯/cbot BTC 오를 때만 · 🟡🟢=자유 · 키키 <b>!날씨해제</b>로 오늘 하루 풀기(그냥 쓰면 <b>주식만</b> · <b>코인</b> · <b>전체</b>)</div></div>
+ <div class="small">🔴쉼=신규매수 정지(매도·손절 계속) · 🟠방어=태세 축소(봇별 내용은 위 줄) · 🟡🟢=자유 · 키키 <b>!날씨해제</b>로 오늘 하루 풀기</div></div>
 <div id="news"></div>
 <div id="layers"></div>
 <div class="card"><h2>🗺️ 분야 날씨 (관심그룹, 어제까지 기록)</h2><table id="sec"></table>
@@ -114,7 +114,7 @@ const nm={sbot:'스윙(sbot)',daybot:'단타(daybot)',cbot:'코인(cbot)'};
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 fetch('api/weather').then(r=>r.json()).then(d=>{
  document.getElementById('sub').textContent=d.date+' · '+d.now+' 기준 · 1층(글로벌)은 5년 검증 통과, 2층은 나쁠 때 한 칸 더 조심만';
- document.getElementById('stock').textContent=d.stock;document.getElementById('coin').textContent=d.coin;
+ document.getElementById('stock').textContent=d.stock;
  document.getElementById('bots').innerHTML=Object.entries(d.bots).map(([k,v])=>`<div class="it"><b>${nm[k]}</b> ${esc(v.weather)} ${v.action?'→ '+esc(v.action):''}${v.paused?' · <span class="m">정지('+esc(v.pause_reason||'수동')+')</span>':''}${v.override?' · 대장 해제':''}</div>`).join('');
  document.getElementById('news').innerHTML=(d.news||[]).map(n=>`<div class="card"><h2>📰 뉴스 층 ${n.phase}차 (${esc(n.win)}) — ${n.score>0?'+':''}${n.score}</h2><div class="it">${esc(n.summary)}</div>`+
    ((n.detail.events||[]).map(e=>`<div class="it"><span class="${e.impact=='+'?'p':'m'}">${e.impact=='+'?'＋':'－'}</span> ${esc(e.title)} <span class="small">(${esc(e.source)})</span></div>`).join(''))+
@@ -123,6 +123,6 @@ fetch('api/weather').then(r=>r.json()).then(d=>{
    L.items.map(i=>`<div class="it"><span class="${i[1]>0?'p':(i[1]<0?'m':'')}">${i[1]>0?'＋':(i[1]<0?'－':'·')}</span> <b>${esc(i[0])}</b> ${esc(i[2])}</div>`).join('')+'</div>').join('');
  document.getElementById('sec').innerHTML='<tr><th>분야</th><th>날씨</th><th>대장주</th><th>이유</th></tr>'+d.sectors.map(s=>`<tr><td>${esc(s.grp)}</td><td>${esc(s.state)} ${s.score>0?'+':''}${s.score}</td><td>${esc(s.leader)}</td><td class="small">${esc(s.why)}</td></tr>`).join('');
  document.getElementById('ev').innerHTML='<tr><th>날짜</th><th>일정</th><th>출처</th></tr>'+d.events.map(e=>`<tr><td>${esc(e[0].slice(5))} ${esc(e[1])}</td><td><b>${esc(e[2])}</b> ${esc(e[3])}</td><td class="small">${esc(e[6])}</td></tr>`).join('');
- document.getElementById('hist').innerHTML='<tr><th>날짜</th><th>1층 글로벌</th><th>주식</th><th>코인</th></tr>'+d.history.map(h=>`<tr><td>${esc(h[0].slice(5))}</td><td>${esc(h[1])}</td><td>${esc(h[2])}</td><td>${esc(h[3])}</td></tr>`).join('');
+ document.getElementById('hist').innerHTML='<tr><th>날짜</th><th>1층 글로벌</th><th>주식</th></tr>'+d.history.map(h=>`<tr><td>${esc(h[0].slice(5))}</td><td>${esc(h[1])}</td><td>${esc(h[2])}</td></tr>`).join('');
 }).catch(e=>{document.getElementById('sub').textContent='불러오기 실패: '+e});
 </script></body></html>"""
