@@ -950,8 +950,8 @@ class DayBot:
         if psbl_cash < min_cash:
             self._buy_fail(code, f"현금부족({psbl_cash // 10000}만<{min_cash // 10000}만)")
             return False
-        # ★ 2026-10-06 대장 지정 — 마지막 슬롯은 캡 없이 가용현금 최대까지.
-        amount = psbl_cash if is_last_slot else min(BUY_AMT_PER_SLOT, psbl_cash)
+        # ★ 12-07 대장: 마지막 슬롯도 '남은 현금 전부'가 아니라 20만 이상 ~ 종목당 최대 금액까지(하한만 20만으로 낮춤)
+        amount = min(BUY_AMT_PER_SLOT, psbl_cash)
         breadth = self._market_breadth()
         if amount_cap:                                   # ★ 10-26 하락장 1슬롯 — 고정 금액(약한 장 절반 안 곱함)
             amount = min(amount_cap, psbl_cash)

@@ -1694,10 +1694,15 @@ class SBot:
                 #   캡 없이 가용현금 최대까지 매수(스크랩매수 방지 체크는
                 #   그대로 유지).
                 is_last_slot = (slots == 1)
-                buy_amount = psbl_cash if is_last_slot else min(BUY_1ST_AMT_BASE, psbl_cash)
+                # ★ 12-07 대장: 마지막 슬롯도 '남은 현금 전부'가 아니라 20만 이상 ~ 종목당 최대 금액까지
+                #   (예: 주문가능 200만이어도 120만만) — 다른 슬롯과 같은 크기, 대신 하한만 20만으로 낮춤
+                buy_amount = min(BUY_1ST_AMT_BASE, psbl_cash)
                 # ★ 2026-09-29: 목표 슬롯금액의 FLAT_BUY_MIN_RATIO 미만이면
                 #   스크랩 매수 방지(대장 지적 — 세방 21만원 매수 건)
-                if buy_amount < BUY_1ST_AMT_BASE * FLAT_BUY_MIN_RATIO:
+                if is_last_slot and buy_amount < SBOT_MIN_BUY_CASH:
+                    print(f"⏭️ [SWING] {code} 패스 — 마지막 슬롯 가용현금({buy_amount:,}원) 20만 미만")
+                    continue
+                if not is_last_slot and buy_amount < BUY_1ST_AMT_BASE * FLAT_BUY_MIN_RATIO:
                     print(f"⏭️ [SWING] {code} 패스 — 가용현금({buy_amount:,}원)이 "
                           f"목표 슬롯금액({BUY_1ST_AMT_BASE:,}원)의 "
                           f"{FLAT_BUY_MIN_RATIO:.0%} 미만")
