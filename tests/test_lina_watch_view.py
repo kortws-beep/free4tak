@@ -52,7 +52,7 @@ class FakeBroker:
     def holdings(self):
         return {"052710": {"qty": self.avail, "avail": self.avail}}
 
-    def sell_market(self, code, qty):
+    def sell_market(self, code, qty, credit=None):
         self.sold.append((code, qty))
         return self.ok, "주문번호 1" if self.ok else "거부"
 
@@ -94,6 +94,16 @@ class Act(unittest.TestCase):
         b = {"kiwoom": FakeBroker(avail=3)}
         V.act("052710", "sell", "1234", "1000", b)
         self.assertEqual(b["kiwoom"].sold, [("052710", 3)]); self.assertIn("3주만", self.sent[-1])
+
+    def test_swing_account(self):
+        """★ 12-07 아라 리나 리뷰 2 — 스윙(@s) 등록은 '스윙'으로 보이고 스윙 창구로 팜."""
+        import json
+        with open(V.STATE, "w", encoding="utf-8") as f:
+            json.dump({"052710@s": {"name": "아모텍", "code": "052710", "account": "swing", "entry_price": 100, "qty": 5}}, f)
+        self.assertEqual(V.row("052710@s", {"account": "swing", "entry_price": 100}, {})["account"], "스윙")
+        b = {"swing": FakeBroker(avail=10), "kiwoom": FakeBroker(avail=10)}
+        self.assertTrue(V.act("052710@s", "sell", "1234", "1000", b)["ok"])
+        self.assertEqual((b["swing"].sold, b["kiwoom"].sold), ([("052710", 5)], []))
 
     def test_no_registered_qty_refuses_release_works(self):
         b = {"daybot": FakeBroker()}

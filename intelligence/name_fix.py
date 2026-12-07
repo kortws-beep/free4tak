@@ -120,6 +120,18 @@ def resolve(items: list, ask=_ask) -> dict:
     return {k: (v if isinstance(v, str) else "") for k, v in (r or {}).items()}
 
 
+_SEP = r"[\s,·/()\[\]\-]"
+
+
+def _replace(text: str, old: str, new: str) -> str:
+    """★ 12-07 아라 리나 리뷰 7: '사면→삼현'이 '주식을 사면'까지 바꿀 위험 — 앞뒤가 글자로 이어진 단어 속은 안 바꾸고,
+    2글자 이하 짧은 이름은 목록 안(앞뒤가 쉼표·가운뎃점·괄호, 또는 뒤에 ' 등')일 때만 바꿈."""
+    if len(old.replace(" ", "")) <= 2:
+        pat = r"(^|[,·/(\[]\s*|:\s*)" + re.escape(old) + r"(?=\s*[,·/)\]]|\s+등|\s*$)"
+        return re.sub(pat, lambda m: m.group(1) + new, text, flags=re.M)
+    return re.sub(r"(?<![가-힣A-Za-z0-9])" + re.escape(old) + r"(?![A-Za-z0-9]|\(확인 필요\))", new, text)
+
+
 def fix(text: str, ask=_ask, names: list = None) -> tuple:
     """요약문 → (보정된 요약문, [(받아쓴 이름, 고친 이름 또는 '')]). 실패면 (원문, [])."""
     try:
@@ -152,7 +164,7 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
             if new and not is_real(new, names):     # 하이쿠가 후보 밖 이름을 지어내면 안 씀
                 new = ""
             if new:
-                text = re.sub(re.escape(t["name"]) + r"(?!\(확인 필요\))", new, text)
+                text = _replace(text, t["name"], new)
             elif "(확인 필요)" not in text.split(t["name"], 1)[-1][:8]:
                 text = text.replace(t["name"], f"{t['name']}(확인 필요)", 1)
             changes.append((t["name"], new))

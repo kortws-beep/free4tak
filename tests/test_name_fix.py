@@ -29,6 +29,12 @@ class T(unittest.TestCase):
         self.assertIn("로보티즈,", out)                    # 맞는 이름은 그대로
         self.assertIn(("탄일전기", "산일전기"), ch)
 
+    def test_replace_scope(self):
+        """★ 12-07 아라 리나 리뷰 7 — 짧은 이름은 목록 안에서만, 단어 속은 안 바꿈."""
+        self.assertEqual(N._replace("로봇(로보티즈, 사면 등), 주식을 사면 좋다", "사면", "삼현"),
+                         "로봇(로보티즈, 삼현 등), 주식을 사면 좋다")
+        self.assertEqual(N._replace("효성중공업·탄일전기(외국인)", "탄일전기", "산일전기"), "효성중공업·산일전기(외국인)")
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")

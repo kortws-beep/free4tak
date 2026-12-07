@@ -146,26 +146,23 @@ MANUAL_WATCH_FEE_DRAG_PCT = 0.224
 
 
 def _wkey(code: str, account: str = "kiwoom") -> str:
-    """★ 2026-10-16 — 같은 종목을 키움·데이봇 계좌에 따로 등록할 수 있게(예전엔 코드만 키라 '등록 삼성전자 … d'가
-    키움 삼성전자 등록을 덮어씀). 키움은 예전과 같은 '코드', 데이봇은 '코드@d'."""
-    if account == "swing":            # ★ 11-17 대장 "리나 관리를 sbot(스윙) 계좌까지" — '코드@s'
-        return f"{code}@s"
-    return f"{code}@d" if account == "daybot" else code
+    """★ 2026-10-16 — 같은 종목을 키움·데이봇 계좌에 따로 등록할 수 있게. 키움 '코드', 데이봇 '코드@d', 스윙 '코드@s'.
+    ★ 12-07 계좌 정의는 core/trade_accounts.py 한 곳(아라 리뷰 — 파일마다 스윙이 따로 빠졌음)."""
+    import trade_accounts
+    return trade_accounts.wkey(code, account)
 
 
 _ACCT_TOKENS = {"k": "kiwoom", "키움": "kiwoom", "d": "daybot", "데이봇": "daybot", "daybot": "daybot", "한투": "daybot",
                 "s": "swing", "스윙": "swing", "sbot": "swing", "swing": "swing"}
-ACCT_LABEL = {"daybot": "한투 데이봇 계좌", "swing": "한투 스윙(sbot) 계좌", "kiwoom": "키움"}
-ACCT_LETTER = {"daybot": "D", "swing": "S", "kiwoom": "K"}
+import trade_accounts as _TA                       # ★ 12-07 계좌 정의 한 곳(core/trade_accounts.py)
+ACCT_LABEL = {a: v["long"] for a, v in _TA.ACCOUNTS.items()}
+ACCT_LETTER = {a: v["letter"] for a, v in _TA.ACCOUNTS.items()}
 
 
 def _kis_for(account: str):
-    """★ 11-17 계좌별 한투 API — daybot(기본 키) / swing(sbot 계좌 KIS_*2)."""
-    from kis_api import KisAPI
-    if account == "swing":
-        return KisAPI(appkey=os.getenv("KIS_APPKEY2"), secret=os.getenv("KIS_SECRET2"),
-                      cano=os.getenv("KIS_CANO2"), acnt=os.getenv("KIS_ACNT_PRDT_CD2"))
-    return KisAPI()
+    """★ 11-17 계좌별 한투 API — daybot(기본 키) / swing(sbot 계좌 KIS_*2). ★ 12-07 core/trade_accounts.py로."""
+    import trade_accounts
+    return trade_accounts.kis_for("swing" if account == "swing" else "daybot")
 
 
 # ★ 11-18 대장 "이넘이 엉뚱한 놈 사버렸다" — `단타 LS ELECTRIC 61만 D`에서 첫 단어 'LS'만 종목명으로 읽어 지주사 LS(006260)를 삼.
@@ -299,7 +296,15 @@ async def _scalp_buy(channel, code: str, arg: str, qty: int = None, amount: int 
                 break
         if got < oqty:
             cancelled = await asyncio.to_thread(api.cancel_order, orgno, odno, code, oqty - max(got, 0))
-            await send_safe_message(channel, f"⏳ {SCALP_FILL_WAIT_SEC}초 안에 {got}/{oqty}주만 체결 — 남은 주문 "
+            # ★ 12-07 아라 리나 리뷰 4: 취소 직전 찰나에 더 체결된 주수가 있으면 그만큼 감시에서 빠졌음 → 취소 뒤 실잔고 한 번 더
+            await asyncio.sleep(2)
+            allp = await asyncio.to_thread(api.get_current_positions, True)
+            if allp is not None:
+                p = allp.get(code) or {}
+                now_got = int(p.get("qty", 0) or 0) - before
+                if now_got > got:
+                    got, avg = now_got, float(p.get("entry_price", 0) or 0) or avg
+            await send_safe_message(channel, f"⏳ {SCALP_FILL_WAIT_SEC}초 안에 다 안 체결 — 최종 {got}/{oqty}주, 남은 주문 "
                                              f"{'취소함' if cancelled else '취소 실패(HTS에서 확인해줘)'}.")
         if got <= 0:
             return
@@ -1712,8 +1717,7 @@ async def manual_watch_trailing_loop():
         channel = client.get_channel(REPORT_CHANNEL_ID) or await client.fetch_channel(REPORT_CHANNEL_ID)
         brokers = {}
         if autosell.mode() == "live":
-            brokers = {"kiwoom": _LW_API["kiwoom"], "daybot": autosell.KisBroker(api),
-                       "swing": autosell.KisBroker(swing_api, "한투(스윙 계좌)")}      # ★ 11-17 스윙(sbot) 계좌
+            brokers = autosell.brokers(_LW_API["kiwoom"], api, swing_api)      # ★ 12-07 계좌 목록 한 곳(trade_accounts)
     except Exception as e:
         print(f"⚠️ [리나등록 추적] 초기화 오류: {e}")
         return
@@ -4235,7 +4239,7 @@ async def on_message(message):
             or message.content.startswith("등록해제")):
         parts = message.content.split()
         if len(parts) < 2:
-            await send_safe_message(message.channel, "사용법: `해제 종목명 [매도가] [K|D]` — 두 계좌에 다 있으면 K/D 필수")
+            await send_safe_message(message.channel, "사용법: `해제 종목명 [매도가] [K|D|S]` — 여러 계좌에 다 있으면 K/D/S 필수")
             return
         # ★ 2026-10-06 5자리 코드 0채움 · ★ 11-18 띄어쓰기·별칭 종목명(LS ELECTRIC 등) 가장 긴 이름으로
         code, arg, parts = _resolve_stock_tokens(parts)
@@ -4249,10 +4253,14 @@ async def on_message(message):
         if acct:
             code = _wkey(code, acct)
         else:
+            # ★ 12-07 아라 리나 리뷰 3: 키움·데이봇만 물어보고 스윙(@s)은 안 물어봐서 한쪽만 바로 풀렸음 → 세 계좌 다
+            import trade_accounts as _T
             _w = _load_manual_watches()
-            if code in _w and f"{code}@d" in _w:
-                await send_safe_message(message.channel, f"❓ {arg}는 키움·데이봇 둘 다 등록돼 있어 — "
-                                                         f"`해제 {arg} K` 또는 `해제 {arg} D`")
+            _hit = [a for a in _T.ORDER if _T.wkey(code, a) in _w]
+            if len(_hit) >= 2:
+                await send_safe_message(message.channel, f"❓ {arg}는 " + "·".join(_T.label(a) for a in _hit)
+                                        + " 여러 계좌에 등록돼 있어 — "
+                                        + " 또는 ".join(f"`해제 {arg} {_T.ACCOUNTS[a]['letter']}`" for a in _hit))
                 return
         if len(parts) >= 3:
             # ★ 2026-10-06 — "71,500"처럼 쉼표 들어간 가격을 float()에

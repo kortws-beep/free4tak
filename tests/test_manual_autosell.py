@@ -108,6 +108,10 @@ class Handle(unittest.TestCase):
         A.handle("111111", x2, 10300, "1000", "live", k4)
         A.handle("111111", x2, 9800, "1000", "live", k4)
         self.assertEqual(k4.orders, [("111111", 4)])                                     # 등록 10주 > 잔고 4주 → 4주
+        self.assertEqual(x2["qty"], 6)                                                   # ★ 12-07 남은 6주는 등록 유지
+        k4.avail = 6
+        r4 = A.handle("111111", x2, 9800, "1000", "live", k4)
+        self.assertEqual(k4.orders[-1], ("111111", 6)); self.assertTrue(r4["deregister"])  # 다음 루프에 나머지
         y, k2 = w(qty=100), Kiwoom(avail=0)
         A.handle("111111", y, 10300, "1000", "live", k2)
         r = A.handle("111111", y, 9800, "1000", "live", k2)

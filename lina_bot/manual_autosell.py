@@ -52,6 +52,18 @@ class KisBroker:
                 pass
         return bool(ok), ("접수" if ok else "주문 거부(한투)")
 
+def brokers(kiwoom=None, daybot_api=None, swing_api=None) -> dict:
+    """★ 12-07 아라 리나 리뷰 2 — 계좌별 매도 창구 한 곳(core/trade_accounts.py 목록 그대로). 대시보드 /lina에
+    스윙 계좌가 빠져 [전량 매도]가 에러 났음. API를 넘기면 그걸 씀(리나 루프는 재사용 객체를 넘김)."""
+    import trade_accounts as T
+    if kiwoom is None:
+        from kiwoom_api import KiwoomAPI
+        kiwoom = KiwoomAPI()
+    return {"kiwoom": kiwoom,
+            "daybot": KisBroker(daybot_api or T.kis_for("daybot"), "한투(데이봇 계좌)"),
+            "swing": KisBroker(swing_api or T.kis_for("swing"), "한투(스윙 계좌)")}
+
+
 START_PCT = 3.0
 TRAIL1_PCT = 4.0
 TP1_PCT = 5.0
@@ -261,6 +273,7 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
         return out
     held = (kiwoom.holdings() or {}).get(code, {})
     avail = int(held.get("avail", 0) or 0)
+    want = qty
     qty = min(qty, avail) if qty else 0
     if qty <= 0:
         if not w.get("warned_no_qty"):
@@ -273,9 +286,16 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
     if not ok:
         out["msgs"].append(f"🚨 [리나등록] {name}({code}) 매도 주문 실패({qty}주) — {msg} · 다음 루프에 다시 시도")
         return out
-    _advance(w, act, qty)
     out["changed"] = True
     out["sell_price"] = price
+    if act["type"] == "final" and want and qty < want:
+        # ★ 12-07 아라 리나 리뷰 4: 다른 주문에 물량이 묶여 매도가능수량이 모자라면 일부만 팔리는데, 예전엔 그래도
+        #   '최종 매도'라 등록을 풀어 남은 주식이 방치됨 → 남은 수량만큼 등록 유지, 다음 루프에 나머지 다시 시도
+        w["qty"] = want - qty
+        out["msgs"].append(f"💰 [리나등록] {name}({code}) {act['reason']} — {label} 시장가 {qty}주 매도 주문 "
+                           f"@{price:,.0f}원 부근 · 매도가능수량이 모자라 남은 {w['qty']}주는 등록 유지, 다음에 다시 매도")
+        return out
+    _advance(w, act, qty)
     if act["type"] == "final" or (w.get("qty") is not None and w["qty"] <= 0):
         out["deregister"] = True
     out["msgs"].append(f"💰 [리나등록] {name}({code}) {act['reason']} — {label} 시장가 {qty}주 매도 주문 @{price:,.0f}원 부근"

@@ -32,6 +32,12 @@ _api = None
 _sell_lock = threading.Lock()     # 버튼 두 번 눌러 두 번 팔리는 것 방지
 
 
+def _acct_label(key: str, w: dict) -> str:
+    """★ 12-07 아라 리나 리뷰 2 — 스윙 계좌도 '키움'으로 찍혔음 → 계좌 목록(core/trade_accounts.py) 그대로."""
+    import trade_accounts as T
+    return T.label(T.account_of_key(key, w))
+
+
 def row(key: str, w: dict, q: dict) -> dict:
     """등록 1건 + 시세 → 화면 한 줄. q = get_multi_price 한 종목({"price","chg"}), 없으면 {}."""
     code = w.get("code") or key.split("@")[0]
@@ -40,7 +46,7 @@ def row(key: str, w: dict, q: dict) -> dict:
     qty = w.get("qty") or 0
     peak = w.get("peak_price")
     stage = w.get("stage", 1 if peak else 0)
-    r = {"key": key, "code": code, "name": w.get("name", code), "account": "데이봇" if w.get("account") == "daybot" else "키움",
+    r = {"key": key, "code": code, "name": w.get("name", code), "account": _acct_label(key, w),
          "entry": entry, "price": price, "chg": q.get("chg"), "qty": qty, "rate": None, "pnl": None,
          "stage": stage, "status": "", "line": None, "gap": None, "near": False,
          "registered": (w.get("registered_at") or "")[5:16]}
@@ -96,7 +102,8 @@ def _prices(codes: list) -> dict:
     try:
         if _api is None:
             from kis_api import KisAPI
-            _api = KisAPI()
+            _api = KisAPI.for_quotes()           # ★ 12-07 아라 리뷰 2 — 시세 전용 키
+        _api.refresh_token_if_needed()           # ★ 12-07 대시보드가 하루 넘게 켜져 있어도 토큰 만료로 시세가 안 멈추게
         px = _api.get_multi_price(codes) if codes else {}
         _cache.update(t=time.time(), px=px)
     except Exception as e:
@@ -114,9 +121,7 @@ def build() -> dict:
 
 
 def _brokers() -> dict:
-    from kiwoom_api import KiwoomAPI
-    from kis_api import KisAPI
-    return {"kiwoom": KiwoomAPI(), "daybot": A.KisBroker(KisAPI())}
+    return A.brokers()        # ★ 12-07 아라 리나 리뷰 2 — 스윙 계좌가 빠져 [전량 매도]가 에러 났음(계좌 목록 한 곳)
 
 
 def _notify(msg: str):
@@ -187,13 +192,17 @@ def act(key: str, action: str, pin: str, hhmm: str = None, brokers=None) -> dict
         reg = int(w.get("qty") or 0)
         if reg <= 0:
             return {"ok": False, "msg": "등록 수량이 없어 주문 안 해요(계좌의 다른 보유분까지 팔릴 수 있어서) — HTS에서 팔고 [해제만]"}
-        br = (brokers or _brokers()).get(w.get("account", "kiwoom"))
+        import trade_accounts as T
+        br = (brokers or _brokers()).get(T.account_of_key(key, w))
+        if br is None:
+            return {"ok": False, "msg": "이 계좌는 매도 창구가 없어요 — HTS에서 팔고 [해제만]"}
         label = getattr(br, "label", "키움")
-        avail = int(((br.holdings() or {}).get(code) or {}).get("avail", 0) or 0)
+        held = (br.holdings() or {}).get(code) or {}
+        avail = int(held.get("avail", 0) or 0)
         qty = min(reg, avail)
         if qty <= 0:
             return {"ok": False, "msg": f"{label} 매도가능수량 0 — 이미 팔았으면 [해제만]"}
-        ok, msg = br.sell_market(code, qty)
+        ok, msg = br.sell_market(code, qty, credit=held.get("credit"))   # ★ 12-07 융자분은 신용 매도(리나 본체와 같게)
         if not ok:
             _notify(f"🚨 [대시보드 매도] {name}({code}) {qty}주 주문 실패 — {msg}")
             return {"ok": False, "msg": f"주문 실패: {msg}"}
