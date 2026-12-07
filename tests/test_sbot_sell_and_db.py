@@ -299,6 +299,13 @@ class SbotPauseDownMarket(unittest.TestCase):
         finally:
             sbot.market_regime.latest, sbot.DOWN_SLOTS = old, old_slots
 
+    def test_lina_swing_skip_in_buy_loop(self):
+        """★ 12-07 아라 리나 리뷰 1 — 리나 스윙 등록(@s) 종목은 신규 매수 루프에서 건너뜀."""
+        import inspect
+        src = inspect.getsource(sbot.SBot._execute_buys_unified)
+        self.assertIn("_lina_swing_codes()", src)
+        self.assertIn("if code in _lina_s:", src)
+
     def test_down_slot(self):
         # ★ 10-27 대장 — 하락장에도 1슬롯은 운영. 하락장에 산 종목(상태파일)이 아직 보유 중이면 안 삼, 팔렸으면 정리 후 다시 1자리
         st = {"down_slot_codes": ["A"]}

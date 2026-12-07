@@ -36,6 +36,30 @@ class T(unittest.TestCase):
                           ({"return_code": 5, "return_msg": "한도"}, "")])
         self.assertEqual(a.holdings(), {})        # 다음 장 실패 → 반쪽 잔고로 판단하지 않게 빈 값(리나는 판단 건너뜀)
 
+    def test_shared_token(self):
+        """★ 12-07 아라 리나 리뷰 6 — 새 KiwoomAPI를 만들어도 같은 프로세스면 토큰을 다시 안 받음."""
+        n = {"post": 0}
+        old = K.requests.post
+
+        class R:
+            def json(self):
+                return {"token": "T1"}
+
+        def post(*a, **k):
+            n["post"] += 1
+            return R()
+        K.requests.post = post
+        K._SHARED_TOKEN.clear()
+        try:
+            a = K.KiwoomAPI.__new__(K.KiwoomAPI); a.token, a.token_at, a.appkey, a.secretkey = "", 0, "k", "s"
+            b = K.KiwoomAPI.__new__(K.KiwoomAPI); b.token, b.token_at, b.appkey, b.secretkey = "", 0, "k", "s"
+            self.assertEqual(a.get_token(), "T1")
+            self.assertEqual(b.get_token(), "T1")
+            self.assertEqual(n["post"], 1)
+        finally:
+            K.requests.post = old
+            K._SHARED_TOKEN.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

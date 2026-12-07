@@ -1650,6 +1650,7 @@ class SBot:
                 self._notify(f"📉 {guard} → 오늘 남은 시간 신규매수 쉬기(보유분 매도·손절은 그대로)", critical=True)
             return
 
+        _lina_s = _lina_swing_codes()      # ★ 12-07 아라 리나 리뷰 1: 리나가 스윙 계좌로 관리 중인 종목(@s)은 sbot이 또 사지 않음
         for cand in buyable:
             if slots <= 0:
                 break
@@ -1657,6 +1658,9 @@ class SBot:
             if not code:
                 continue
             if code in self.positions:
+                continue
+            if code in _lina_s:
+                print(f"🤝 [SWING] {code} 리나 관리 종목(스윙 계좌) — 매수 안 함")
                 continue
             if cand["curr"] <= 0:
                 continue

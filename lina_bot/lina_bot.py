@@ -1673,6 +1673,9 @@ async def _build_momentum_picks(session: str) -> str:
 _kiwoom_hold_n = {"n": 0}      # ★ 12-02 키움 자동 해제 — 지난번 잔고 종목 수(응답 잘림 감지용)
 
 
+_LW_API = {}   # ★ 12-07 리나 등록 추적용 API 재사용(날짜별)
+
+
 @tasks.loop(minutes=1)
 async def manual_watch_trailing_loop():
     """!리나등록으로 등록된 종목의 트레일링스탑을 매분 체크.
@@ -1696,15 +1699,21 @@ async def manual_watch_trailing_loop():
         return
 
     try:
-        from kis_api import KisAPI
-        api = KisAPI()
-        qapi = KisAPI.for_quotes()      # ★ 12-04 등록 종목 시세(매분 종목 수만큼)는 시세 전용 키로 — daybot 키 부하 분리
-        channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+        # ★ 12-07 아라 리나 리뷰 6: 매분 KisAPI·KiwoomAPI를 새로 만들어 키움은 매분 새 토큰 발급 → 한 번 만들어 재사용
+        #   (한투는 매번 토큰 만료 확인). 날짜가 바뀌면 새로 만듦.
+        _today = kst_now.strftime("%Y-%m-%d")
+        if _LW_API.get("day") != _today:
+            from kis_api import KisAPI
+            from kiwoom_api import KiwoomAPI
+            _LW_API.update(day=_today, api=KisAPI(), qapi=KisAPI.for_quotes(), swing=_kis_for("swing"), kiwoom=KiwoomAPI())
+        api, qapi, swing_api = _LW_API["api"], _LW_API["qapi"], _LW_API["swing"]
+        for _x in (api, qapi, swing_api):
+            await asyncio.to_thread(_x.refresh_token_if_needed)
+        channel = client.get_channel(REPORT_CHANNEL_ID) or await client.fetch_channel(REPORT_CHANNEL_ID)
         brokers = {}
         if autosell.mode() == "live":
-            from kiwoom_api import KiwoomAPI
-            brokers = {"kiwoom": KiwoomAPI(), "daybot": autosell.KisBroker(api),
-                       "swing": autosell.KisBroker(_kis_for("swing"), "한투(스윙 계좌)")}      # ★ 11-17 스윙(sbot) 계좌
+            brokers = {"kiwoom": _LW_API["kiwoom"], "daybot": autosell.KisBroker(api),
+                       "swing": autosell.KisBroker(swing_api, "한투(스윙 계좌)")}      # ★ 11-17 스윙(sbot) 계좌
     except Exception as e:
         print(f"⚠️ [리나등록 추적] 초기화 오류: {e}")
         return
@@ -1722,8 +1731,7 @@ async def manual_watch_trailing_loop():
             if any(isinstance(_w, dict) and (_w.get("account") or "kiwoom") == _a for _w in watches.values()):
                 try:
                     if _a == "kiwoom":
-                        from kiwoom_api import KiwoomAPI
-                        _p = await asyncio.to_thread(KiwoomAPI().holdings)
+                        _p = await asyncio.to_thread(_LW_API["kiwoom"].holdings)
                         _p = {c: h for c, h in (_p or {}).items() if int(h.get("qty") or 0) > 0}
                         _prev_n = _kiwoom_hold_n.get("n") or 0
                         if _p and _prev_n and len(_p) < _prev_n / 2:
@@ -1734,7 +1742,7 @@ async def manual_watch_trailing_loop():
                         if _p:
                             _kiwoom_hold_n["n"] = len(_p)
                     else:
-                        _p = await asyncio.to_thread((api if _a == "daybot" else _kis_for("swing")).get_current_positions, True)
+                        _p = await asyncio.to_thread((api if _a == "daybot" else swing_api).get_current_positions, True)
                     held_by_acct[_a] = _p if _p else None
                 except Exception as e:
                     print(f"⚠️ [리나등록 추적] {_a} 잔고 확인 실패 — 자동 해제 판단 건너뜀: {e}")
@@ -1768,6 +1776,8 @@ async def manual_watch_trailing_loop():
         #   시키는데(형제 Opus 리뷰로 발견), 그러면 재시작 전까지 매도
         #   알림이 조용히 전부 꺼져버림 — 종목 단위로 try를 걸어 한
         #   종목의 문제가 다른 종목 감시/다음 루프를 막지 않게 한다.
+        if not autosell.in_session(hhmm):
+            continue          # ★ 12-07 아라 리나 리뷰 6: 정규장 밖엔 handle()이 아무것도 안 함 → 시세 헛조회 안 함(위 자동 해제 판단은 함)
         try:
             try:
                 mdata = await asyncio.to_thread(qapi.get_market_data, code)

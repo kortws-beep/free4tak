@@ -11,6 +11,8 @@ import requests
 KIWOOM_WS_URL = "wss://api.kiwoom.com:10000/api/dostk/websocket"
 
 
+_SHARED_TOKEN = {}   # {appkey: (토큰, 발급 시각)} — 같은 프로세스 안 KiwoomAPI끼리 공유(12-07)
+
 class KiwoomAPI:
 
     def __init__(self):
@@ -26,6 +28,11 @@ class KiwoomAPI:
     def get_token(self) -> str:
         if self.token and time.time() - self.token_at < 82800:
             return self.token
+        # ★ 12-07 아라 리나 리뷰 6: 리나가 매분 KiwoomAPI()를 새로 만들어 매분 새 토큰을 발급받았음 → 프로세스 안에서 공유
+        sh = _SHARED_TOKEN.get(self.appkey)
+        if sh and time.time() - sh[1] < 82800:
+            self.token, self.token_at = sh
+            return self.token
         # ★ 재시도 3회 + exponential backoff
         import time as _t
         for _retry in range(3):
@@ -38,6 +45,8 @@ class KiwoomAPI:
                 ).json()
                 self.token    = res.get("token", "")
                 self.token_at = time.time()
+                if self.token:
+                    _SHARED_TOKEN[self.appkey] = (self.token, self.token_at)
                 print("✅ 키움 토큰 발급 완료")
                 return self.token
             except Exception as e:
