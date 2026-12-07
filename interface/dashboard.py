@@ -618,13 +618,13 @@ def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict =
     pool = out + list(byc.values())
     kim = sorted([r for r in pool if r["grow"] and r["dd"] is not None and r["dd"] <= semi_pick.WATCH_DD], key=lambda r: r["dd"])
     nocons = sum(1 for r in pool if r["grow"] is None)
-    return {"kim": kim[:10], "kim_ready": bool(hi and fin) if codes_ready is None else codes_ready, "nocons": nocons,
+    return {"kim": kim[:15], "kim_ready": bool(hi and fin) if codes_ready is None else codes_ready, "nocons": nocons,
             "n": n, "total": len(rows), "up": sum(1 for r in out if (r["chg"] or 0) > 0),
             "avg": (sum((r["chg"] or 0) for r in out) / n) if n else None, "top": out[:top],
             "hold_avg": (lambda h: sum(r["chg"] or 0 for r in h) / len(h) if h else None)([r for r in out if r["hold"]])}
 
 
-HOLDCO_NAMES = {"SK", "LG", "GS", "한화", "CJ", "LS", "HD현대", "HDC", "효성", "두산", "코오롱", "DL", "OCI", "SK스퀘어", "삼성물산"}
+HOLDCO_NAMES = {"SK", "LG", "GS", "한화", "CJ", "LS", "HD현대", "HDC", "효성", "두산", "코오롱", "DL", "OCI", "SK스퀘어", "삼성물산", "대덕", "영풍", "HS효성", "롯데지주"}
 
 
 _LOWPBR_KIM = {"day": "", "busy": False}
