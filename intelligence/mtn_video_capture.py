@@ -60,11 +60,12 @@ def record(day=None):
     end = datetime.datetime.now().replace(hour=int(END[:2]), minute=int(END[2:]), second=0, microsecond=0)
     sec = max(60, int((end - datetime.datetime.now()).total_seconds()))
     print(f"{datetime.datetime.now():%H:%M:%S} 녹화 시작 {vid} {sec}초 → {path}", flush=True)
-    cmd = [YTDLP, "-f", VIDEO_FMT, "--downloader", "ffmpeg", "--downloader-args", f"ffmpeg_i:-t {sec}",
-           "-o", path, f"https://www.youtube.com/watch?v={vid}"]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=sec + 300)
-    ok = os.path.exists(path)
-    print(f"{datetime.datetime.now():%H:%M:%S} 녹화 {'끝' if ok else '실패'} rc={res.returncode} {res.stderr[-300:] if not ok else ''}", flush=True)
+    # ★ 12-08 아라 검토 1: 압축·끊김 살리기·끊기면 남은 시간 이어 받기(intelligence/live_record.py) — 2시간 11분 한 통이라
+    #   중간에 한 번만 끊겨도 .part로 남아 그날 녹화가 통째로 실패 처리될 수 있었음
+    import live_record
+    ok = live_record.record(f"https://www.youtube.com/watch?v={vid}", VIDEO_FMT, path, end,
+                            log=lambda m: print(m, flush=True))
+    print(f"{datetime.datetime.now():%H:%M:%S} 녹화 {'끝' if ok else '실패'}", flush=True)
     return path if ok else None
 
 
@@ -164,6 +165,20 @@ def _names():
     return m
 
 
+def _fix_name(nm: str, names) -> str:
+    """★ 12-08 아라 검토 5: 화면 판독 이름이 띄어쓰기('SK 하이닉스')·영문 약칭(HVM)만 달라도 묶음 표에서 빠졌음 →
+    그대로 있으면 그대로, 띄어쓰기 뺀 이름, 그래도 없으면 종목명 검사기(validate_stock_name)로 한 번."""
+    if not nm or nm in names:
+        return nm
+    if nm.replace(" ", "") in names:
+        return nm.replace(" ", "")
+    try:
+        import youtube_stock_monitor as M
+        return M.validate_stock_name(nm) or nm
+    except Exception:
+        return nm
+
+
 def save_db(res: dict, db: str = None) -> int:
     """★ 12-06 대장 — 읽은 화면 전부 저장(mtn_screen.db screens) + '분야·공급망 묶음 표'는 종목 단위로 따로(theme_lists:
     우리 관심그룹에 있나 표시 — 지도·분류 재정립 재료). → 묶음 표에서 나온 종목 수."""
@@ -189,7 +204,7 @@ def save_db(res: dict, db: str = None) -> int:
         if not it.get("theme_table"):
             continue
         for x in it.get("items") or []:
-            nm = (x.get("name") or "").strip()
+            nm = _fix_name((x.get("name") or "").strip(), names)
             if nm not in names:                          # 지수·항목 말고 실제 종목만
                 continue
             n_theme += 1
@@ -258,6 +273,8 @@ def summary(res: dict, max_screens: int = 18, ask=None) -> str:
     for it in res["items"]:
         if not it.get("theme_table"):
             continue
+        for x in it.get("items") or []:
+            x["name"] = _fix_name((x.get("name") or "").strip(), names)
         st = [x for x in (it.get("items") or []) if (x.get("name") or "").strip() in names]
         if len(st) < 3:
             continue

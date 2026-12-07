@@ -40,6 +40,11 @@ class T_(unittest.TestCase):
         self.assertNotIn("• 코스피 시총 상위", s)              # 정리가 되면 제목 목록 대신
         self.assertIn("코스피 시총 상위", got["p"])
 
+    def test_fix_name(self):
+        """★ 12-08 아라 검토 5 — 띄어쓰기만 다른 이름도 묶음 표에 들어감."""
+        self.assertEqual(M._fix_name("산일 전기", {"산일전기": "3"}), "산일전기")
+        self.assertEqual(M._fix_name("효성중공업", {"효성중공업": "1"}), "효성중공업")
+
     def test_save(self):
         db = os.path.join(tempfile.mkdtemp(), "s.db")
         self.assertEqual(M.save_db(RES, db), 8)

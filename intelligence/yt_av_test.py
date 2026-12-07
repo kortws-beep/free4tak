@@ -70,10 +70,9 @@ def record(handle=HANDLE, start="0750", end="0850"):
     res = {}
 
     def run(kind, fmt, path):
-        cmd = [YTDLP, "-f", fmt, "--downloader", "ffmpeg", "--downloader-args", f"ffmpeg_i:-t {sec}",
-               "-o", path, url]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=sec + 300)
-        res[kind] = (r.returncode, r.stderr[-300:])
+        # ★ 12-08 아라 검토 1: 압축·끊김 살리기·끊기면 이어 받기(intelligence/live_record.py)
+        import live_record
+        res[kind] = live_record.record(url, fmt, path, stop, log=lambda m: print(f"[{kind}] {m}", flush=True))
 
     th = [threading.Thread(target=run, args=("video", VIDEO_FMT, base + ".mp4")),
           threading.Thread(target=run, args=("audio", AUDIO_FMT, base + ".m4a"))]
@@ -128,7 +127,8 @@ def grab_frames(video, times, fdir):
 
 PROMPT = """경제방송 화면 사진이야. 화면에 '글자로' 나온 추천 종목 정보만 읽어 줘(추측 금지, 말소리 모름).
 JSON 하나로만: {"stock": "종목명 또는 null", "buy": "매수가(진입가) 글자 그대로 또는 null",
-"target": "목표가 글자 그대로 또는 null", "stop": "손절가 글자 그대로 또는 null", "expert": "화면에 나온 출연자 이름 또는 null",
+"target": "목표가 글자 그대로 또는 null", "stop": "손절가 글자 그대로 또는 null",
+"expert": "종목을 추천하는 전문가 이름(진행자·앵커·아나운서는 빼고, 직함 없이 이름만) 또는 null",
 "other": "그 밖의 핵심 글자(짧게) 또는 null"}"""
 
 
@@ -205,6 +205,18 @@ def analyze(handle=HANDLE, day=None):
 
 
 
+def _real_name(st: str) -> str:
+    """화면 판독 종목명 → 실제 상장 종목명(youtube_stock_monitor.validate_stock_name — 띄어쓰기·약칭·한 글자 오독).
+    '(017670)' 같은 코드 꼬리는 뗌. 못 찾으면 띄어쓰기만 뺀 이름."""
+    import re as _re
+    base = _re.sub(r"\s*\(\d{6}\)\s*$", "", st).strip()
+    try:
+        import youtube_stock_monitor as M
+        return M.validate_stock_name(base) or base.replace(" ", "")
+    except Exception:
+        return base.replace(" ", "")
+
+
 CARD_STEP = 5            # 초 — 방송 전체를 이 간격으로 훑음
 CARD_DIFF = 4.0          # 화면 아래 1/3이 이만큼 안 바뀌면 같은 장면(안 읽음)
 
@@ -263,24 +275,34 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
         # ★ 12-07 ① 헛잡이(코나아이 — 차트 구석 글씨): 매수·목표·손절 중 2개 이상 있어야 추천 카드
         if not st or sum(bool(d.get(k)) for k in ("buy", "target", "stop")) < 2:
             continue
+        # ★ 12-08 아라 검토 2: 화면 판독 이름('HD 현대일렉트릭')을 실제 상장 종목명으로 통일 — 못 찾으면 띄어쓰기만 뺀 이름
+        real = _real_name(st)
         at = (t0 + datetime.timedelta(seconds=t)).strftime("%H:%M:%S")
-        r = seen.setdefault(st, {"stock": st, "first": at, "n": 0, "t": t})
-        r.update(last=at, n=r["n"] + 1)
-        for k in ("buy", "target", "stop", "expert"):
-            if d.get(k) and not r.get(k):
-                r[k] = d[k]
-    # ★ 12-07 ③ 출연자: 카드 장면 앞뒤 전체 화면(이름 자막)을 몇 장 더 읽음
+        r = seen.setdefault(real, {"stock": real, "first": at, "n": 0, "t": t, "votes": {}})
+        r.update(last=at, n=r["n"] + 1, t_last=t)
+        for k in ("buy", "target", "stop", "expert"):     # ★ 12-08 첫 장 고정 대신 여러 장 다수결(카드가 올라오는 첫 장은 흐릴 수 있음)
+            if d.get(k):
+                v = str(d[k]).strip()
+                r["votes"].setdefault(k, {})
+                r["votes"][k][v] = r["votes"][k].get(v, 0) + 1
+    for r in seen.values():
+        for k, vs in r.pop("votes").items():
+            r[k] = max(vs.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
+    # ★ 12-07 ③ 출연자: 카드 앞뒤 전체 화면(이름 자막) · ★ 12-08 아라 검토 3: 카드 중간·끝 시점도
+    import youtube_count
     for r in seen.values():
         if r.get("expert"):
+            r["expert"] = youtube_count.norm_expert(r["expert"]) or r["expert"]
             continue
-        for dt in (0, -10, 10, -20, 20):
-            i = (r["t"] + dt) // step
+        mid = (r["t"] + r.get("t_last", r["t"])) // 2
+        for at_t in (r["t"], mid, r.get("t_last", r["t"]), r["t"] - 10, r["t"] + 10, r["t"] - 20, r.get("t_last", r["t"]) + 20):
+            i = at_t // step
             if not (0 <= i < len(files)):
                 continue
             d, a, b = read_frame(client, os.path.join(fdir, files[i]))
             tin, tout = tin + a, tout + b
             if d.get("expert"):
-                r["expert"] = d["expert"]
+                r["expert"] = youtube_count.norm_expert(d["expert"]) or d["expert"]
                 break
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
     print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
