@@ -592,8 +592,9 @@ def _lp_row(code, name, pbr, mcap, price, chg, hi, fin) -> dict:
             "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES,
             "dd": dd, "bucket": semi_pick.bucket(dd),
             # ★ 12-08 아라 1: 증권사 추정치(컨센서스)가 없으면 '감소'(📉)가 아니라 '모름'(None → 화면 ❓) — 통과는 안 시킴
-            "grow": semi_pick.grow_ok(f) if has_cons else None,
-            "op_diff": f.get("op_diff"), "q_yoy": f.get("q_yoy"), "q_label": f.get("q_label")}
+            "grow": semi_pick.grow_ok(f) if has_cons else (True if semi_pick.grow_alt(f) else None),
+            "grow_src": "추정" if has_cons else ("실적" if semi_pick.grow_alt(f) else ""),   # ★ 12-08 추정치 없으면 실적(최근 4분기·분기 전년비)
+            "op_diff": f.get("op_diff") if has_cons else f.get("ttm_diff"), "q_yoy": f.get("q_yoy"), "q_label": f.get("q_label")}
 
 
 def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict = None, prev: dict = None,
@@ -641,6 +642,8 @@ def _lowpbr_kim(codes: list) -> tuple:
         try:
             with open(path, encoding="utf-8") as f:
                 d = _j.load(f)
+            if path == semi_pick.FIN_CACHE and d.get("v") != semi_pick.FIN_VER:
+                return {}
             return d.get("data", {}) if d.get("date") == today else {}
         except (OSError, ValueError):
             return {}

@@ -84,7 +84,21 @@ def parse_fin(annual: dict, quarter: dict) -> dict:
             out["q_label"] = f"{q[2:4]}.{q[4:]}"
             out["q_op"], out["q_prev"] = qv[q], qv[prev]
             out["q_yoy"] = (qv[q] / qv[prev] - 1) * 100 if qv[prev] and qv[prev] > 0 else None
+        # ★ 12-08 대장·아라 — 증권사 연간 추정치 없는 종목 보조 기준: 최근 4분기 합(TTM) vs 작년 연간 확정
+        if len(qa) >= 4:
+            out["op_ttm"] = sum(qv[k] for k in qa[-4:])
+            if out.get("op_last") is not None:
+                out["ttm_diff"] = out["op_ttm"] - out["op_last"]
     return out
+
+
+def grow_alt(r) -> bool:
+    """★ 12-08 추정치 없을 때 '실적으로 본 증가' — 최근 4분기 합 > 작년 연간 & 최근 분기 전년 같은 분기 대비 증가(일회성 거름)."""
+    return (r.get("ttm_diff") is not None and r["ttm_diff"] > 0 and (r.get("op_ttm") or 0) > 0
+            and r.get("q_op") is not None and r.get("q_prev") is not None and r["q_op"] > r["q_prev"])
+
+
+FIN_VER = 2     # ★ 12-08 op_ttm·ttm_diff 추가 — 예전 캐시는 다시 받음
 
 
 def financials(codes: list, get=None, today: str = None) -> dict:
@@ -95,8 +109,8 @@ def financials(codes: list, get=None, today: str = None) -> dict:
             cache = json.load(f)
     except (OSError, ValueError):
         cache = {}
-    if cache.get("date") != today:
-        cache = {"date": today, "data": {}}
+    if cache.get("date") != today or cache.get("v") != FIN_VER:
+        cache = {"date": today, "v": FIN_VER, "data": {}}
     get = get or (lambda url: requests.get(url, headers=UA, timeout=8).json())
     changed = False
     for c in codes:

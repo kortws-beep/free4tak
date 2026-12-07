@@ -30,6 +30,12 @@ class T(unittest.TestCase):
                            fin={"1": {"op_diff": None, "q_yoy": 30}, "4": {"op_diff": 3, "op_this": 9}}, prev={"4": 50})
         self.assertIsNone(r3["top"][0]["grow"]); self.assertEqual(r3["nocons"], 1)
         self.assertEqual([x["name"] for x in r3["kim"]], ["시세없음"])
+        # ★ 12-08 추정치 없어도 실적(최근 4분기 합 > 작년 연간 & 최근 분기 전년비 증가)이면 📊 통과
+        f_ok = {"op_diff": None, "op_last": 100, "op_ttm": 130, "ttm_diff": 30, "q_op": 40, "q_prev": 30}
+        f_one = dict(f_ok, q_op=20)                              # 최근 분기는 줄었으면(일회성 의심) 탈락
+        r4 = D.lowpbr_rows(rows, {"1": {"price": 60, "chg": 1}, "2": {"price": 60, "chg": 1}}, hi={"1": 100, "2": 100},
+                           fin={"1": f_ok, "2": f_one})
+        self.assertEqual([(x["name"], x["grow_src"]) for x in r4["kim"]], [("한화", "실적")])
 
 
 if __name__ == "__main__":
