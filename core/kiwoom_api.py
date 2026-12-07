@@ -398,7 +398,7 @@ class KiwoomAPI:
             return out
         except Exception as e:
             print(f"⚠️ 키움 잔고 조회 오류: {e}")
-            return {}
+            return None       # ★ 12-07 아라 리나 리뷰 5: 실패=None, 진짜 0종목={} 구분(호출측은 `or {}`로 그대로 씀)
 
     def _credit_sell(self, code: str, qty: int) -> tuple:
         """kt10007 신용 매도주문(시장가, 융자합 99 — 대출일 몰라도 됨) → (성공, 메시지). 키움 공식 명세(crdordr) 그대로."""

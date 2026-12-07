@@ -34,7 +34,7 @@ class T(unittest.TestCase):
     def test_error_page_means_unknown(self):
         a, _ = self._api([({"return_code": 0, "acnt_evlt_remn_indv_tot": [row("000001")]}, "K1"),
                           ({"return_code": 5, "return_msg": "한도"}, "")])
-        self.assertEqual(a.holdings(), {})        # 다음 장 실패 → 반쪽 잔고로 판단하지 않게 빈 값(리나는 판단 건너뜀)
+        self.assertIsNone(a.holdings())           # 다음 장 실패 → 반쪽 잔고로 판단하지 않게 None(리나는 판단 건너뜀)
 
     def test_shared_token(self):
         """★ 12-07 아라 리나 리뷰 6 — 새 KiwoomAPI를 만들어도 같은 프로세스면 토큰을 다시 안 받음."""

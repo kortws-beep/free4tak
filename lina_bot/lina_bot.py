@@ -1735,19 +1735,23 @@ async def manual_watch_trailing_loop():
             if any(isinstance(_w, dict) and (_w.get("account") or "kiwoom") == _a for _w in watches.values()):
                 try:
                     if _a == "kiwoom":
-                        _p = await asyncio.to_thread(_LW_API["kiwoom"].holdings)
-                        _p = {c: h for c, h in (_p or {}).items() if int(h.get("qty") or 0) > 0}
+                        _raw = await asyncio.to_thread(_LW_API["kiwoom"].holdings)
+                        if _raw is None:                   # 조회 실패 — 판단 안 함
+                            held_by_acct[_a] = None
+                            continue
+                        _p = {c: h for c, h in _raw.items() if int(h.get("qty") or 0) > 0}
                         _prev_n = _kiwoom_hold_n.get("n") or 0
-                        if _p and _prev_n and len(_p) < _prev_n / 2:
+                        if _prev_n >= 2 and len(_p) < _prev_n / 2:
                             print(f"⚠️ [리나등록 추적] 키움 잔고 {_prev_n}→{len(_p)}종목 급감 — 응답 잘림 의심, 자동 해제 판단 건너뜀")
                             _kiwoom_hold_n["n"] = len(_p)
                             held_by_acct[_a] = None
                             continue
-                        if _p:
-                            _kiwoom_hold_n["n"] = len(_p)
+                        _kiwoom_hold_n["n"] = len(_p)
                     else:
                         _p = await asyncio.to_thread((api if _a == "daybot" else swing_api).get_current_positions, True)
-                    held_by_acct[_a] = _p if _p else None
+                    # ★ 12-07 아라 리나 리뷰 5: 정상 응답인데 0종목({})까지 '실패'로 봐서 마지막 종목을 팔면 자동 해제가 안 됐음
+                    #   → 실패(None)만 건너뜀. 키움은 종목 수가 확 줄면(2종목 이상→절반 밑) 응답 잘림 의심으로 위에서 건너뜀.
+                    held_by_acct[_a] = _p
                 except Exception as e:
                     print(f"⚠️ [리나등록 추적] {_a} 잔고 확인 실패 — 자동 해제 판단 건너뜀: {e}")
                     held_by_acct[_a] = None
@@ -1898,11 +1902,17 @@ async def kis_health_loop():
 
 
 # ★ 12-06 대장 — ⚓ 닻 '통계 동반 종목' 주 1회 새로 계산(토 07:30, backtest/anchor_check.discover_extras → intelligence/anchor_pairs.json)
+_anchor_extras_day = {}
+
+
 @tasks.loop(minutes=1)
 async def anchor_extras_weekly_loop():
     kst_now = datetime.datetime.now(KST)
     if kst_now.weekday() != 5 or kst_now.strftime("%H%M") != "0730":
         return
+    if _anchor_extras_day.get("d") == kst_now.date().isoformat():   # ★ 12-07 아라 리나 리뷰 9 — 같은 날 두 번 안 돌게
+        return
+    _anchor_extras_day["d"] = kst_now.date().isoformat()
     try:
         import importlib.util
         spec = importlib.util.spec_from_file_location("anchor_check", os.path.join(os.path.dirname(_INTEL_DIR), "backtest", "anchor_check.py"))
@@ -2764,6 +2774,9 @@ async def morning_picks_loop():
         _picks_state["date"] = today
         # 09:10: 새벽 계산이 있으면 방패만, 없으면(리나가 꺼져 있었으면) 넷 다
         parts = ("shield",) if (saved.get("date") == today and saved.get("pre_at")) else morning_picks.ALL_PARTS
+        # ★ 12-07 아라 리나 리뷰 8: 06:00에 일부가 실패(*_err)해도 pre_at이 찍혀 09:10엔 방패만 → 실패한 파트도 다시
+        if parts == ("shield",):
+            parts = tuple(k for k in morning_picks.PRE_PARTS if saved.get(f"{k}_err")) + ("shield",)
         d = await asyncio.to_thread(morning_picks.run, None, parts)
         await _sanya(morning_picks.brief(d), "리나 오늘의 후보")   # ★ 12-06 리포트 → 산야
     except Exception as e:
@@ -3502,7 +3515,7 @@ async def on_ready():
         # ★ 12-05 대정리 — 07:20 스윙마스터 리포트 — 대장 '별 내용 없음, 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
         # if not daily_master_report.is_running():
         #     daily_master_report.start()
-        print("✅ [시스템] 07:20 마스터 리포트 스케줄러 가동 성공!")
+        print("⏸️ [시스템] 07:20 마스터 리포트 — 꺼 둠(12-05)")
     except Exception as e: print(f"⚠️ [에러] 마스터 스케줄러: {e}")
 
     try:
@@ -3550,14 +3563,14 @@ async def on_ready():
         # ★ 12-05 대정리 — 09:35 시장맥락·쏠림 코멘트 — 대장 '대시보드 맵 전광판 생겨서 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
         # if not daily_market_context_report.is_running():
         #     daily_market_context_report.start()
-        print("✅ [시스템] 09:35 시장 쏠림 종합 브리핑 스케줄러 가동 성공! (관찰 전용)")
+        print("⏸️ [시스템] 09:35 시장 쏠림 종합 브리핑 — 꺼 둠(12-05)")
     except Exception as e: print(f"⚠️ [에러] 쏠림 브리핑 스케줄러: {e}")
 
     try:
         # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
         # if not api_error_watchdog.is_running():
         # api_error_watchdog.start()
-        print("✅ [시스템] API 에러 watchdog (1분 주기, sbot/sbo2/sector) 가동 성공!")
+        print("➡️ [시스템] API 에러 watchdog — 키키로 옮김(12-06, interface/kiki_system.py)")
     except Exception as e: print(f"⚠️ [에러] API watchdog 스케줄러: {e}")
 
     try:
@@ -3578,14 +3591,14 @@ async def on_ready():
         # ★ 12-05 대정리 — 주도주 스캔 감시(하루 13 DM) — 대장 '단타봇에서 안 쓰니 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
         # if not leader_scan_watch.is_running():
         #     leader_scan_watch.start()
-        print("✅ [시스템] 주도주검색식3 파이썬판 (09:00~15:20, 3분 주기) 가동 성공!")
+        print("⏸️ [시스템] 주도주검색식3 파이썬판 — 꺼 둠(12-05)")
     except Exception as e: print(f"⚠️ [에러] 주도주3 스케줄러: {e}")
 
     try:
         # ★ 12-05 대정리 — 단타 스캔 감시(하루 9 DM) — 대장 '단타봇에서 안 쓰니 끄기'(코드는 남김, 되살리려면 아래 주석 풀기)
         # if not danta_scan_watch.is_running():
         #     danta_scan_watch.start()
-        print("✅ [시스템] 단타000 파이썬판 (09:00~15:20, 1분 주기) 가동 성공!")
+        print("⏸️ [시스템] 단타000 파이썬판 — 꺼 둠(12-05)")
     except Exception as e: print(f"⚠️ [에러] 단타000 스케줄러: {e}")
 
     try:
@@ -3598,7 +3611,7 @@ async def on_ready():
         # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
         # if not risk_watch_loop.is_running():
         # risk_watch_loop.start()
-        print("✅ [시스템] 세 봇 합산 손실 자동중단 감시 (1분 주기) 가동 성공!")
+        print("➡️ [시스템] 합산 손실 자동중단 감시 — 키키로 옮김(12-06)")
     except Exception as e: print(f"⚠️ [에러] 통합 리스크 감시: {e}")
 
     try:
@@ -3639,7 +3652,7 @@ async def on_ready():
         # ★ 12-06 대장 역할 분담 — 키키로 옮김(interface/kiki_system.py)
         # if not evening_report_loop.is_running():
         # evening_report_loop.start()
-        print(f"✅ [시스템] 저녁 봇 성적표 ({EVENING_REPORT_HHMM[:2]}:{EVENING_REPORT_HHMM[2:]}, 거래일) 가동 성공!")
+        print("➡️ [시스템] 저녁 봇 성적표 — 키키로 옮김(12-06, 16:00)")
     except Exception as e: print(f"⚠️ [에러] 저녁 성적표: {e}")
 
     try:
@@ -4112,44 +4125,9 @@ async def on_message(message):
             await send_safe_message(message.channel, "\n".join(lines))
         return
 
-    # ── !상태 (sbo2 현재 보유종목) ─────────────────────────────
+    # ── !상태 — ★ 12-07 아라 리나 리뷰 9: sbo2 보관(12-06) 뒤 없는 sbo2_state.json을 찾던 것 → 안내만
     if message.content.startswith("!상태"):
-        async with message.channel.typing():
-            try:
-                # ★ 2026-09-03: 일반 open()+json.load()는 sbo2가 마침 그
-                #   순간에 파일을 쓰고 있으면 JSONDecodeError로 튕길 수
-                #   있어(재점검 리포트로 발견) — common_utils.py의 원자적
-                #   read_state()로 교체(다른 곳도 오늘 다 이걸로 통일함).
-                from common_utils import read_state as _cu_read_state
-                state_file = os.path.join(base_dir, 'sbo2_state.json')
-                if not os.path.exists(state_file):
-                    await send_safe_message(message.channel, "⚠️ sbo2 상태파일 없어.")
-                    return
-                state = _cu_read_state(state_file, default={})
-                positions = state.get("positions", {})
-
-                from kis_api import KisAPI
-                api = KisAPI()
-                # ★ 2026-10-06 — 보유종목 수만큼 KIS 동기호출을 순차로
-                #   돌려서 이벤트루프를 오래 블로킹하던 부분(형제 Opus
-                #   리뷰로 발견) — 루프 전체를 스레드로 위임.
-                psbl, rows, total_pnl = await asyncio.to_thread(_fetch_sbo2_status_sync, api, positions)
-
-                lines = [f"📊 **[sbo2 현재 상태]** [{datetime.datetime.now(KST).strftime('%H:%M:%S')}]"]
-                lines.append(f"   💰 주문가능: {psbl:,}원")
-                lines.append(f"   📦 보유종목: {len(positions)}개")
-
-                for code, pos, curr, entry, qty, rate, pnl in rows:
-                    emoji = "📈" if rate > 0 else "📉"
-                    lines.append(
-                        f"   {emoji} {pos.get('name', code)}({code}) [{pos.get('grade','?')}] "
-                        f"{rate:+.1f}% | {entry:,}→{curr:,}원 | {qty}주 | 손익:{int(pnl):,}원 "
-                        f"🛑{pos.get('stop_price',0):,.0f} 🎯{pos.get('tgt_price',0):,.0f}"
-                    )
-                lines.append(f"   💵 총 평가손익: {int(total_pnl):,}원")
-                await send_safe_message(message.channel, "\n".join(lines))
-            except Exception as e:
-                await send_safe_message(message.channel, f"❌ 상태 조회 오류: {e}")
+        await send_safe_message(message.channel, "📦 `!상태`(sbo2 보유)는 sbo2 은퇴로 보관됐어요. 봇 상태는 키키 `!상태`·대시보드에서 봐 주세요.")
         return
 
     # ── !리나등록 / !리나등록해제 (대장 키움 수동매수 트레일링 알림) ──

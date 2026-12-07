@@ -2260,10 +2260,10 @@ class DayBot:
     # ============================================================
     def run(self):
         self._notify("🚀 [DAYBOT] 단타봇 가동", critical=True)
-        print(f"🚀 [DAYBOT] 단타봇 가동 | 기본 {BASE_MAX_POSITIONS}종목"
-              f"(+매수가능금액 {BONUS_SLOT_MIN_CASH:,}원 이상시 1종목 보너스) | "
-              f"익절+{TAKE_PROFIT_PCT}% 손절{STOP_LOSS_PCT}% | "
-              f"미익절 {HOLD_DAYS_LIMIT}일 경과시 강제청산 | "
+        # ★ 12-07 옛 단타 규칙(익절 +5%·손절 -3.5%·3일) 문구가 남아 있었음 → 12-03 단기 스윙 규칙으로
+        print(f"🚀 [DAYBOT] 단기 스윙 가동 | 스윙 {swing_pick.SLOTS}슬롯(반작용 {swing_pick.COUNTER_SLOTS} 고정) + 자사주 1슬롯 | "
+              f"종목당 {BUY_AMT_PER_SLOT:,}원 | +3% 추적 → +5% 30% 익절 → 고점 -4/-3% · 손절 -{swing_pick.STOP_PCT:g}% · "
+              f"최대 {swing_pick.HOLD_DAYS}거래일 | "
               f"신규매수 {BUY_START_TIME[:2]}:{BUY_START_TIME[2:]}~{NEW_BUY_END_TIME[:2]}:{NEW_BUY_END_TIME[2:]}")
         self._restore_state()
         self._apply_seed_amount(int(_read_state().get("seed_level") or 0))   # ★ 12-05 재시작해도 오른 계단 유지
