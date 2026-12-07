@@ -43,6 +43,13 @@ class T(unittest.TestCase):
         self.assertIn("쉼", U.report("2026-12-07", db))
         self.assertEqual(w.tick(datetime.datetime(2026, 12, 7, 15, 40)), [])  # 장 끝
 
+    def test_stale_baseline(self):
+        db = os.path.join(tempfile.mkdtemp(), "u.db")
+        c = U._conn(db)
+        c.execute("INSERT INTO ticks VALUES ('2026-12-07 09:00','QQQ',647.0,'2026-12-05 09:59')")   # 멈춘 금요일 값
+        c.execute("INSERT INTO ticks VALUES ('2026-12-07 10:01','QQQ',650.0,'2026-12-07 10:01')")
+        self.assertAlmostEqual(U.ret_from_open(c, "QQQ", "2026-12-07", 643.5), -1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

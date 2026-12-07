@@ -8,7 +8,7 @@ us_intraday_watch.py — 우리 장중 미국(23시간 거래)·아시아 흐름
     아시아 비교선 닛케이·대만 가권, 한국 KODEX200·코스닥150(한투) → intelligence/us_intraday.db (누가 먼저 움직였나 나중에 분석)
   · 우리 장 시작(09:00) 대비 미국 지수가 -1%면 "방어였을 것", -2%면 "쉼이었을 것" 알림 — ★ 관찰 모드: 날씨판은 안 바꿈
     (60일 검증: 장중 NQ -1% 7일 중 5일 코스피200 더 빠짐, 평균 -1.11% vs 평소 -0.61% · 표본 적음 → 1~2주 쌓고 대장 OK 뒤 실제 제어)
-  · 주 신호는 QQQ, 시세가 10분 넘게 멈춰 있으면(야간 거래 안 잡힘) NQ로 대신. QQQ로 울릴 땐 NQ도 -0.5% 이하여야(확인).
+  · 주 신호는 QQQ(★ 12-07 한투 미국 주간거래 BAQ — 10시쯤 열림), 시세가 20분 넘게 멈춰 있으면 NQ 선물(야후, 약 10분 지연)로 대신. QQQ로 울릴 땐 NQ도 -0.5% 이하여야(확인).
 키키(interface/kiki_system.us_watch_once)가 거래일에 부름.
 """
 import datetime
@@ -53,6 +53,35 @@ def fetch_yf(syms) -> dict:
     return out
 
 
+KIS_US = ("QQQ", "SMH")          # ★ 12-07 실측: 야후는 미국 야간 시세 없음 → 한투 미국 주간거래(BAQ, 10:00 KST쯤 열림)
+
+
+def fetch_kis_us(syms=KIS_US) -> dict:
+    """한투 해외시세 '주간거래'(EXCD=BAQ) — 거래량이 0이면(아직 안 열림) 안 넣음(금요일 종가로 기준점 잡히면 안 됨)."""
+    from kis_api import KisAPI, _get
+    a = KisAPI.for_quotes()
+    url = f"{a.base_url}/uapi/overseas-price/v1/quotations/price"
+    h = {"authorization": f"Bearer {a.token}", "appkey": a.appkey, "appsecret": a.secret, "tr_id": "HHDFS00000300"}
+    now, out = datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), {}
+    for s in syms:
+        try:
+            o = _get(url, headers=h, params={"AUTH": "", "EXCD": "BAQ", "SYMB": s}, timeout=10).json().get("output") or {}
+            if float(o.get("tvol") or 0) > 0 and float(o.get("last") or 0) > 0:
+                out[s] = (float(o["last"]), now)
+        except Exception:
+            continue
+    return out
+
+
+def _fetch_us_all() -> dict:
+    q = fetch_yf(list(US) + list(ASIA))
+    try:
+        q.update(fetch_kis_us())          # 한투 주간거래가 열려 있으면 QQQ·SMH는 이걸로(실시간)
+    except Exception as e:
+        print(f"⚠️ [장중 미국] 한투 주간거래 시세 오류: {e}")
+    return q
+
+
 def fetch_kr() -> dict:
     from kis_api import KisAPI
     api, out, now = KisAPI.for_quotes(), {}, datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -68,7 +97,9 @@ def fetch_kr() -> dict:
 
 def ret_from_open(conn, sym: str, day: str, price: float):
     """그날 09:00 이후 첫 기록 대비 %."""
-    r = conn.execute("SELECT price FROM ticks WHERE sym=? AND ts>=? ORDER BY ts LIMIT 1", (sym, f"{day} 09:00")).fetchone()
+    # ★ 12-07 기준점은 '오늘 09:00 이후 시세'인 첫 기록 — 멈춘 지난 시세(야후 QQQ 금요일 값)가 기준이 되면 안 됨
+    r = conn.execute("SELECT price FROM ticks WHERE sym=? AND ts>=? AND quote_ts>=? ORDER BY ts LIMIT 1",
+                     (sym, f"{day} 09:00", f"{day} 09:00")).fetchone()
     return None if not r or not r[0] else (price / r[0] - 1) * 100
 
 
@@ -101,7 +132,7 @@ def judge(rets: dict, fresh_main: bool) -> tuple:
 class Watch:
     def __init__(self, db: str = DB, fetch_us=None, fetch_k=None):
         self.db = db
-        self.fetch_us = fetch_us or (lambda: fetch_yf(list(US) + list(ASIA)))
+        self.fetch_us = fetch_us or _fetch_us_all
         self.fetch_k = fetch_k or fetch_kr
         self.sent = {}            # {(날짜, 레벨)}
         self.status_day = ""
