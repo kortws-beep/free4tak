@@ -334,14 +334,20 @@ class KiwoomAPI:
     # ============================================================
     # 계좌 잔고·매도 (2026-10-14 — 리나등록 자동 익절, lina_bot/manual_autosell.py)
     # ============================================================
-    def _post(self, path: str, api_id: str, body: dict) -> dict:
+    def _post(self, path: str, api_id: str, body: dict, next_key: str = None, with_next: bool = False):
         headers = {"authorization": f"Bearer {self.get_token()}", "api-id": api_id,
                    "Content-Type": "application/json;charset=UTF-8"}
         acnt = os.getenv("KIWOOM_CANO", "")
         if acnt:
             headers["acnt_no"] = acnt          # 루트 kiwoom.py 잔고 조회와 같은 방식
-        return requests.post(f"https://api.kiwoom.com/api/dostk/{path}", headers=headers,
-                             json=body, timeout=10).json()
+        if next_key:                           # ★ 12-07 다음 장(연속 조회)
+            headers.update({"cont-yn": "Y", "next-key": next_key})
+        r = requests.post(f"https://api.kiwoom.com/api/dostk/{path}", headers=headers, json=body, timeout=10)
+        if with_next:
+            hd = getattr(r, "headers", None) or {}
+            nk = hd.get("next-key", "") if hd.get("cont-yn") == "Y" else ""
+            return r.json(), nk
+        return r.json()
 
     def holdings(self) -> dict:
         """{종목코드: {"qty": 보유, "avail": 매도가능, "name", "credit": 그중 신용(융자) 매도가능}} — kt00018. 실패하면 {}.
@@ -350,9 +356,20 @@ class KiwoomAPI:
             body = {"qry_tp": "2", "dmst_stex_tp": "KRX"}
             if os.getenv("KIWOOM_CANO"):
                 body["acnt_no"] = os.getenv("KIWOOM_CANO")
-            res = self._post("acnt", "kt00018", body)
+            # ★ 12-07 대장 "온코닉 안 팔았어" — 잔고가 한 번에 30줄까지만 오고 나머지는 '다음 장'(cont-yn·next-key)인데
+            #   첫 장만 읽어서 31번째 종목(온코닉테라퓨틱스)을 '팔린 걸로' 오해해 리나 등록 자동 해제 → 다음 장까지 다 읽음
+            rows, nk = [], None
+            for _ in range(10):
+                res, nk = self._post("acnt", "kt00018", body, next_key=nk, with_next=True)
+                if str(res.get("return_code", "0")) not in ("0", ""):
+                    raise RuntimeError(str(res.get("return_msg", res))[:200])
+                rows += res.get("acnt_evlt_remn_indv_tot", []) or []
+                if not nk:
+                    break
+            else:
+                raise RuntimeError("잔고 다음 장이 10장 넘게 이어짐 — 판단 보류")
             out = {}
-            for s in res.get("acnt_evlt_remn_indv_tot", []) or []:
+            for s in rows:
                 code = str(s.get("stk_cd", "")).replace("A", "").strip()
                 def n(k):
                     try:
