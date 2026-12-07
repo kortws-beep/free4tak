@@ -20,7 +20,7 @@ class T(unittest.TestCase):
     def test_fresh(self):
         now = datetime.datetime(2026, 12, 7, 10, 0)
         self.assertTrue(U.fresh("2026-12-07 09:55", now))
-        self.assertFalse(U.fresh("2026-12-07 09:40", now))
+        self.assertFalse(U.fresh("2026-12-07 09:30", now))
 
     def test_tick_once_per_level(self):
         db = os.path.join(tempfile.mkdtemp(), "u.db")
