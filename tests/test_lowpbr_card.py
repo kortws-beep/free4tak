@@ -19,6 +19,12 @@ class T(unittest.TestCase):
         self.assertEqual((r["n"], r["total"], r["up"]), (3, 4, 2))
         self.assertTrue(r["top"][0]["hold"] and r["top"][2]["hold"] and not r["top"][1]["hold"])
         self.assertAlmostEqual(r["hold_avg"], 4.45)
+        # ★ 김태성 기준 — 고점 -40% & 이익 증가 → 통과(👀), 이익 감소는 빠짐
+        q2 = {"1": {"price": 60, "chg": 1.0}, "2": {"price": 40, "chg": 1.0}}
+        r2 = D.lowpbr_rows(rows, q2, hi={"1": 100, "2": 100}, fin={"1": {"op_diff": 10, "op_this": 50}, "2": {"op_diff": -5, "op_this": 5}})
+        self.assertEqual([x["name"] for x in r2["kim"]], ["한화"])
+        self.assertEqual(r2["kim"][0]["bucket"], "👀")
+        self.assertTrue(r2["kim_ready"])
 
 
 if __name__ == "__main__":

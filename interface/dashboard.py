@@ -583,23 +583,68 @@ def api_anchor_live():
 _LOWPBR_LIVE = {"t": 0.0, "data": None}
 
 
-def lowpbr_rows(rows: list, q: dict, top: int = 15) -> dict:
-    """★ 12-08 대장 '저PBR만 따로 모아 오늘의 후보에' — 질 좋은 저PBR 목록(low_pbr_watch) × 지금 등락 → 오른 순."""
+def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict = None) -> dict:
+    """★ 12-08 대장 '저PBR만 따로 모아 오늘의 후보에' — 질 좋은 저PBR 목록(low_pbr_watch) × 지금 등락 → 오른 순.
+    ★ 12-08 대장 '김태성 방식 가미' — 6개월 고점 대비(dd)·버킷(💎 -50%↓ 👀 -30~-50% 🌱)·올해 영업이익 증가(grow)를 붙임."""
+    import semi_pick
+    hi, fin = hi or {}, fin or {}
     out = []
     for code, name, pbr, mcap in rows:
         v = q.get(code) or {}
         if not v.get("price"):
             continue
+        h, f = hi.get(code), fin.get(code) or {}
+        dd = ((v["price"] / max(h, v["price"]) - 1) * 100) if h else None
         out.append({"code": code, "name": name, "pbr": pbr, "mcap": mcap, "chg": v.get("chg"),
-                    "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES})
+                    "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES,
+                    "dd": dd, "bucket": semi_pick.bucket(dd), "grow": semi_pick.grow_ok(f) if f else None,
+                    "op_diff": f.get("op_diff")})
     out.sort(key=lambda r: -(r["chg"] or 0))
     n = len(out)
-    return {"n": n, "total": len(rows), "up": sum(1 for r in out if (r["chg"] or 0) > 0),
+    kim = sorted([r for r in out if r["grow"] and r["dd"] is not None and r["dd"] <= semi_pick.WATCH_DD], key=lambda r: r["dd"])
+    return {"kim": kim[:10], "kim_ready": bool(hi and fin),
+            "n": n, "total": len(rows), "up": sum(1 for r in out if (r["chg"] or 0) > 0),
             "avg": (sum((r["chg"] or 0) for r in out) / n) if n else None, "top": out[:top],
             "hold_avg": (lambda h: sum(r["chg"] or 0 for r in h) / len(h) if h else None)([r for r in out if r["hold"]])}
 
 
 HOLDCO_NAMES = {"SK", "LG", "GS", "한화", "CJ", "LS", "HD현대", "HDC", "효성", "두산", "코오롱", "DL", "OCI", "SK스퀘어", "삼성물산"}
+
+
+_LOWPBR_KIM = {"day": "", "busy": False}
+
+
+def _lowpbr_kim(codes: list) -> tuple:
+    """김태성 기준 재료(6개월 수정주가 고점·네이버 재무) — semi_pick 하루 캐시 파일에서 읽고, 오늘 것이 없으면
+    뒤에서 한 번 채움(175종목 첫 계산 2~3분 — 그동안 카드는 등락만)."""
+    import json as _j
+    import threading as _th
+    import semi_pick
+    today = datetime.date.today().isoformat()
+
+    def _read(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = _j.load(f)
+            return d.get("data", {}) if d.get("date") == today else {}
+        except (OSError, ValueError):
+            return {}
+    hi, fin = _read(semi_pick.HIGH_CACHE), _read(semi_pick.FIN_CACHE)
+    missing = [c for c in codes if c not in hi or c not in fin]
+    if missing and not _LOWPBR_KIM["busy"] and _LOWPBR_KIM["day"] != today:
+        _LOWPBR_KIM.update(busy=True, day=today)
+
+        def fill():
+            try:
+                semi_pick.highs_adj(missing)
+                semi_pick.financials(missing)
+            except Exception as e:
+                print(f"⚠️ [저PBR 카드] 김태성 재료 채우기 실패: {e}")
+            finally:
+                _LOWPBR_KIM["busy"] = False
+                _LOWPBR_LIVE["t"] = 0          # 다 채우면 다음 요청에 바로 반영
+        _th.Thread(target=fill, daemon=True).start()
+    return {c: h for c, h in hi.items() if h}, fin
 
 
 @app.route("/api/lowpbr_live")
@@ -614,8 +659,10 @@ def api_lowpbr_live():
         mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
         try:
             rows = low_pbr_watch.current()
-            q = KisAPI.for_quotes().get_multi_price([r[0] for r in rows], pause=0.05, market=mk)
-            data = dict(lowpbr_rows(rows, q), session=label, at=datetime.datetime.now().strftime("%H:%M"))
+            codes = [r[0] for r in rows]
+            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk)
+            hi, fin = _lowpbr_kim(codes)
+            data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin), session=label, at=datetime.datetime.now().strftime("%H:%M"))
         except Exception as e:
             data = {"session": label, "err": str(e)[:200], "top": []}
         _LOWPBR_LIVE.update(t=now, data=data)
