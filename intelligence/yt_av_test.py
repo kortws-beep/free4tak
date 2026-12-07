@@ -204,7 +204,93 @@ def analyze(handle=HANDLE, day=None):
     return rep
 
 
+
+CARD_STEP = 5            # 초 — 방송 전체를 이 간격으로 훑음
+CARD_DIFF = 4.0          # 화면 아래 1/3이 이만큼 안 바뀌면 같은 장면(안 읽음)
+
+
+def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
+    """★ 12-07 대장 "정확한 추천은 이준호 SKT·김태윤 HD현대일렉 — 아직 부족" → 순서 뒤집기:
+    받아쓰기로 종목을 먼저 찾지 않고, 방송 전체를 step초마다 찍어 '화면 아래쪽이 바뀐 장면'만 사진 AI로 읽어
+    추천 카드(종목·매수·목표·손절·출연자)가 뜬 것만 추천으로. → [{stock, first, last, buy, target, stop, expert, n}]"""
+    import anthropic
+    from dotenv import load_dotenv
+    from PIL import Image, ImageChops, ImageStat
+    load_dotenv(os.path.join(_BASE, ".env"))
+    day = _day(day)
+    base = _base(handle, day)
+    meta = json.load(open(base + ".json", encoding="utf-8"))
+    t0 = datetime.datetime.fromisoformat(meta["start"])
+    fdir = base + "_scan"
+    os.makedirs(fdir, exist_ok=True)
+    if not os.listdir(fdir):
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "4", "-i", base + ".mp4", "-vf", f"fps=1/{step}",
+                        "-q:v", "3", os.path.join(fdir, "s%05d.jpg")], check=False)
+    files = sorted(os.listdir(fdir))
+    keep, prev = [], None
+    for i, fn in enumerate(files):
+        im = Image.open(os.path.join(fdir, fn)).convert("L")
+        w, h = im.size
+        low = im.crop((0, int(h * 0.62), w, h)).resize((96, 24))
+        if prev is not None and ImageStat.Stat(ImageChops.difference(low, prev)).mean[0] < CARD_DIFF:
+            continue
+        prev = low
+        keep.append((i * step, os.path.join(fdir, fn)))
+    print(f"사진 {len(files)}장 중 화면 아래가 바뀐 {len(keep)}장 읽기", flush=True)
+    client = anthropic.Anthropic()
+    tin = tout = 0
+    seen = {}
+    cdir = fdir + "_low"
+    os.makedirs(cdir, exist_ok=True)
+    def low(f):
+        # ★ 12-07 ② 비용: 추천 카드는 화면 아래 — 아래 45%만 잘라 읽음
+        cf = os.path.join(cdir, os.path.basename(f))
+        if not os.path.exists(cf):
+            im = Image.open(f)
+            w, h = im.size
+            im.crop((0, int(h * 0.55), w, h)).save(cf, quality=85)
+        try:
+            return read_frame(client, cf)
+        except Exception as e:
+            print(f"⚠️ {os.path.basename(f)} 읽기 실패: {e}")
+            return {}, 0, 0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:                    # ★ 12-07 709장 하나씩이면 30분 넘음 → 4장씩 동시
+        reads = list(ex.map(lambda tf: low(tf[1]), keep))
+    for (t, f), (d, a, b) in zip(keep, reads):
+        tin, tout = tin + a, tout + b
+        st = (d.get("stock") or "").strip() if isinstance(d.get("stock"), str) else ""
+        # ★ 12-07 ① 헛잡이(코나아이 — 차트 구석 글씨): 매수·목표·손절 중 2개 이상 있어야 추천 카드
+        if not st or sum(bool(d.get(k)) for k in ("buy", "target", "stop")) < 2:
+            continue
+        at = (t0 + datetime.timedelta(seconds=t)).strftime("%H:%M:%S")
+        r = seen.setdefault(st, {"stock": st, "first": at, "n": 0, "t": t})
+        r.update(last=at, n=r["n"] + 1)
+        for k in ("buy", "target", "stop", "expert"):
+            if d.get(k) and not r.get(k):
+                r[k] = d[k]
+    # ★ 12-07 ③ 출연자: 카드 장면 앞뒤 전체 화면(이름 자막)을 몇 장 더 읽음
+    for r in seen.values():
+        if r.get("expert"):
+            continue
+        for dt in (0, -10, 10, -20, 20):
+            i = (r["t"] + dt) // step
+            if not (0 <= i < len(files)):
+                continue
+            d, a, b = read_frame(client, os.path.join(fdir, files[i]))
+            tin, tout = tin + a, tout + b
+            if d.get("expert"):
+                r["expert"] = d["expert"]
+                break
+    cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
+    print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
+    out = sorted(seen.values(), key=lambda r: r["first"])
+    for r in out:
+        print(f"  🎯 {r['first']}~{r['last']} {r['stock']} · 매수 {r.get('buy')} · 목표 {r.get('target')} · 손절 {r.get('stop')}"
+              f" · 출연 {r.get('expert')} · 카드 {r['n']}장")
+    return out
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "analyze"
     args = sys.argv[2:]
-    {"record": record, "analyze": analyze}[what](*args)
+    {"record": record, "analyze": analyze, "cards": scan_cards}[what](*args)
