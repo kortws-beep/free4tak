@@ -580,6 +580,50 @@ def api_anchor_live():
     return r
 
 
+_LOWPBR_LIVE = {"t": 0.0, "data": None}
+
+
+def lowpbr_rows(rows: list, q: dict, top: int = 15) -> dict:
+    """★ 12-08 대장 '저PBR만 따로 모아 오늘의 후보에' — 질 좋은 저PBR 목록(low_pbr_watch) × 지금 등락 → 오른 순."""
+    out = []
+    for code, name, pbr, mcap in rows:
+        v = q.get(code) or {}
+        if not v.get("price"):
+            continue
+        out.append({"code": code, "name": name, "pbr": pbr, "mcap": mcap, "chg": v.get("chg"),
+                    "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES})
+    out.sort(key=lambda r: -(r["chg"] or 0))
+    n = len(out)
+    return {"n": n, "total": len(rows), "up": sum(1 for r in out if (r["chg"] or 0) > 0),
+            "avg": (sum((r["chg"] or 0) for r in out) / n) if n else None, "top": out[:top],
+            "hold_avg": (lambda h: sum(r["chg"] or 0 for r in h) / len(h) if h else None)([r for r in out if r["hold"]])}
+
+
+HOLDCO_NAMES = {"SK", "LG", "GS", "한화", "CJ", "LS", "HD현대", "HDC", "효성", "두산", "코오롱", "DL", "OCI", "SK스퀘어", "삼성물산"}
+
+
+@app.route("/api/lowpbr_live")
+def api_lowpbr_live():
+    """★ 12-08 🎯 오늘의 후보 '💰 저PBR' 카드 — 이틀째(12-07~08) 지주사·저PBR로 돈이 도는 흐름(대장 추정: 주가 누르기 방지).
+    질 좋은 저PBR 목록(intelligence/low_pbr_watch, 매주 갱신)의 지금 등락. 2분 캐시, 시세 전용 키."""
+    import time as _t
+    now = _t.time()
+    if _LOWPBR_LIVE["data"] is None or now - _LOWPBR_LIVE["t"] > 120:
+        import low_pbr_watch
+        from kis_api import KisAPI
+        mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
+        try:
+            rows = low_pbr_watch.current()
+            q = KisAPI.for_quotes().get_multi_price([r[0] for r in rows], pause=0.05, market=mk)
+            data = dict(lowpbr_rows(rows, q), session=label, at=datetime.datetime.now().strftime("%H:%M"))
+        except Exception as e:
+            data = {"session": label, "err": str(e)[:200], "top": []}
+        _LOWPBR_LIVE.update(t=now, data=data)
+    r = jsonify(_LOWPBR_LIVE["data"])
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/calendar")
 def calendar_page():
     """이벤트 달력 — 1년치 이벤트 + 미리 사기 창(2026-11-28)"""
