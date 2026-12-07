@@ -40,7 +40,9 @@ def fetch_yf(syms) -> dict:
     import yfinance as yf
     import pandas as pd
     out = {}
-    d = yf.download(list(syms), period="2d", interval="1m", prepost=True, progress=False, group_by="ticker")
+    # ★ 12-07 threads=False: 야후가 종목마다 새 스레드를 만들고 스레드마다 시간대 캐시 DB를 열어 안 닫음 →
+    #   키키가 매분 부르니 하루 만에 파일 1,024개 한도에 걸려 16:00 성적표까지 막혔음(Too many open files)
+    d = yf.download(list(syms), period="2d", interval="1m", prepost=True, progress=False, group_by="ticker", threads=False)
     for s in syms:
         try:
             c = d[s]["Close"] if isinstance(d.columns, pd.MultiIndex) else d["Close"]

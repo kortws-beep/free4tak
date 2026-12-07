@@ -190,7 +190,7 @@ async def evening_once():
 
 
 # ── ⑤ 장중 미국·아시아 흐름(관찰 모드) ─────────────────────────
-_USW = {"w": None}
+_USW = {"w": None, "ex": None}
 
 
 async def us_watch_once():
@@ -200,7 +200,11 @@ async def us_watch_once():
     import us_intraday_watch
     if _USW["w"] is None:
         _USW["w"] = us_intraday_watch.Watch()
-    for m in await asyncio.to_thread(_USW["w"].tick, now):
+    if _USW["ex"] is None:              # ★ 12-07 늘 같은 스레드 하나에서 — 야후 캐시 DB 연결이 스레드마다 새로 쌓이지 않게
+        import concurrent.futures
+        _USW["ex"] = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="us_watch")
+    msgs = await asyncio.get_running_loop().run_in_executor(_USW["ex"], _USW["w"].tick, now)
+    for m in msgs:
         await _send(m)
 
 
