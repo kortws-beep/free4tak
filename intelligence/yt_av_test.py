@@ -128,7 +128,7 @@ def grab_frames(video, times, fdir):
 PROMPT = """경제방송 화면 사진이야. 화면에 '글자로' 나온 추천 종목 정보만 읽어 줘(추측 금지, 말소리 모름).
 JSON 하나로만: {"stock": "종목명 또는 null", "buy": "매수가(진입가) 글자 그대로 또는 null",
 "target": "목표가 글자 그대로 또는 null", "stop": "손절가 글자 그대로 또는 null",
-"expert": "종목을 추천하는 전문가 이름(진행자·앵커·아나운서는 빼고, 직함 없이 이름만) 또는 null",
+"expert": "화면에 나온 출연자 이름 또는 null",
 "other": "그 밖의 핵심 글자(짧게) 또는 null"}"""
 
 
@@ -295,7 +295,9 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
             r["expert"] = youtube_count.norm_expert(r["expert"]) or r["expert"]
             continue
         mid = (r["t"] + r.get("t_last", r["t"])) // 2
-        for at_t in (r["t"], mid, r.get("t_last", r["t"]), r["t"] - 10, r["t"] + 10, r["t"] - 20, r.get("t_last", r["t"]) + 20):
+        # ★ 12-08 지시문에 '앵커 빼라'를 넣었더니 확신 없을 때 이름을 비워 SKT 김준호를 놓침 → 지시문은 그대로, 앵커는 norm_expert가 뺌
+        tl = r.get("t_last", r["t"])
+        for at_t in (r["t"], mid, tl, r["t"] - 10, tl + 10, r["t"] - 20, tl + 20, r["t"] - 30, tl + 30, r["t"] - 40, tl + 40):
             i = at_t // step
             if not (0 <= i < len(files)):
                 continue
