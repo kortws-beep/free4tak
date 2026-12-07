@@ -583,26 +583,41 @@ def api_anchor_live():
 _LOWPBR_LIVE = {"t": 0.0, "data": None}
 
 
-def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict = None) -> dict:
+def _lp_row(code, name, pbr, mcap, price, chg, hi, fin) -> dict:
+    import semi_pick
+    h, f = hi.get(code), fin.get(code) or {}
+    dd = ((price / max(h, price) - 1) * 100) if h else None
+    has_cons = f.get("op_diff") is not None
+    return {"code": code, "name": name, "pbr": pbr, "mcap": mcap, "chg": chg,
+            "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES,
+            "dd": dd, "bucket": semi_pick.bucket(dd),
+            # ★ 12-08 아라 1: 증권사 추정치(컨센서스)가 없으면 '감소'(📉)가 아니라 '모름'(None → 화면 ❓) — 통과는 안 시킴
+            "grow": semi_pick.grow_ok(f) if has_cons else None,
+            "op_diff": f.get("op_diff"), "q_yoy": f.get("q_yoy"), "q_label": f.get("q_label")}
+
+
+def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict = None, prev: dict = None,
+                codes_ready: bool = None) -> dict:
     """★ 12-08 대장 '저PBR만 따로 모아 오늘의 후보에' — 질 좋은 저PBR 목록(low_pbr_watch) × 지금 등락 → 오른 순.
     ★ 12-08 대장 '김태성 방식 가미' — 6개월 고점 대비(dd)·버킷(💎 -50%↓ 👀 -30~-50% 🌱)·올해 영업이익 증가(grow)를 붙임."""
     import semi_pick
     hi, fin = hi or {}, fin or {}
-    out = []
+    out, byc = [], {}
     for code, name, pbr, mcap in rows:
         v = q.get(code) or {}
         if not v.get("price"):
+            # ★ 12-08 아라 3-2: 프리장·애프터엔 NXT 없는 종목(36개)이 0원이라 빠졌음 → 등락 순위엔 빼되,
+            #   김태성 목록(고점·실적 기준)엔 전 거래일 종가로 넣음
+            if prev and prev.get(code):
+                byc[code] = _lp_row(code, name, pbr, mcap, prev[code], None, hi, fin)
             continue
-        h, f = hi.get(code), fin.get(code) or {}
-        dd = ((v["price"] / max(h, v["price"]) - 1) * 100) if h else None
-        out.append({"code": code, "name": name, "pbr": pbr, "mcap": mcap, "chg": v.get("chg"),
-                    "hold": any(k in (name or "") for k in ("홀딩스", "지주")) or name in HOLDCO_NAMES,
-                    "dd": dd, "bucket": semi_pick.bucket(dd), "grow": semi_pick.grow_ok(f) if f else None,
-                    "op_diff": f.get("op_diff")})
+        out.append(_lp_row(code, name, pbr, mcap, v["price"], v.get("chg"), hi, fin))
     out.sort(key=lambda r: -(r["chg"] or 0))
     n = len(out)
-    kim = sorted([r for r in out if r["grow"] and r["dd"] is not None and r["dd"] <= semi_pick.WATCH_DD], key=lambda r: r["dd"])
-    return {"kim": kim[:10], "kim_ready": bool(hi and fin),
+    pool = out + list(byc.values())
+    kim = sorted([r for r in pool if r["grow"] and r["dd"] is not None and r["dd"] <= semi_pick.WATCH_DD], key=lambda r: r["dd"])
+    nocons = sum(1 for r in pool if r["grow"] is None)
+    return {"kim": kim[:10], "kim_ready": bool(hi and fin) if codes_ready is None else codes_ready, "nocons": nocons,
             "n": n, "total": len(rows), "up": sum(1 for r in out if (r["chg"] or 0) > 0),
             "avg": (sum((r["chg"] or 0) for r in out) / n) if n else None, "top": out[:top],
             "hold_avg": (lambda h: sum(r["chg"] or 0 for r in h) / len(h) if h else None)([r for r in out if r["hold"]])}
@@ -631,8 +646,11 @@ def _lowpbr_kim(codes: list) -> tuple:
             return {}
     hi, fin = _read(semi_pick.HIGH_CACHE), _read(semi_pick.FIN_CACHE)
     missing = [c for c in codes if c not in hi or c not in fin]
-    if missing and not _LOWPBR_KIM["busy"] and _LOWPBR_KIM["day"] != today:
-        _LOWPBR_KIM.update(busy=True, day=today)
+    # ★ 12-08 아라 3-1: 하루 1회 잠금을 시작할 때 걸어 실패해도·월요일 목록이 바뀌어도 다시 안 채웠음 → 바쁘지 않으면 빠진 게 있을 때마다
+    #   (단, 연속 실패로 네이버를 두드리지 않게 5분 간격)
+    import time as _tm
+    if missing and not _LOWPBR_KIM["busy"] and _tm.time() - _LOWPBR_KIM.get("tried", 0) > 300:
+        _LOWPBR_KIM.update(busy=True, tried=_tm.time())
 
         def fill():
             try:
@@ -644,7 +662,7 @@ def _lowpbr_kim(codes: list) -> tuple:
                 _LOWPBR_KIM["busy"] = False
                 _LOWPBR_LIVE["t"] = 0          # 다 채우면 다음 요청에 바로 반영
         _th.Thread(target=fill, daemon=True).start()
-    return {c: h for c, h in hi.items() if h}, fin
+    return {c: h for c, h in hi.items() if h}, fin, not missing
 
 
 @app.route("/api/lowpbr_live")
@@ -661,8 +679,9 @@ def api_lowpbr_live():
             rows = low_pbr_watch.current()
             codes = [r[0] for r in rows]
             q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk)
-            hi, fin = _lowpbr_kim(codes)
-            data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin), session=label, at=datetime.datetime.now().strftime("%H:%M"))
+            hi, fin, ready = _lowpbr_kim(codes)
+            data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin, prev=low_pbr_watch.last_close(), codes_ready=ready),
+                        session=label, at=datetime.datetime.now().strftime("%H:%M"))
         except Exception as e:
             data = {"session": label, "err": str(e)[:200], "top": []}
         _LOWPBR_LIVE.update(t=now, data=data)

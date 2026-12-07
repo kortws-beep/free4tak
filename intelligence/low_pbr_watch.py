@@ -112,6 +112,14 @@ def current(db=None) -> list:
     return rows
 
 
+def last_close(db=None) -> dict:
+    """{code: 가장 최근 기록 종가} — 대시보드 저PBR 카드가 NXT 없는 종목을 프리장·애프터에 전 거래일 종가로 쓸 때(12-08)."""
+    c = _conn(db)
+    rows = c.execute("SELECT code, close FROM daily d WHERE date=(SELECT MAX(date) FROM daily d2 WHERE d2.code=d.code)").fetchall()
+    c.close()
+    return {code: cl for code, cl in rows if cl}
+
+
 def daily(today: str = None, fetch=profile, db=None) -> int:
     """목록 종목 오늘 종가·PBR + 주주환원 공시 기록."""
     today = today or datetime.date.today().isoformat()
@@ -129,8 +137,11 @@ def daily(today: str = None, fetch=profile, db=None) -> int:
             return code, None
     pbr0 = {c: p for c, _, p, _ in picks}
     c = _conn(db)
+    # ★ 12-08 아라 3-3: 기준 종가를 '맨 처음 기록한 날'로 잡아, 월요일에 PBR을 새로 받은 뒤에도 그 전 상승분이 한 번 더 곱해졌음
+    #   → 이번 주 목록을 만든 날(week) 이후 첫 기록 종가를 기준으로
+    week = c.execute("SELECT MAX(week) FROM picks").fetchone()[0] or ""
     first = {code: cl for code, cl in c.execute(
-        "SELECT code, close FROM daily WHERE date=(SELECT MIN(date) FROM daily d2 WHERE d2.code=daily.code)")}
+        "SELECT code, close FROM daily d WHERE date=(SELECT MIN(date) FROM daily d2 WHERE d2.code=d.code AND d2.date>=?)", (week,))}
     with cf.ThreadPoolExecutor(8) as ex:
         got = list(ex.map(one, [p[0] for p in picks]))
     n = 0

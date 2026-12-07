@@ -25,6 +25,11 @@ class T(unittest.TestCase):
         self.assertEqual([x["name"] for x in r2["kim"]], ["한화"])
         self.assertEqual(r2["kim"][0]["bucket"], "👀")
         self.assertTrue(r2["kim_ready"])
+        # ★ 12-08 아라 — 추정치 없으면 '모름'(None), 시세 없는 종목은 전일 종가로 김태성 목록에
+        r3 = D.lowpbr_rows(rows, {"1": {"price": 60, "chg": 1.0}}, hi={"1": 100, "4": 100},
+                           fin={"1": {"op_diff": None, "q_yoy": 30}, "4": {"op_diff": 3, "op_this": 9}}, prev={"4": 50})
+        self.assertIsNone(r3["top"][0]["grow"]); self.assertEqual(r3["nocons"], 1)
+        self.assertEqual([x["name"] for x in r3["kim"]], ["시세없음"])
 
 
 if __name__ == "__main__":
