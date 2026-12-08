@@ -77,6 +77,8 @@ def apply(board: dict, override: str = None, bots=None) -> list:
             out.append((bot, prev.get("state", "보통"), "오늘 대장 해제 유지(다시 계산해도 안 덮어씀)"))
             continue
         kw = {"weather": {"date": day, "state": word, "score": score, "label": label, "override": bool(override)}}
+        if override:                      # ★ 12-08 대장 — 해제 시각(daybot 해제 뒤 1시간 스윙 매수 창)
+            kw["weather"]["override_at"] = datetime.datetime.now().strftime("%H%M")
         did = action_for(bot, word)
         manual_pause = st.get("paused") and st.get("pause_reason") != PAUSE_REASON
         if word == "쉼":

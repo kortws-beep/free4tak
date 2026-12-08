@@ -283,6 +283,7 @@ MIN_ANALYSIS_CASH  = 500_000
 #   안 걸려 있었음 → 11-10·11-11 주문가능 46만이라 50만 하한에 막혀 조건 통과 종목(SDI·코리아써키트 등)을 조용히 못 삼.
 #   마지막 슬롯(하락장 1슬롯·고정금액 엔진 슬롯 포함)은 20만 이상이면 있는 만큼 산다.
 LAST_SLOT_MIN_CASH = 200_000
+RELEASE_WINDOW_MIN = 60        # ★ 12-08 대장: 날씨 해제 뒤 스윙 매수 창(분)
 BUY_ROUND_OVER = 0.30          # ★ 12-08 대장: 주 수는 목표 금액에 가장 가까운 쪽(반올림), 목표 초과는 30%까지
 
 # ★ 2026-10-01 대장 지정 — 대장이 daybot 보유종목을 HTS/MTS로 직접 매도할
@@ -766,8 +767,19 @@ class DayBot:
             self._do_sell(code, pos["qty"], act["reason"], current)
 
     def _swing_due(self, now_t: str) -> bool:
-        return (swing_pick.BUY_FROM <= now_t < swing_pick.BUY_UNTIL
+        return ((swing_pick.BUY_FROM <= now_t < swing_pick.BUY_UNTIL or self._release_window(now_t))
                 and time.time() - self._sw.get("ts", 0) >= 60)
+
+    @staticmethod
+    def _release_window(now_t: str, state: dict = None) -> bool:
+        """★ 12-08 대장 "날씨 해제하면 1시간 정도 사는 시간을 주는 것도 아침 1시간과 같은 효과" — 오늘 대장이 `!날씨해제`한
+        시각부터 RELEASE_WINDOW_MIN분 동안 스윙 매수 창을 다시 엶(15:20 이후는 안 엶 — 다음 날 갭을 바로 안게 됨)."""
+        w = ((state if state is not None else _read_state()) or {}).get("weather") or {}
+        at = w.get("override_at")
+        if not (w.get("override") and at and w.get("date") == today_str()):
+            return False
+        end = (datetime.datetime.strptime(at, "%H%M") + datetime.timedelta(minutes=RELEASE_WINDOW_MIN)).strftime("%H%M")
+        return at <= now_t[:4] < min(end, "1520")
 
     def _apply_seed_amount(self, level: int):
         """★ 12-05 대장 시드 계단 — 종목당 금액(BUY_AMT_PER_SLOT)·방어 금액(DOWN_AMOUNT, 환경변수로 안 정했을 때) 갱신."""
@@ -862,7 +874,8 @@ class DayBot:
                     continue
                 self.code_name_map.setdefault(code, name)
                 ok = self._do_buy(code, name, price, swing_pick.TAG, amount_cap=amount)
-                self.db.log_candidate(code, name, f"swing_{src}", price, 0.0, bought=ok,
+                rel = not (swing_pick.BUY_FROM <= now_hhmm() < swing_pick.BUY_UNTIL)   # ★ 12-08 해제 뒤 1시간 창에서 산 것(따로 평가)
+                self.db.log_candidate(code, name, f"swing_{src}" + ("_rel" if rel else ""), price, 0.0, bought=ok,
                                       skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
                 if not ok and getattr(self, "_last_buy_fail", "").startswith("현금부족"):
                     # ★ 12-04 버그: 현금부족 실패도 '오늘 시도함'으로 남겨, 그 뒤 대장이 판 돈이 들어와도 그 후보를 다시 안 샀음
@@ -873,9 +886,12 @@ class DayBot:
                     with self._positions_lock:
                         if code in self.positions:
                             self.positions[code]["swing_src"] = src
+                            if rel:
+                                self.positions[code]["swing_release"] = True
                     held.add(code)
                     bought += 1
-                    self._notify(f"🔁 [daybot] 스윙 매수 {name}({code}) — {swing_pick.SRC_LABEL[src]} 후보 · "
+                    self._notify(f"🔁 [daybot] 스윙 매수 {name}({code}) — {swing_pick.SRC_LABEL[src]} 후보"
+                                 + (" (날씨 해제 뒤 1시간 창)" if rel else "") + " · "
                                  f"+{swing_pick.START_PCT:g}% 추적 → +{swing_pick.TP1_PCT:g}% 30% 익절 → 고점 -{swing_pick.TRAIL1_PCT:g}/-{swing_pick.TRAIL2_PCT:g}% · "
                                  f"손절 -{swing_pick.STOP_PCT:g}% · 최대 {swing_pick.HOLD_DAYS}거래일", critical=True)
                     if down:
