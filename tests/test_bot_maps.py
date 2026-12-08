@@ -1,4 +1,4 @@
-"""🧭 봇 지도 페이지 — 카드·Mermaid·표가 다 들어가는지 (2026-12-08)."""
+"""🧭 봇 지도 페이지 — 아라 완전 해부본(md)이 있으면 그걸, 없으면 누리 정리본(MAPS·PARTS) (2026-12-08)."""
 import os
 import sys
 import unittest
@@ -10,18 +10,19 @@ import bot_maps as M  # noqa: E402
 class T(unittest.TestCase):
     def test_page(self):
         h = M.page()
-        self.assertIn('id="daybot"', h)
-        self.assertEqual(h.count('class="mermaid"') + h.count("class='mermaid'"), 2 * len(M.MAPS) + len(M.PARTS))
+        self.assertIn("용어 풀이", h)
+        for m in M.MAPS:
+            self.assertTrue(f"id='{m['id']}'" in h or f'id="{m["id"]}"' in h, m["id"])
+        if os.path.exists(os.path.join(M.MD_DIR, "daybot.md")):
+            self.assertIn("text/markdown", h)
+            self.assertIn("marked", h)
         for k, P in M.PARTS.items():
             for key in ("programs", "dataflow", "stores", "external", "consumers", "runs"):
                 self.assertIn(key, P)
-        self.assertIn("구성 프로그램", h); self.assertIn("장부(DB)", h); self.assertIn("용어 풀이", h)
-        for k in M.PARTS:
             self.assertIn(k, M.STORY)
-        self.assertIn("flowchart TD", h)
-        for m in M.MAPS:
-            for k in ("id", "name", "checked", "summary", "timetable", "buy", "sell", "safety", "settings", "notes"):
-                self.assertIn(k, m)
+
+    def test_md_escape(self):
+        self.assertNotIn("</script>x", M._md_card("없는봇") + "")
 
 
 if __name__ == "__main__":

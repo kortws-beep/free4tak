@@ -413,9 +413,27 @@ def _parts_html(bid: str) -> str:
             f"<h3>⚙️ 실행·감시(어떻게 켜지고, 쓰러지면 누가 깨우나)</h3><table>{rn}</table>")
 
 
+MD_DIR = __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))), "docs", "botmaps")
+
+
+def _md_card(bid: str) -> str:
+    """★ 12-08 아라가 쓴 '완전 해부' 지도(docs/botmaps/<봇>.md, 누리 검수본)가 있으면 그걸 그대로 보여 줌(화면에서 Markdown → 표·그림)."""
+    import os
+    p = os.path.join(MD_DIR, f"{bid}.md")
+    if not os.path.exists(p):
+        return ""
+    md = open(p, encoding="utf-8").read().replace("</script", "<\\/script")
+    return (f"<div class='card md' id='{bid}'><div class='small'>아라 작성 · 누리 검수 · 원본 docs/botmaps/{bid}.md</div>"
+            f"<div class='mdbody'></div><script type='text/markdown'>{md}</script></div>")
+
+
 def page() -> str:
     cards = []
     for m in MAPS:
+        mdc = _md_card(m["id"])
+        if mdc:
+            cards.append(mdc)
+            continue
         tt = "".join(f"<tr><td>{_h.escape(t)}</td><td>{_h.escape(d)}</td></tr>" for t, d in m["timetable"])
         sf = "".join(f"<li>{_h.escape(x)}</li>" for x in m["safety"])
         st = "".join(f"<tr><td>{_h.escape(a)}</td><td>{_h.escape(b)}</td><td class='small'>{_h.escape(c)}</td></tr>"
@@ -443,10 +461,23 @@ HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
  table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
  th{color:var(--sub);font-weight:500;font-size:11px}.small{font-size:11px;color:var(--sub)}p{font-size:13px;line-height:1.5}
  ul{font-size:13px;padding-left:18px}code{font-size:12px;color:#93c5fd}ol.story{font-size:14px;line-height:1.7;padding-left:20px}ol.story li{margin:4px 0}
- details summary{cursor:pointer;font-size:14px}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
+ details summary{cursor:pointer;font-size:14px}
+ .mdbody{font-size:13px;line-height:1.6}.mdbody h1{font-size:18px}.mdbody h2{font-size:16px;margin-top:18px;border-bottom:1px solid var(--bd);padding-bottom:4px}
+ .mdbody h3{font-size:14px}.mdbody table{display:block;overflow-x:auto}.mdbody blockquote{border-left:3px solid #3b82f6;margin:8px 0;padding:2px 10px;color:var(--sub)}
+ .mdbody code{background:#0b0d14;padding:1px 4px;border-radius:4px}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
 </style></head><body>
 <h1>🧭 봇 지도</h1><div class="small">아라 작성 → 누리 코드 대조 검수 → 게시 · 완료 daybot·sbot → 다음 키키 → 리나·산야 → 기타</div>
 __CARDS__
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
-<script>mermaid.initialize({startOnLoad:true, theme:'default', flowchart:{useMaxWidth:true}});</script>
+<script>
+document.querySelectorAll('.card.md').forEach(c=>{
+  // 한글 바로 앞뒤의 **굵게**를 marked가 못 알아보는 경우(…)**를) → 미리 <b>로
+  const src=c.querySelector('script[type="text/markdown"]').textContent.replace(/\*\*([^*\n]+?)\*\*/g,'<b>$1</b>');
+  c.querySelector('.mdbody').innerHTML=marked.parse(src);
+  c.querySelectorAll('pre code.language-mermaid').forEach(code=>{
+    const pre=document.createElement('pre');pre.className='mermaid';pre.textContent=code.textContent;code.parentElement.replaceWith(pre);});
+});
+mermaid.initialize({startOnLoad:true, theme:'default', flowchart:{useMaxWidth:true}});
+</script>
 </body></html>"""
