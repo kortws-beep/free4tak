@@ -359,6 +359,7 @@ BUY_SYNC_GUARD_SEC = 90
 SELL_SYNC_GUARD_SEC = 300
 POSITION_META_KEYS = ("buy_date", "target_amount")   # ★ 12-06 잔고 동기화 때 이어 붙일 봇 메모 칸(잔고 응답엔 없음)
 PENDING_SELL_SEC = 120     # ★ 12-06 프리장·애프터장 지정가 매도 — 이 시간 안 다 안 팔리면 남은 주문 취소하고 다시
+PENDING_SELL_SEC_REGULAR = 300   # ★ 12-08 정규장 시장가도 체결 확인 뒤 기록 — VI(단일가 2분)를 넘겨 기다림, 그래도 안 팔리면(하한가 등) 취소 후 다시
 # ★ 2026-10-06: 휴장/장외 대기를 300초로 자면 하트비트 워치독 기준(300초
 #   무갱신)과 맞물려 가끔 재시작당함 — 기준보다 충분히 짧게.
 IDLE_SLEEP_SEC = 60
@@ -866,20 +867,21 @@ class SBot:
             return False
         # ★ 12-06 아라 검토(1-1): 프리장·애프터장은 지정가라 안 팔릴 수 있음 — 예전엔 접수 즉시 '매도'로 기록해 미체결이면
         #   가짜 매도 기록이 남고 걸린 주문이 잔고를 묶었음 → '체결 대기'로 두고 잔고로 체결 확인 뒤 기록, 2분 안 미체결이면 취소.
-        if _t < "0900" or _t >= "1530":
-            if not hasattr(self, "_pending_sells"):
-                self._pending_sells = {}
-            o = getattr(self.api, "last_sell_order", None) or {}
-            o = o if o.get("code") == code else {}
-            self._pending_sells[code] = {
-                "ts": time.time(), "qty": int(qty), "reason": reason, "price": float(sell_price),
-                "orgno": o.get("orgno", ""), "odno": o.get("odno", ""), "excg": o.get("excg"),
-                "held": int(self.positions.get(code, {}).get("qty", 0) or 0),
-                "tracker": dict(self.peak_tracker.get(code, {})),
-            }
-            print(f"📤 [SWING] {self._name(code)}({code}) {reason} 지정가 매도 접수 {qty}주 — 체결 확인 뒤 기록")
-            return True
-        return self._book_sell(code, qty, reason, sell_price)
+        # ★ 12-08 대장·누리: 정규장 시장가도 '접수 = 팔림'으로 바로 기록했는데, 서진시스템 익절(14:42)이 VI로 약 1분 체결이
+        #   늦었음 — 하한가 잠김·거부면 가짜 매도 기록이 남고 감시가 끊김 → 모든 시간대 '체결 확인 뒤 기록'(정규장은 5분 기다림)
+        if not hasattr(self, "_pending_sells"):
+            self._pending_sells = {}
+        o = getattr(self.api, "last_sell_order", None) or {}
+        o = o if o.get("code") == code else {}
+        self._pending_sells[code] = {
+            "ts": time.time(), "qty": int(qty), "reason": reason, "price": float(sell_price),
+            "orgno": o.get("orgno", ""), "odno": o.get("odno", ""), "excg": o.get("excg"),
+            "held": int(self.positions.get(code, {}).get("qty", 0) or 0),
+            "tracker": dict(self.peak_tracker.get(code, {})),
+            "ttl": PENDING_SELL_SEC_REGULAR if "0900" <= _t < "1530" else PENDING_SELL_SEC,
+        }
+        print(f"📤 [SWING] {self._name(code)}({code}) {reason} {'시장가' if '0900' <= _t < '1530' else '지정가'} 매도 접수 {qty}주 — 체결 확인 뒤 기록")
+        return True
 
     def _settle_pending_sells(self, new_pos: dict):
         """★ 12-06 프리장·애프터장 지정가 매도 체결 확인(잔고 동기화 때마다, 수동매도 감지보다 먼저).
@@ -891,7 +893,7 @@ class SBot:
                 self._pending_sells.pop(code, None)
                 self._book_sell(code, p["qty"], p["reason"], p["price"])
                 continue
-            if time.time() - p["ts"] < PENDING_SELL_SEC:
+            if time.time() - p["ts"] < p.get("ttl", PENDING_SELL_SEC):
                 continue
             self._pending_sells.pop(code, None)
             cancelled = bool(p.get("odno")) and self.api.cancel_order(p["orgno"], p["odno"], code, p["qty"] - sold, excg=p.get("excg"))
@@ -899,7 +901,7 @@ class SBot:
                 self._book_sell(code, sold, f"{p['reason']}(일부 체결 {sold}/{p['qty']}주)", p["price"])
             if code in self.positions and p.get("tracker") and code not in self.peak_tracker:
                 self.peak_tracker[code] = p["tracker"]
-            print(f"⏳ [SWING] {self._name(code)}({code}) 지정가 매도 {PENDING_SELL_SEC}초 미체결 — "
+            print(f"⏳ [SWING] {self._name(code)}({code}) 매도 {p.get('ttl', PENDING_SELL_SEC)}초 미체결 — "
                   f"{'남은 주문 취소' if cancelled else '취소 못 함(주문번호 없음·이미 처리)'}, 다음 루프에 새 가격으로 다시")
 
     def _book_sell(self, code: str, qty: int, reason: str, sell_price: float) -> bool:

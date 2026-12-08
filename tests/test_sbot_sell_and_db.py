@@ -488,11 +488,18 @@ class PendingExtSell(unittest.TestCase):
         self.assertEqual(b.api.cancels[-1][2], 4)                                    # 남은 4주만 취소
         self.assertEqual(b.positions["E"]["qty"], 4)
 
-    def test_regular_hours_books_immediately(self):
+    def test_regular_hours_also_waits_for_fill(self):
+        """★ 12-08 정규장 시장가도 체결 확인 뒤 기록(VI·하한가 대비), 5분까지 기다림."""
         sbot.now_hhmm = lambda: "1000"
         b = self.b
         b._do_sell("E", 10, "트레일링", 1000)
-        self.assertEqual(b._pending_sells, {}); self.assertNotIn("E", b.positions)
+        self.assertIn("E", b._pending_sells); self.assertIn("E", b.positions)
+        self.assertEqual(b._pending_sells["E"]["ttl"], sbot.PENDING_SELL_SEC_REGULAR)
+        b._pending_sells["E"]["ts"] -= sbot.PENDING_SELL_SEC + 1                     # 2분 지나도(VI 단일가) 아직 안 취소
+        b._settle_pending_sells({"E": {"qty": 10}})
+        self.assertIn("E", b._pending_sells)
+        b._settle_pending_sells({})                                                  # 체결되면 기록
+        self.assertNotIn("E", b.positions)
 
 
 class SbotDBVoidUpdate(unittest.TestCase):
