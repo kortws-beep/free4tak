@@ -22,6 +22,10 @@ class T(unittest.TestCase):
         self.assertEqual(A.attribute(F("20261204", "090500", "sell", "B", 1, 1, "2"), bot, lina)[0], "lina")
         self.assertEqual(A.attribute(F("20261204", "090500", "sell", "A", 1, 1, "3"), bot, lina)[0], "manual")   # 방향 다름
         self.assertEqual(A.attribute(F("20261204", "120000", "buy", "A", 1, 1, "4"), bot, lina)[0], "manual")    # 시각 멂
+        # ★ 12-08 한 봇 기록은 한 체결에만(SK스퀘어 — 봇 1주 뒤 10분 뒤 대장 1주)
+        used = set()
+        self.assertEqual(A.attribute(F("20261204", "090500", "buy", "A", 1, 1, "5"), bot, lina, used)[0], "bot")
+        self.assertEqual(A.attribute(F("20261204", "091000", "buy", "A", 1, 1, "6"), bot, lina, used)[0], "manual")
 
     def test_fifo(self):
         db = os.path.join(tempfile.mkdtemp(), "l.db")

@@ -146,11 +146,22 @@ def _lina_events(acct: str, start: datetime.datetime, db: str = None):
     return ev
 
 
-def attribute(f: dict, bot_ev: list, lina_ev: list) -> tuple:
+def attribute(f: dict, bot_ev: list, lina_ev: list, used: set = None) -> tuple:
+    """★ 12-08: 봇 기록 하나가 체결 여러 건에 붙던 것(SK스퀘어 11:23 봇 1주 매수 뒤 11:33 대장 1주가 '봇'으로) →
+    used(이미 짝지은 봇 기록 번호)를 넘기면 한 기록은 한 체결에만, 시각이 가장 가까운 것부터."""
     t = _ts(f)
-    for side, code, et, note in bot_ev:
+    best = None
+    for i, (side, code, et, note) in enumerate(bot_ev):
+        if used is not None and i in used:
+            continue
         if side == f["side"] and code == f["code"] and BOT_WIN[0] <= (et - t).total_seconds() <= BOT_WIN[1]:
-            return "bot", note
+            d = abs((et - t).total_seconds())
+            if best is None or d < best[0]:
+                best = (d, i, note)
+    if best:
+        if used is not None:
+            used.add(best[1])
+        return "bot", best[2]
     for side, code, et, note in lina_ev:
         if side == f["side"] and code == f["code"] and LINA_WIN[0] <= (et - t).total_seconds() <= LINA_WIN[1]:
             return "lina", note
@@ -167,8 +178,9 @@ def sync(acct: str, days: int = 7, api=None, db: str = None, today: datetime.dat
     lina_ev = _lina_events(acct, t0, db)
     c = _conn(db)
     now = datetime.datetime.now().isoformat(timespec="seconds")
-    for f in fills:
-        actor, why = attribute(f, bot_ev, lina_ev)
+    used = set()
+    for f in sorted(fills, key=lambda x: (x["ord_dt"], x["ord_tmd"])):
+        actor, why = attribute(f, bot_ev, lina_ev, used)
         c.execute("INSERT OR REPLACE INTO fills VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (acct, f["ord_dt"], f["ord_tmd"], f["odno"], f["side"], f["code"], f["name"], f["qty"],
                    f["price"], f["amount"], actor, why, now))
