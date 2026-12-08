@@ -19,7 +19,7 @@ dashboard.py — 영암9 통합 대시보드 (Flask + 모바일)
   - 일일 손실 한도 설정
   - /lina — 리나 등록종목 모바일 보기 + 전량 매도/해제 버튼(PIN)(2026-10-20)
   - /feed — 키키·리나·산야 메시지 모아보기(2026-10-20)
-  - /bots — 봇 기능 지도 + 변경 이력(docs/CHANGELOG_KO.md)(2026-10-22) · 세 화면 위쪽 탭으로 오감
+  - /bots — 🧭 봇 지도(docs/botmaps) + 변경 이력(docs/CHANGELOG_KO.md)(2026-10-22, 12-09 합침) · 세 화면 위쪽 탭으로 오감
   - /weather — 자금시장 날씨판(키키 관제 태세·층별 이유·분야 날씨·이벤트·최근 기록)(2026-11-17)
 ================================================================
 """
@@ -468,9 +468,12 @@ def feed_page():
 
 @app.route("/bots")
 def bots_page():
-    """봇 기능 지도 + 변경 이력(2026-10-22)"""
+    """🧭 봇 지도 + 변경 이력(2026-10-22, 12-09 지도와 합침)"""
     import bot_overview
-    return bot_overview.HTML
+    from flask import make_response
+    r = make_response(bot_overview.page())
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
 @app.route("/api/bots")
@@ -724,13 +727,9 @@ def api_lowpbr_live():
 
 @app.route("/botmap")
 def botmap_page():
-    """★ 12-08 🧭 봇 지도 — 아라 작성·누리 검수(interface/bot_maps.py)."""
-    import bot_maps
-    import bot_overview
-    from flask import make_response
-    r = make_response(bot_maps.page().replace("<body>", "<body>" + bot_overview.NAV, 1))
-    r.headers["Cache-Control"] = "no-store"
-    return r
+    """★ 12-08 🧭 봇 지도 → 12-09 /bots 첫 탭으로 합침(예전 주소는 그리로 보냄)."""
+    from flask import redirect
+    return redirect("bots")
 
 
 @app.route("/calendar")

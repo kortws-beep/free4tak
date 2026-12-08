@@ -1,5 +1,5 @@
 """
-bot_maps.py — 🧭 봇 지도(대시보드 /botmap) (2026-12-08, 대장 "각 봇 지도 — 아라가 그리고 누리가 검수")
+bot_maps.py — 🧭 봇 지도(대시보드 /bots 첫 탭 · 12-09 합침, 예전 /botmap은 그리로) (2026-12-08, 대장 "각 봇 지도 — 아라가 그리고 누리가 검수")
 ================================================================
 [이 파일이 하는 일 — 비개발자용 설명]
 봇마다 '이 봇에 연결된 모든 것'을 한 장으로(★ 12-08 대장 "흐름도만으론 지도 아님 — 연결된 모든 프로그램·데이터 흐름·DB·외부 데이터"):
@@ -427,7 +427,8 @@ def _md_card(bid: str) -> str:
             f"<div class='mdbody'></div><script type='text/markdown'>{md}</script></div>")
 
 
-def page() -> str:
+def cards_html() -> str:
+    """용어 풀이 + 봇별 지도 카드(★ 12-09 /bots 화면 '🧭 지도' 탭에도 그대로 끼움)."""
     cards = []
     for m in MAPS:
         mdc = _md_card(m["id"])
@@ -448,15 +449,16 @@ def page() -> str:
 <h3>🛡️ 안전장치</h3><ul>{sf}</ul>
 <h3>⚙️ 설정값</h3><table><tr><th>항목</th><th>값</th><th>코드</th></tr>{st}</table>
 <div class="small" style="margin-top:6px">📝 {_h.escape(m['notes'])}</div></div>""")
-    return HTML.replace("__CARDS__", _glossary_html() + "".join(cards))
+    return _glossary_html() + "".join(cards)
 
 
-HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#0f1117"><title>봇 지도</title>
-<style>
- :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8}
- *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
- h1{font-size:18px;margin:6px 0 8px}h2{font-size:16px;margin:0 0 4px}h3{font-size:14px;margin:14px 0 6px}
+def page() -> str:
+    return HTML.replace("__CSS__", CSS).replace("__CARDS__", cards_html()).replace("__SCRIPTS__", SCRIPTS + "<script>renderMaps()</script>")
+
+
+# ★ 12-09 /bots 탭에 끼울 때도 같이 쓰려고 스타일·스크립트를 따로 둠
+CSS = """
+ h2{font-size:16px;margin:0 0 4px}h3{font-size:14px;margin:14px 0 6px}
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:10px 0}
  table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
  th{color:var(--sub);font-weight:500;font-size:11px}.small{font-size:11px;color:var(--sub)}p{font-size:13px;line-height:1.5}
@@ -465,19 +467,35 @@ HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
  .mdbody{font-size:13px;line-height:1.6}.mdbody h1{font-size:18px}.mdbody h2{font-size:16px;margin-top:18px;border-bottom:1px solid var(--bd);padding-bottom:4px}
  .mdbody h3{font-size:14px}.mdbody table{display:block;overflow-x:auto}.mdbody blockquote{border-left:3px solid #3b82f6;margin:8px 0;padding:2px 10px;color:var(--sub)}
  .mdbody code{background:#0b0d14;padding:1px 4px;border-radius:4px}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
-</style></head><body>
-<h1>🧭 봇 지도</h1><div class="small">아라 작성 → 누리 코드 대조 검수 → 게시 · 완료 daybot·sbot → 다음 키키 → 리나·산야 → 기타</div>
-__CARDS__
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+"""
+
+# 숨은 탭 안에서 mermaid가 그리면 크기가 0으로 깨짐 → 지도 탭이 보일 때 한 번만 그림(renderMaps)
+SCRIPTS = """<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script>
-document.querySelectorAll('.card.md').forEach(c=>{
+let __mapsDone=false;
+function renderMaps(){if(__mapsDone||!window.marked||!window.mermaid)return;__mapsDone=true;
+ document.querySelectorAll('.card.md').forEach(c=>{
   // 한글 바로 앞뒤의 **굵게**를 marked가 못 알아보는 경우(…)**를) → 미리 <b>로
   const src=c.querySelector('script[type="text/markdown"]').textContent.replace(/\\*\\*([^*`|]+?)\\*\\*/g,'<b>$1</b>');
   c.querySelector('.mdbody').innerHTML=marked.parse(src);
   c.querySelectorAll('pre code.language-mermaid').forEach(code=>{
     const pre=document.createElement('pre');pre.className='mermaid';pre.textContent=code.textContent;code.parentElement.replaceWith(pre);});
-});
-mermaid.initialize({startOnLoad:true, theme:'default', flowchart:{useMaxWidth:true}});
-</script>
+ });
+ mermaid.initialize({startOnLoad:false, theme:'default', flowchart:{useMaxWidth:true}});
+ mermaid.run({querySelector:'pre.mermaid'});
+}
+</script>"""
+
+
+HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="theme-color" content="#0f1117"><title>봇 지도</title>
+<style>
+ :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
+ h1{font-size:18px;margin:6px 0 8px}__CSS__
+</style></head><body>
+<h1>🧭 봇 지도</h1>
+__CARDS__
+__SCRIPTS__
 </body></html>"""

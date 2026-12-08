@@ -35,6 +35,21 @@ class Overview(unittest.TestCase):
             self.assertIn(f'href="{p}"', B.NAV)
         h = B.engines_html()
         self.assertIn("tab(3);", h); self.assertIn("🏁 엔진 대항전</h1>", h)
+        self.assertNotIn("__MAP", h)
+        self.assertIn('<div class="tabs" style="display:none">', h)
+
+    def test_merged_page(self):
+        """★ 12-09 대장: 기능 자리에 지도, 옆에 변경 이력, 대항전 탭은 뺌(/engines 따로)."""
+        h = B.page()
+        self.assertNotIn("__MAP", h)
+        self.assertIn("🧭 지도</button>", h); self.assertIn("📜 변경 이력</button>", h)
+        self.assertNotIn("🗺️ 기능", h)
+        self.assertIn('id="t3" style="display:none"', h)
+        self.assertIn("renderMaps", h); self.assertIn("text/markdown", h)
+        self.assertIn("href='#daybot'>⚡ daybot</a>", h); self.assertIn("href='#sbot'>🤖 sbot</a>", h)
+        self.assertIn("id='lina'", h)                    # 지도 아직 없는 봇은 예전 기능 목록(지도 준비 중)
+        self.assertNotIn("id='cbot'", h)                 # 접은 봇은 안 띄움
+        self.assertNotIn('href="botmap"', B.NAV)         # 메뉴는 하나로
 
 
 if __name__ == "__main__":

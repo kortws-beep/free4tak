@@ -1,11 +1,15 @@
 """
-bot_overview.py — 우리 봇 기능 지도 + 변경 이력 (대시보드 /bots, 2026-10-22 대장 요청)
+bot_overview.py — 🧭 봇 지도 + 변경 이력 (대시보드 /bots, 2026-10-22 대장 요청 · 12-09 지도와 합침)
 ================================================================
 [이 파일이 하는 일 — 비개발자용 설명]
 대장: "봇들에 어떤 기능이 붙어 있는지 정리 — 그래야 활용도 하고 추가할 것도 안다. 이후 변동 이력도.
        기존 두 화면(/lina, /feed)과 왔다 갔다 할 수 있게."
 → 기능 지도(INVENTORY)는 이 파일에 직접 적음 — 기능이 바뀌면 같이 고침(★ 날짜가 최근 7일이면 🆕).
    변경 이력은 docs/CHANGELOG_KO.md(odt 변경이력과 같은 한글 문장)를 읽고, 개발 기록(git)은 접어서 같이 보여줌.
+★ 12-09 대장: "봇 기능과 지도를 합치고, 기능 자리에 지도 · 옆에 변경 이력 · 대항전은 따로 있으니 빼자"
+   → 첫 탭 = 🧭 지도(interface/bot_maps.py, 아라 작성·누리 검수 docs/botmaps/<봇>.md). 지도가 아직 없는 봇은
+   아래 INVENTORY(예전 기능 목록)를 '지도 준비 중'으로 접어서 보여 줌 — 지도가 생기면 그 봇 INVENTORY는 지워도 됨.
+   봇이 바뀌면 지도(docs/botmaps)도 같이 고침. 대항전은 /engines 따로.
 접속: http://100.81.218.118:5000/bots
 """
 import os
@@ -125,7 +129,7 @@ INVENTORY = [
             ("/ 봇 합산 손익·포지션·긴급 전봇 중단", ""),
             ("/lina 리나 등록종목 + 매도선 + 전량 매도·해제(PIN)", "2026-10-20"),
             ("/feed 키키·리나·산야 메시지 모아보기", "2026-10-20"),
-            ("/bots 이 화면 — 기능 지도 + 변경 이력", "2026-10-22"),
+            ("/bots 이 화면 — 🧭 봇 지도(아라 작성·누리 검수) + 변경 이력 · 대항전은 /engines 따로", "2026-12-09"),
             ("/bots 🏁 엔진 대항전 — 봇별 '산 곳·판 이유'마다 손익 줄 세우기(오늘·이번 주·이번 달)", "2026-10-24"),
             ("/map 🗺️ 우리 섹터맵 — 한투 관심그룹(대장 분야) 히트맵, 칸=거래대금·시총·균등, 색=등락, new·SUB·isee5 따로", "2026-11-24"),
             ("/map 🇺🇸 미국 짝꿍 — 분야별 미국 대표 2~3개 밤사이 등락 ⭐(+2%↑)/🔻(-2%↓), 2년 검증상 잘 맞는 8개 분야만 진하게", "2026-11-25"),
@@ -199,14 +203,44 @@ def build() -> dict:
     return {"bots": inventory(), "changes": changelog(), "git": git_log(), "targets": list(TARGETS)}
 
 
+MAP_SKIP = {"cbot"}     # 접은 봇은 지도 탭에 안 띄움
+
+
+def _fallback_cards(have: set) -> str:
+    """지도(MAPS)가 아직 없는 봇 → 예전 기능 목록을 접어서(지도 준비 중)."""
+    import html as _h
+    out = []
+    for b in inventory():
+        if b["id"] in have or b["id"] in MAP_SKIP:
+            continue
+        body = "".join(f"<div class='gt'>{_h.escape(g['title'])}</div>" + "".join(
+            f"<div class='it {'new' if i['new'] else ''}'>{_h.escape(i['text'])}</div>" for i in g["items"]) for g in b["groups"])
+        out.append(f"<div class='card' id='{b['id']}'><details><summary>{b['emoji']} <b>{_h.escape(b['name'])}</b>"
+                   f" <span class='small'>· 지도 준비 중 — 예전 기능 목록</span></summary>{body}</details></div>")
+    return "".join(out)
+
+
+def page() -> str:
+    """★ 12-09 /bots — 🧭 지도(첫 탭) + 📜 변경 이력."""
+    import bot_maps
+    have = {m["id"] for m in bot_maps.MAPS}
+    names = [(m["id"], m["name"].split(" — ")[0]) for m in bot_maps.MAPS] + \
+            [(b["id"], b["emoji"] + " " + b["name"].split(" ")[0]) for b in INVENTORY if b["id"] not in have and b["id"] not in MAP_SKIP]
+    jump = "".join(f"<a class='chip' href='#{i}'>{n}</a>" for i, n in names)
+    p1 = f"<div class='chips'>{jump}</div>" + bot_maps.cards_html() + _fallback_cards(have)
+    return (HTML.replace("__MAPCSS__", bot_maps.CSS).replace("__MAP__", p1).replace("__MAPJS__", bot_maps.SCRIPTS))
+
+
 def engines_html() -> str:
-    """★ 10-24 /engines — 엔진 대항전만 바로 여는 화면(같은 페이지에 대항전 탭을 처음부터 열어 둠)."""
-    return (HTML.replace("<title>봇 기능 지도</title>", "<title>엔진 대항전</title>")
-            .replace("<h1>🤖 봇 기능 지도</h1>", "<h1>🏁 엔진 대항전</h1>")
-            .replace("try{tab(+localStorage.getItem('bots_tab')||1)}catch(e){}", "tab(3);"))
+    """★ 10-24 /engines — 엔진 대항전만 바로 여는 화면(12-09부터 /bots에선 대항전 탭을 뺌 → 여기서만)."""
+    return (HTML.replace("<title>봇 지도</title>", "<title>엔진 대항전</title>")
+            .replace("<h1>🧭 봇 지도</h1>", "<h1>🏁 엔진 대항전</h1>")
+            .replace('<div class="tabs">', '<div class="tabs" style="display:none">')
+            .replace("__MAPCSS__", "").replace("__MAP__", "").replace("__MAPJS__", "")
+            .replace("let __t=1;try{__t=localStorage.getItem('bots_tab')=='2'?2:1}catch(e){};tab(__t);", "tab(3);"))
 
 
-NAV = """<nav class="nav"><a href="lina" data-p="lina">📋 리나</a><a href="feed" data-p="feed">🗂️ 메시지</a><a href="bots" data-p="bots">🤖 봇 기능</a><a href="botmap" data-p="botmap">🧭 지도</a><a href="engines" data-p="engines">🏁 대항전</a><a href="weather" data-p="weather">🌦️ 날씨</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a></nav>
+NAV = """<nav class="nav"><a href="lina" data-p="lina">📋 리나</a><a href="feed" data-p="feed">🗂️ 메시지</a><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a><a href="weather" data-p="weather">🌦️ 날씨</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a></nav>
 <style>.nav{display:flex;gap:6px;margin:0 0 10px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5;overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
 .nav a{flex:1 0 auto;text-align:center;padding:8px 2px;white-space:nowrap;border-radius:10px;border:1px solid var(--bd,#2a2d3a);color:var(--sub,#94a3b8);
 text-decoration:none;font-size:13px;background:var(--card,#1a1d27)}.nav a.on{color:var(--tx,#e2e8f0);border-color:var(--tx,#e2e8f0);font-weight:700}</style>
@@ -236,7 +270,7 @@ HTML = """<!DOCTYPE html>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f1117">
-<title>봇 기능 지도</title>
+<title>봇 지도</title>
 <style>
  :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8}
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
@@ -262,15 +296,17 @@ HTML = """<!DOCTYPE html>
  .eb i{display:block;height:100%}.es{font-size:12px;color:var(--sub);margin-top:3px}.tot{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
  .tot span{font-size:12px;border:1px solid var(--bd);border-radius:8px;padding:3px 8px;background:var(--card)}
  .git{font-size:12px;color:var(--sub);padding:3px 0;border-bottom:1px dashed var(--bd)}.git b{color:var(--tx);font-weight:400}
+ a.chip{text-decoration:none}__MAPCSS__
 </style></head><body>
 """ + NAV + """
-<h1>🤖 봇 기능 지도</h1><div class="sub" id="at">불러오는 중…</div>
-<div class="tabs"><button id="t1" class="on" onclick="tab(1)">🗺️ 기능</button><button id="t2" onclick="tab(2)">📜 변경 이력</button><button id="t3" onclick="tab(3)">🏁 대항전</button></div>
-<div id="p1"></div>
+<h1>🧭 봇 지도</h1><div class="sub" id="at">불러오는 중…</div>
+<div class="tabs"><button id="t1" class="on" onclick="tab(1)">🧭 지도</button><button id="t2" onclick="tab(2)">📜 변경 이력</button><button id="t3" style="display:none" onclick="tab(3)">🏁 대항전</button></div>
+<div id="p1">__MAP__</div>
 <div id="p2" style="display:none"><div class="chips" id="cf"></div><div id="cl"></div>
  <details><summary>🛠️ 개발 기록(git, 최근 14일)</summary><div id="gl"></div></details></div>
 <div id="p3" style="display:none"><div class="chips" id="ep"></div><div class="sub" id="es"></div><div id="el"></div>
  <div class="sub" style="margin-top:10px">sbot·daybot은 '산 곳', cbot은 '판 이유'별 · 금액은 매수·매도가 차이×수량(수수료 전) · 리나는 수량 기록이 없어 수익률만</div></div>
+__MAPJS__
 <script>
 let D=null,fc='전체',openSet=new Set();
 try{openSet=new Set(JSON.parse(localStorage.getItem('bots_open')||'[]'));fc=localStorage.getItem('bots_fc')||'전체'}catch(e){}
@@ -291,13 +327,12 @@ async function loadE(){
  }catch(e){document.getElementById('el').innerHTML='<div class="er">⚠️ 불러오기 실패</div>'}
 }
 function setE(k){ep=k;try{localStorage.setItem('bots_ep',k)}catch(e){};loadE()}
-function tab(n){if(n==3)loadE();[1,2,3].forEach(i=>{document.getElementById('p'+i).style.display=i==n?'':'none';document.getElementById('t'+i).classList.toggle('on',i==n)});try{localStorage.setItem('bots_tab',n)}catch(e){}}
+function tab(n){if(n==3)loadE();[1,2,3].forEach(i=>{document.getElementById('p'+i).style.display=i==n?'':'none';document.getElementById('t'+i).classList.toggle('on',i==n)});
+ if(n==1&&window.renderMaps)renderMaps();   // 지도는 보이는 상태에서 그려야 그림 크기가 맞음
+ if(n!=3)try{localStorage.setItem('bots_tab',n)}catch(e){}}
 function tog(id){openSet.has(id)?openSet.delete(id):openSet.add(id);try{localStorage.setItem('bots_open',JSON.stringify([...openSet]))}catch(e){};render()}
 function setF(t){fc=t;try{localStorage.setItem('bots_fc',t)}catch(e){};render()}
 function render(){
- document.getElementById('p1').innerHTML=D.bots.map(b=>`<div class="bot ${openSet.has(b.id)?'open':''}">
-  <div class="bh" onclick="tog('${b.id}')"><div><div class="bn">${b.emoji} ${esc(b.name)}${b.new?`<span class="badge">🆕 ${b.new}</span>`:''}</div><div class="bs">${esc(b.sub)}</div></div><div>${openSet.has(b.id)?'▲':'▼'}</div></div>
-  <div class="bb">${b.groups.map(g=>`<div class="gt">${esc(g.title)}</div>`+g.items.map(i=>`<div class="it ${i.new?'new':''}">${esc(i.text)}${i.new?`<span class="nw">🆕 ${i.since.slice(5)}</span>`:''}</div>`).join('')).join('')}</div></div>`).join('');
  document.getElementById('cf').innerHTML=['전체',...D.targets].map(t=>`<button class="chip ${fc==t?'on':''}" onclick="setF('${t}')">${t}</button>`).join('');
  let day='',h='';
  for(const c of D.changes){if(fc!='전체'&&c.target!=fc)continue;if(c.date!=day){day=c.date;h+=`<div class="day">${day}</div>`}
@@ -306,8 +341,8 @@ function render(){
  document.getElementById('gl').innerHTML=D.git.map(g=>`<div class="git">${g.when} <b>${esc(g.msg)}</b></div>`).join('');
 }
 async function load(){try{D=await (await fetch('api/bots')).json();
- const n=D.bots.reduce((a,b)=>a+b.new,0);document.getElementById('at').textContent=`봇 ${D.bots.length}개 · 최근 7일 새 기능 ${n}개 · 변경 이력 ${D.changes.length}건`;render()}
+ document.getElementById('at').textContent=`봇이 바뀌면 지도도 같이 고침 · 변경 이력 ${D.changes.length}건`;render()}
  catch(e){document.getElementById('at').textContent='⚠️ 불러오기 실패'}}
-try{tab(+localStorage.getItem('bots_tab')||1)}catch(e){}
+let __t=1;try{__t=localStorage.getItem('bots_tab')=='2'?2:1}catch(e){};tab(__t);
 load();
 </script></body></html>"""
