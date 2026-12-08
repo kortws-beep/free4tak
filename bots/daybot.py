@@ -283,6 +283,7 @@ MIN_ANALYSIS_CASH  = 500_000
 #   안 걸려 있었음 → 11-10·11-11 주문가능 46만이라 50만 하한에 막혀 조건 통과 종목(SDI·코리아써키트 등)을 조용히 못 삼.
 #   마지막 슬롯(하락장 1슬롯·고정금액 엔진 슬롯 포함)은 20만 이상이면 있는 만큼 산다.
 LAST_SLOT_MIN_CASH = 200_000
+BUY_ROUND_OVER = 0.30          # ★ 12-08 대장: 주 수는 목표 금액에 가장 가까운 쪽(반올림), 목표 초과는 30%까지
 
 # ★ 2026-10-01 대장 지정 — 대장이 daybot 보유종목을 HTS/MTS로 직접 매도할
 #   계획이라("서진하고 대원은 내가 프리장에서 팔면 팔거야") sbot의 수동매도
@@ -963,7 +964,7 @@ class DayBot:
             print(f"📏 [daybot] 약한 장(20일선 위 {breadth:.0f}%) — {code} 매수금 {amount:,}원으로 축소")
         ok, orgno, odno, qty = self.api.buy(
             code, price, amount, code_name_map=self.code_name_map,
-            psbl_cash=psbl_cash,
+            psbl_cash=psbl_cash, round_over=BUY_ROUND_OVER,       # ★ 12-08 고가주 반올림(sbot과 같게)
         )
         if not ok or qty <= 0:
             self._buy_fail(code, "주문실패·수량0")

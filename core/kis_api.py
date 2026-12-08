@@ -48,6 +48,14 @@ def _post(*args, **kwargs):
     return requests.post(*args, **kwargs)
 
 
+
+def round_qty(amount: float, unit: float, qty: int, psbl: float, over: float) -> int:
+    """★ 12-08 목표 금액에 가장 가까운 주 수(반올림) — 목표보다 over(비율)까지만 넘고 주문가능 현금 안에서. 아니면 qty 그대로."""
+    near = int(amount / unit + 0.5)
+    if near > qty and near * unit <= amount * (1 + over) and near * unit <= psbl:
+        return near
+    return qty
+
 class KisAPI:
 
     def __init__(self, appkey=None, secret=None, cano=None, acnt=None, token_tag=None):
@@ -1009,7 +1017,7 @@ class KisAPI:
 
     def buy(self, code: str, price: float, amount: int,
             code_name_map: dict = None, psbl_cash: int = None,
-            extra_ticks: int = 0, min_cash: int = 0) -> bool:
+            extra_ticks: int = 0, min_cash: int = 0, round_over: float = 0.0) -> bool:
         # extra_ticks: 기본 +1호가에 추가로 더 얹을 호가 수 (기본 0 =
         #   기존과 동일한 +1호가). ★ 2026-08-10: sbo2에서 지정가가 너무
         #   타이트해 일부만 체결되고 나머지가 취소되는 사고가 있어(사용자
@@ -1047,6 +1055,14 @@ class KisAPI:
         limit_price = self.shift_ticks(price, 1 + extra_ticks)        # ★ 12-06 현행 호가표·경계 처리
 
         qty = int(order_cash / (limit_price * 1.00015))
+        # ★ 12-08 대장 "SK스퀘어는 2주를 샀어야" — 고가주는 내림이면 목표 금액보다 한참 적게 사짐(120만 ÷ 75.6만 = 1.59 → 1주).
+        #   round_over>0이면 목표 금액에 가장 가까운 주 수(반올림)로, 단 목표보다 round_over(30%)까지만 넘고 주문가능 현금 안에서
+        if round_over > 0:
+            near = round_qty(amount, limit_price * 1.00015, qty, psbl, round_over)
+            if near > qty:
+                print(f"🔼 반올림 매수 {code}: {qty}→{near}주 (목표 {amount:,}원 ≈ {amount / (limit_price * 1.00015):.2f}주)")
+                qty = near
+                order_cash = int(near * limit_price * 1.00015)
         if qty <= 0:
             # ★ 1주라도 살 수 있는지 확인 (지정가로 최소 1주 시도)
             if order_cash >= limit_price * 1.00015:   # ★ 11-13 (제미나이 키키 리뷰 1번) 수수료까지 되어야 1주
