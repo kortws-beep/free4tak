@@ -6,10 +6,10 @@
     "glob",
     "search_file_content",
     "google_web_search",
-    "web_fetch"
+    "web_fetch",
+    "write_file"
   ],
   "excludeTools": [
-    "write_file",
     "replace",
     "run_shell_command",
     "save_memory"
