@@ -11,11 +11,11 @@ import bot_overview as B  # noqa: E402
 
 class Overview(unittest.TestCase):
     def test_new_flag(self):
-        inv = B.inventory(datetime.date(2026, 10, 22))
+        inv = B.inventory(datetime.date(2026, 12, 8))
         sbot = next(b for b in inv if b["id"] == "sbot")
         items = {i["text"]: i for g in sbot["groups"] for i in g["items"]}
         self.assertTrue(any(i["new"] for i in items.values()))
-        self.assertFalse(items["손절 ATR×2(최대 -10%) · 물타기 안 함"]["new"])
+        self.assertFalse(items["S7: 대형주 8종목이 10일 고점 -10%면 급락 매수"]["new"])     # 날짜 없는 항목은 🆕 아님
         self.assertFalse(B._is_new("2026-10-12", datetime.date(2026, 10, 22)))
 
     def test_changelog(self):
