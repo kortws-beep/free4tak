@@ -722,6 +722,17 @@ def api_lowpbr_live():
     return r
 
 
+@app.route("/botmap")
+def botmap_page():
+    """★ 12-08 🧭 봇 지도 — 아라 작성·누리 검수(interface/bot_maps.py)."""
+    import bot_maps
+    import bot_overview
+    from flask import make_response
+    r = make_response(bot_maps.page().replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/calendar")
 def calendar_page():
     """이벤트 달력 — 1년치 이벤트 + 미리 사기 창(2026-11-28)"""
