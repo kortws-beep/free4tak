@@ -194,34 +194,34 @@ PARTS = {
       GRP["한투 관심그룹"]
     end
     subgraph 리나
-      MP["morning_picks.py 06:00"]
-      KD["kind_disclosure.py"]
-      DD["collect_daily_data 20:10 일봉"]
+      MP["오늘의 후보 계산 06:00<br/>(morning_picks.py)"]
+      KD["공시 모으기<br/>(kind_disclosure.py)"]
+      DD["매일 20:10 일봉 모으기<br/>(collect_daily_data)"]
     end
     subgraph 키키
-      WX["날씨판 07:10·08:55"]
-      KS["kiki_system 감시·성적표"]
+      WX["오늘 날씨 정하기 07:10·08:55"]
+      KS["감시·16:00 성적표<br/>(kiki_system)"]
     end
     GRP --> MP
     NAVER --> MP
-    DD --> TF[("kr_theme_finance.db 일봉")]
+    DD --> TF[("일봉 장부<br/>kr_theme_finance.db")]
     TF --> MP
-    MP --> PJ[("morning_picks.json")]
-    KIND --> KD --> KDB[("kind_disclosure.db")]
-    WX --> ST[("daybot_state.json")]
+    MP --> PJ[("오늘의 후보 메모<br/>morning_picks.json")]
+    KIND --> KD --> KDB[("공시 장부<br/>kind_disclosure.db")]
+    WX --> ST[("daybot 메모장<br/>daybot_state.json")]
     PJ --> DB1["⚡ daybot"]
     KDB --> DB1
     ST --> DB1
-    TL[("three_month_leader_log.db 국면·지수")] --> DB1
-    LW[("리나 manual_watch_state.json")] --> DB1
+    TL[("국면·지수 장부<br/>three_month_leader_log.db")] --> DB1
+    LW[("리나 등록 메모<br/>manual_watch_state.json")] --> DB1
     KIS <--> DB1
-    DB1 --> TH[("daybot_trade_history.db")]
-    DB1 --> MD[("master_trades.db")]
+    DB1 --> TH[("daybot 매매 장부<br/>daybot_trade_history.db")]
+    DB1 --> MD[("4봇 통합 장부<br/>master_trades.db")]
     DB1 --> ST
     DB1 --> DM["키키 DM 알림"]
     MD --> KS
     TH --> DASH["대시보드"]
-    KIS --> AL[("account_ledger.db")]''',
+    KIS --> AL[("계좌 체결 장부<br/>account_ledger.db")]''',
         "stores": [
             ("daybot_state.json", "보유 종목·추적 단계·날씨·정지·시드 계단·오늘 판 종목", "daybot · 키키(날씨·명령)", "키키 !d상태 · 대시보드 · 성적표"),
             ("daybot_trade_history.db", "trades(매매) · candidate_log(후보·건너뛴 이유)", "daybot", "성적표 · 대시보드 · 백테스트 · 계좌 장부(주체 판정)"),
@@ -277,16 +277,16 @@ PARTS = {
       NEWS["뉴스"]
     end
     subgraph 리나
-      YTM["유튜브 감시 → youtube_picks.db"]
-      MOM["AI 모멘텀 → ai_momentum_picks.db"]
-      CAP["15:40 투매 → cap_alert_state.json"]
-      DD["일봉 → kr_theme_finance.db"]
+      YTM["유튜브 추천 뽑기<br/>→ youtube_picks.db"]
+      MOM["AI 모멘텀 픽<br/>→ ai_momentum_picks.db"]
+      CAP["15:40 투매 판단<br/>→ cap_alert_state.json"]
+      DD["일봉 모으기<br/>→ kr_theme_finance.db"]
     end
-    SEC["sector_monitor(서비스) → sector_monitor.db"]
-    WX["키키 날씨 → sbot_state.json"]
+    SEC["섹터 순위 감시(상시)<br/>→ sector_monitor.db"]
+    WX["키키 오늘 날씨<br/>→ sbot_state.json"]
     YT --> YTM
-    NEWS --> NS[("news_sentiment.db")]
-    GRP --> CP["candidate_pool"]
+    NEWS --> NS[("뉴스 감성 장부<br/>news_sentiment.db")]
+    GRP --> CP["후보 모으기<br/>(candidate_pool)"]
     YTM --> CP
     MOM --> CP
     DD --> CP
@@ -294,14 +294,14 @@ PARTS = {
     SEC --> SB
     CAP --> SB
     WX --> SB
-    NS --> AI["sbot_analyzer(하이쿠)"]
+    NS --> AI["AI 점수 매기기(하이쿠)<br/>(sbot_analyzer)"]
     AI <--> SB
-    AI --> AC[("sbot_ai_cache.db")]
-    LW[("리나 manual_watch @s")] --> SB
+    AI --> AC[("AI 점수 보관함<br/>sbot_ai_cache.db")]
+    LW[("리나 S 등록 메모")] --> SB
     KIS <--> SB
-    SB --> TH[("sbot_trade_history.db")]
-    SB --> MD[("master_trades.db")]
-    SB --> IG[("intraday_guard.json")]
+    SB --> TH[("sbot 매매 장부<br/>sbot_trade_history.db")]
+    SB --> MD[("4봇 통합 장부<br/>master_trades.db")]
+    SB --> IG[("장중 하락 감지 메모<br/>intraday_guard.json")]
     SB --> DM["키키 DM"]''',
         "stores": [
             ("sbot_state.json", "보유 추적(peak_tracker)·홀드·날씨·시드 계단·하락장 슬롯 종목·상태", "sbot · 키키", "키키 !s상태 · 대시보드"),
@@ -340,6 +340,61 @@ PARTS = {
     },
 }
 
+
+# ★ 12-08 대장 "전문 프로그래머가 아닌 사람이 조금 생각하고 따라가면 이해할 수 있게" — 용어 풀이 + 봇마다 '이야기로 보는 하루'
+GLOSSARY = [
+    ("봇(본체)", "하루 종일 켜져서 매매하는 직원. 이 지도의 주인공"),
+    ("부품(core/…)", "직원이 쓰는 도구 상자. 여러 봇이 같이 씀(예: 주문 넣는 도구, 장부 적는 도구)"),
+    ("DB(…db)", "장부. 표 여러 장이 묶인 공책 — 매매 기록, 후보 기록처럼 계속 쌓이는 것"),
+    ("json(…json)", "메모장. 지금 상태를 한 장에 적어 두는 것 — 보유 종목, 오늘 날씨처럼 자주 바뀌는 것"),
+    ("서비스(systemd)", "서버가 켜지면 자동으로 출근하고, 쓰러지면 다시 일으켜 세우는 직원"),
+    ("타이머·워치독", "직원이 졸고 있나 30초마다 확인하는 감독. 5분 넘게 대답 없으면 깨움(재시작)"),
+    ("크론(crontab)", "정해진 시각에 울리는 알람시계. 그 시각에만 잠깐 일하고 끝나는 프로그램을 부름"),
+    ("API", "증권사 창구. 시세 묻고, 주문 넣고, 잔고 확인하는 정해진 대화 방법"),
+    ("웹소켓", "증권사와 계속 열어 둔 전화선. 가격이 바뀔 때마다 바로 알려 줌(API는 그때그때 물어봄)"),
+    ("토큰", "증권사 창구 출입증. 하루쯤 지나면 새로 받아야 함"),
+    ("하트비트·생존 신고", "\"나 살아 있어\" 신호. 안 오면 바깥에서 대장께 알림"),
+    ("흐름도 화살표 →", "물건(데이터)이 흘러가는 방향. 네모는 일하는 프로그램, 원통은 장부·메모장"),
+]
+
+STORY = {
+    "daybot": [
+        "⚡ daybot은 '짧게 들고 파는 직원'이에요. 사서 길어야 7거래일(약 1~2주) 안에 팔고 나와요.",
+        "새벽 06:00, 리나가 '오늘의 후보' 메모(morning_picks.json)를 만들어 둬요. 고무공(크게 빠진 주도주), 반도체(김태성 방식), 반작용(AI와 상관없는 분야) 세 바구니예요.",
+        "아침 07:10·08:55, 키키가 daybot 메모장(daybot_state.json)에 '오늘 날씨'를 적어요. 쉼이면 daybot은 그날 사지 않고, 방어면 금액을 절반으로 줄여요.",
+        "09:01~10:00, daybot이 후보 메모를 열어 빈자리(슬롯 3개, 그중 1개는 반작용 전용)를 채워요. 이미 다른 봇이나 리나가 들고 있는 종목은 건너뛰어요. 대장이 날씨를 풀면 그때부터 60분 동안 한 번 더 기회가 생겨요.",
+        "하루 종일, 거래소 공시(KIND)에 '자사주 사서 태우겠다' 같은 공시가 뜨면 자사주 전용 자리(1칸)에 50만 원어치 사요.",
+        "산 뒤에는 5초마다 가격을 봐요. +3% 오르면 지켜보기 시작, +5%면 30%를 팔아 수익을 챙기고, 나머지는 꼭대기에서 3~4% 밀리면 팔아요. -15%면 손절, 7거래일이 되면 정리해요.",
+        "사고판 건 전부 장부(daybot_trade_history.db)와 4봇 통합 장부(master_trades.db)에 적어요. 키키는 이 장부로 16:00 성적표를 만들고, 손실이 너무 크면 모든 봇의 매수를 멈춰요.",
+        "daybot이 쓰러지면 감독(타이머)이 5분 안에 깨우고, 서버 자체가 꺼지면 바깥의 생존 신고가 대장 메일과 산야로 알려요.",
+    ],
+    "sbot": [
+        "🤖 sbot은 '조금 더 길게 들고 가는 직원'이에요. 자리(슬롯)는 6개, 종목당 120만 원(계좌가 커지면 최대 200만 원)이에요.",
+        "후보는 다섯 곳에서 받아요: 대장 관심그룹(NEW·SUB), AI 모멘텀(리나), 완화 조건, 유튜브 방송 추천(MTN·매경), 대형주 급락(S7). 이걸 한 줄로 세워 경쟁시켜요.",
+        "각 후보는 AI(하이쿠)가 차트·수급·뉴스를 보고 점수를 매겨요. 85점 이상만 살 수 있어요. 60일 동안 거의 안 움직이는 종목(하루 변동 3% 미만)은 빼요.",
+        "시장이 약하면 자리를 줄여요. 하락장, 전날 투매, 날씨 방어면 1자리만, 장중에 지수가 시가보다 1.5% 빠지면 그날은 더 안 사요.",
+        "산 뒤에는 -10%면 손절, +5%면 30%를 팔고 손절선을 올려요. 그 뒤로는 꼭대기에서 3% 밀리면 나머지를 팔아요.",
+        "팔 때는 '주문 넣었다 = 팔렸다'로 보지 않고, 계좌에서 실제로 빠진 걸 확인한 뒤 장부에 적어요(정규장 5분, 장외 2분까지 기다림).",
+        "대장이 리나에게 '이건 내가 관리할게(S 등록)'라고 한 종목은 sbot이 손을 떼요. 대장이 직접 사서 보태면 평단과 손절선을 새로 계산해요.",
+        "기록은 sbot 장부(sbot_trade_history.db)와 4봇 통합 장부에, 지금 상태는 메모장(sbot_state.json)에 남아요. 키키·대시보드·성적표가 이걸 읽어요.",
+    ],
+}
+
+def _story_html(bid: str) -> str:
+    st = STORY.get(bid)
+    if not st:
+        return ""
+    return "<h3>📖 이야기로 보는 하루</h3><ol class='story'>" + "".join(f"<li>{_h.escape(x)}</li>" for x in st) + "</ol>"
+
+
+def _glossary_html() -> str:
+    rows = "".join(f"<tr><td><b>{_h.escape(a)}</b></td><td>{_h.escape(b)}</td></tr>" for a, b in GLOSSARY)
+    return ("<details class='card' open><summary><b>📖 지도 읽는 법 · 용어 풀이</b> <span class='small'>(처음 한 번만 읽으면 돼요)</span></summary>"
+            "<p>각 봇 카드는 ① 이야기로 보는 하루 → ② 구성 프로그램 → ③ 데이터 흐름 그림 → ④ 장부·메모장 → ⑤ 바깥 연결 → "
+            "⑥ 이 봇을 보는 곳 → ⑦ 실행·감시 → 시간표·매수/매도 그림·안전장치·설정값 순서예요. 막히면 ①만 읽어도 큰 그림은 잡혀요.</p>"
+            f"<table>{rows}</table></details>")
+
+
 def _parts_html(bid: str) -> str:
     P = PARTS.get(bid)
     if not P:
@@ -350,12 +405,12 @@ def _parts_html(bid: str) -> str:
     ex = "".join(f"<tr><td>{e(a)}</td><td>{e(b)}</td><td class='small'>{e(c)}</td></tr>" for a, b, c in P["external"])
     co = "".join(f"<tr><td>{e(a)}</td><td>{e(b)}</td></tr>" for a, b in P["consumers"])
     rn = "".join(f"<tr><td><code>{e(a)}</code></td><td>{e(b)}</td></tr>" for a, b in P["runs"])
-    return (f"<h3>🧩 구성 프로그램</h3><table><tr><th>구분</th><th>파일</th><th>하는 일</th><th>실행</th></tr>{prog}</table>"
-            f"<h3>🔀 데이터 흐름</h3><pre class='mermaid'>{e(P['dataflow'])}</pre>"
-            f"<h3>🗄️ DB·파일</h3><table><tr><th>이름</th><th>내용</th><th>쓰는 쪽</th><th>읽는 쪽</th></tr>{st}</table>"
-            f"<h3>🌐 외부 연결</h3><table><tr><th>어디</th><th>무엇</th><th>쓰는 곳</th></tr>{ex}</table>"
+    return (f"<h3>🧩 구성 프로그램</h3><table><tr><th>역할</th><th>프로그램(파일 이름)</th><th>하는 일</th><th>언제·어떻게 돌아가나</th></tr>{prog}</table>"
+            f"<h3>🔀 데이터 흐름(무엇이 어디서 와서 어디로 가나 — 네모 = 프로그램, 원통 = 장부·메모장)</h3><pre class='mermaid'>{e(P['dataflow'])}</pre>"
+            f"<h3>🗄️ 장부(DB)·메모장(json)</h3><table><tr><th>장부·메모장 이름</th><th>무엇이 적혀 있나</th><th>누가 적나</th><th>누가 읽나</th></tr>{st}</table>"
+            f"<h3>🌐 바깥 연결(우리 서버 밖에서 받아 오는 것)</h3><table><tr><th>어디</th><th>무엇을 받나</th><th>누가 받나</th></tr>{ex}</table>"
             f"<h3>👀 이 봇을 보는 곳</h3><table>{co}</table>"
-            f"<h3>⚙️ 실행·감시</h3><table>{rn}</table>")
+            f"<h3>⚙️ 실행·감시(어떻게 켜지고, 쓰러지면 누가 깨우나)</h3><table>{rn}</table>")
 
 
 def page() -> str:
@@ -367,6 +422,7 @@ def page() -> str:
                      for a, b, c in m["settings"])
         cards.append(f"""<div class="card" id="{m['id']}"><h2>{_h.escape(m['name'])}</h2>
 <div class="small">검수 {_h.escape(m['checked'])}</div><p>{_h.escape(m['summary'])}</p>
+{_story_html(m["id"])}
 {_parts_html(m["id"])}
 <h3>🕘 하루 시간표</h3><table>{tt}</table>
 <h3>🛒 매수 흐름</h3><pre class="mermaid">{_h.escape(m['buy'])}</pre>
@@ -374,7 +430,7 @@ def page() -> str:
 <h3>🛡️ 안전장치</h3><ul>{sf}</ul>
 <h3>⚙️ 설정값</h3><table><tr><th>항목</th><th>값</th><th>코드</th></tr>{st}</table>
 <div class="small" style="margin-top:6px">📝 {_h.escape(m['notes'])}</div></div>""")
-    return HTML.replace("__CARDS__", "".join(cards))
+    return HTML.replace("__CARDS__", _glossary_html() + "".join(cards))
 
 
 HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
@@ -386,7 +442,8 @@ HTML = """<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:10px 0}
  table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
  th{color:var(--sub);font-weight:500;font-size:11px}.small{font-size:11px;color:var(--sub)}p{font-size:13px;line-height:1.5}
- ul{font-size:13px;padding-left:18px}code{font-size:12px;color:#93c5fd}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
+ ul{font-size:13px;padding-left:18px}code{font-size:12px;color:#93c5fd}ol.story{font-size:14px;line-height:1.7;padding-left:20px}ol.story li{margin:4px 0}
+ details summary{cursor:pointer;font-size:14px}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
 </style></head><body>
 <h1>🧭 봇 지도</h1><div class="small">아라 작성 → 누리 코드 대조 검수 → 게시 · 완료 daybot·sbot → 다음 키키 → 리나·산야 → 기타</div>
 __CARDS__

@@ -15,7 +15,9 @@ class T(unittest.TestCase):
         for k, P in M.PARTS.items():
             for key in ("programs", "dataflow", "stores", "external", "consumers", "runs"):
                 self.assertIn(key, P)
-        self.assertIn("구성 프로그램", h); self.assertIn("DB·파일", h)
+        self.assertIn("구성 프로그램", h); self.assertIn("장부(DB)", h); self.assertIn("용어 풀이", h)
+        for k in M.PARTS:
+            self.assertIn(k, M.STORY)
         self.assertIn("flowchart TD", h)
         for m in M.MAPS:
             for k in ("id", "name", "checked", "summary", "timetable", "buy", "sell", "safety", "settings", "notes"):
