@@ -134,6 +134,11 @@ def read(day=None, limit=None, model=None, src=None, tag=""):
             txt = "".join(getattr(b, "text", "") for b in r.content).strip()
             toks = (r.usage.input_tokens, r.usage.output_tokens)
             try:
+                import ai_usage
+                ai_usage.record(r, "mtn_video_capture:MTN 화면 판독")
+            except Exception:
+                pass
+            try:
                 data = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
             except ValueError:
                 data = {"kind": "기타", "raw": txt[:500]}

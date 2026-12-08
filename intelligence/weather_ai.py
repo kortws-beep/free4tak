@@ -73,6 +73,11 @@ JSON만 답해: {"verdict": "동의" 또는 "한 칸 더 조심", "target": "주
         import anthropic
         res = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=3000, output_config={"effort": "medium"},
                                                     messages=[{"role": "user", "content": prompt}])
+        try:
+            import ai_usage
+            ai_usage.record(res, "weather_ai:날씨판 AI 검토")
+        except Exception:
+            pass
         if res.stop_reason == "refusal":
             return {"verdict": "동의", "reason": "(모델 거절 — 규칙 판단 유지)", "watch": [], "error": "refusal"}
         txt = "".join(b.text for b in res.content if b.type == "text")

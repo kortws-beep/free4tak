@@ -120,6 +120,11 @@ JSON만 답해: {{"score": 정수, "summary": "한두 문장", "events": [{{"tit
         import anthropic
         res = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=4000, output_config={"effort": "medium"},
                                                     messages=[{"role": "user", "content": prompt}])
+        try:
+            import ai_usage
+            ai_usage.record(res, "news_weather:날씨판 뉴스 층")
+        except Exception:
+            pass
         if res.stop_reason == "refusal":
             return {"score": 0, "error": "거절"}
         txt = "".join(b.text for b in res.content if b.type == "text")

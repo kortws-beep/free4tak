@@ -83,13 +83,22 @@ def ask_claude_for_sectors(date_str, top_stocks_df):
     max_retries = 5
     for attempt in range(max_retries):
         try:
+            # ★ 12-08 아라 AI 비용 조사: 구버전 하이쿠 4.5(5.5보다 10배 비쌈) → 하이쿠 5.5. 5.5는 생각이 기본이라
+            #   max_tokens 여유·effort low, temperature는 생각과 같이 못 씀
             response = client.messages.create(
-                model="claude-haiku-4-5-20251001",  # 원석님이 찾으신 모델명 적용!
+                model="claude-haiku-5-5",
                 system="당신은 한국 주식 모멘텀 트레이딩 전문가입니다. Output ONLY comma-separated keywords.",
-                max_tokens=50,
-                temperature=0.1,
+                max_tokens=1500,
+                output_config={"effort": "low"},
                 messages=[{"role": "user", "content": prompt}]
             )
+            try:
+                import sys as _s
+                _s.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core"))
+                import ai_usage
+                ai_usage.record(response, "build_sector_db:주도섹터")
+            except Exception:
+                pass
             # ★ 2026-09-03: content[0]이 항상 텍스트 블록이라고 가정하면
             #   최신 모델의 ThinkingBlock 응답에서 AttributeError 위험 —
             #   실제 텍스트 블록만 골라 반환(core/common_utils.extract_claude_text와 동일 로직).

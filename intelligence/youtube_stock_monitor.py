@@ -348,6 +348,11 @@ def _ask(llm, prompt: str, max_tokens: int, effort: str = "low") -> str:
         output_config={"effort": effort},
         messages=[{"role": "user", "content": prompt}],
     )
+    try:
+        import ai_usage
+        ai_usage.record(res, "youtube_stock_monitor:유튜브 추출")
+    except Exception:
+        pass
     if res.stop_reason == "refusal":
         return ""
     return "".join(b.text for b in res.content if b.type == "text").strip()

@@ -138,6 +138,11 @@ def read_frame(client, path):
                                messages=[{"role": "user", "content": [
                                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
                                    {"type": "text", "text": PROMPT}]}])
+    try:
+        import ai_usage
+        ai_usage.record(r, "yt_av_test:매경 카드 판독")
+    except Exception:
+        pass
     txt = "".join(getattr(b, "text", "") for b in r.content)
     try:
         d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])

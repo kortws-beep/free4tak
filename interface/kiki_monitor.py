@@ -56,6 +56,9 @@ _get_recent_perf   = None    # callable: (limit) → list
 _ro_connect        = None    # callable: (db_file) → Connection
 _send_long         = None    # callable: (ch, msg) → None
 _default_model     = "claude-haiku-4-5-20251001"
+# ★ 12-08 아라 AI 비용 조사: 능동 위험·주의 알림은 원래 하이쿠 의도였는데 키키가 default_model(소넷 5)로 덮어써
+#   max_tokens 300과 부딪혀 빈 답 위험까지 → 알림 판단은 하이쿠 5.5(effort low)로 따로
+ALERT_MODEL        = os.getenv("KIKI_ALERT_MODEL", "claude-haiku-5-5")
 
 # DB 경로 (kiki.py와 동일)
 
@@ -203,8 +206,9 @@ async def _ai_proactive_message(
             None,
             lambda: _claude_call(
                 _ai.llm,
-                model=_default_model,
-                max_tokens=300,
+                model=ALERT_MODEL,
+                max_tokens=2000,
+                output_config={"effort": "low"},
                 messages=[{"role": "user", "content": prompt}],
             ),
         )

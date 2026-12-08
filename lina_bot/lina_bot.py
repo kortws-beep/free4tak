@@ -1002,10 +1002,20 @@ async def fetch_mbn_strategy(cutoff_hour: int = 8, cutoff_minute: int = 50) -> s
     return "\n\n─────────────\n\n".join(lines)
 
 
+_MBN_SUM_CACHE = {"day": "", "by_link": {}}   # ★ 12-08 아라 AI 비용 조사 — 08:55·08:58이 같은 글을 두 번 요약하던 것
+
+
 def _fetch_and_summarize_bodies(sess, headers, items: list) -> list:
-    """전략 글 상세페이지 본문을 가져와 LLM으로 요약. 동기 함수 — to_thread로 실행."""
+    """전략 글 상세페이지 본문을 가져와 LLM으로 요약. 동기 함수 — to_thread로 실행.
+    ★ 12-08 같은 날 같은 글(링크)은 첫 요약을 재사용(모멘텀 08:55와 장전 정리 08:58이 같은 MBN 글을 각각 소넷으로 요약했음)."""
+    today = datetime.date.today().isoformat()
+    if _MBN_SUM_CACHE["day"] != today:
+        _MBN_SUM_CACHE.update(day=today, by_link={})
     results = []
     for x in items:
+        if x.get("link") and x["link"] in _MBN_SUM_CACHE["by_link"]:
+            results.append(_MBN_SUM_CACHE["by_link"][x["link"]])
+            continue
         text = ""
         try:
             r = sess.get(x["link"], headers=headers, timeout=10)
@@ -1014,7 +1024,10 @@ def _fetch_and_summarize_bodies(sess, headers, items: list) -> list:
             text = body.get_text("\n", strip=True) if body else ""
         except Exception as e:
             print(f"⚠️ MBN 본문 조회 오류 ({x.get('title','')}): {e}")
-        results.append(_summarize_report_body(text) if text else "")
+        summ = _summarize_report_body(text) if text else ""
+        if summ and x.get("link"):
+            _MBN_SUM_CACHE["by_link"][x["link"]] = summ
+        results.append(summ)
     return results
 
 

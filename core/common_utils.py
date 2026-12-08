@@ -279,6 +279,11 @@ def extract_claude_text(response) -> str:
     브리핑 등이 조용히 실패하고 있었음 — 사용자 지적으로 발견).
     content 리스트에서 실제 text 타입 블록만 골라 이어붙이도록 통일.
     """
+    try:                                   # ★ 12-08 AI 토큰 계량기(core/ai_usage.py) — 부른 곳 이름으로 자동 기록
+        import ai_usage
+        ai_usage.record(response, depth=2)
+    except Exception:
+        pass
     try:
         parts = [b.text for b in response.content if getattr(b, "type", None) == "text"]
         return "".join(parts).strip()
