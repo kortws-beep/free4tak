@@ -25,7 +25,7 @@ BOT_LAYER = {"sbot": "stock_total", "daybot": "stock_total"}
 PAUSE_REASON = "weather_rest"
 ACTION_TEXT = {
     "쉼": "신규매수 정지(매도·손절 감시는 계속)",
-    "방어": {"sbot": "하락장처럼 1슬롯만", "daybot": "일반 매수 멈춤 — 음봉·이벤트 엔진만", "cbot": "BTC 오르는 중일 때만 신규매수"},
+    "방어": {"sbot": "하락장처럼 1슬롯만", "daybot": "스윙 금액 절반 — 하락장 아니면 반작용 슬롯만(12-08)", "cbot": "BTC 오르는 중일 때만 신규매수"},
     "보통": "자유(기존 규칙)", "공격": "자유(기존 규칙)",
 }
 

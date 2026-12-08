@@ -254,13 +254,29 @@ class DayTradeDB:
             profit_rate = ((sell_price - buy_price) / buy_price * 100
                            if buy_price else 0)
             conn = _connect()
-            conn.execute("""
-                INSERT INTO trades
-                    (code, stock_name, buy_price, buy_time, qty,
-                     sell_price, sell_time, profit_rate, sell_reason, buy_tag)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
-            """, (code, stock_name, buy_price, now, qty,
-                  sell_price, now, round(profit_rate, 2), sell_reason, buy_tag))
+            # ★ 12-08 아라 지도 검토 B-7: 봇이 산 원래 매수 행이 열려 있으면 그 행을 닫음(예전엔 새 완결 행만 넣어
+            #   원래 행이 '미청산 유령'으로 남았음 — 12-06에 9건 손으로 닫음)
+            row = conn.execute("SELECT id, buy_price, qty, buy_time, buy_tag FROM trades WHERE code=? "
+                               "AND (sell_price IS NULL OR sell_price=0) ORDER BY buy_time DESC LIMIT 1", (code,)).fetchone()
+            if row:
+                bp = row[1] or buy_price
+                profit_rate = ((sell_price - bp) / bp * 100) if bp else 0
+                if row[2] and qty and qty < row[2]:          # 일부 수동매도 — 열린 행에서 떼어 완결 행으로(sbot과 같게)
+                    conn.execute("UPDATE trades SET qty=? WHERE id=?", (row[2] - qty, row[0]))
+                    conn.execute("""INSERT INTO trades (code, stock_name, buy_price, buy_time, qty, sell_price, sell_time,
+                                    profit_rate, sell_reason, buy_tag) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                                 (code, stock_name, bp, row[3], qty, sell_price, now, round(profit_rate, 2), sell_reason, row[4]))
+                else:
+                    conn.execute("UPDATE trades SET sell_price=?, sell_time=?, profit_rate=?, sell_reason=? WHERE id=?",
+                                 (sell_price, now, round(profit_rate, 2), sell_reason, row[0]))
+            else:
+                conn.execute("""
+                    INSERT INTO trades
+                        (code, stock_name, buy_price, buy_time, qty,
+                         sell_price, sell_time, profit_rate, sell_reason, buy_tag)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                """, (code, stock_name, buy_price, now, qty,
+                      sell_price, now, round(profit_rate, 2), sell_reason, buy_tag))
             conn.commit(); conn.close()
             emoji = "✅" if profit_rate >= 0 else "❌"
             print(f"   {emoji} 단타 수동거래 기록 {code} | {profit_rate:+.2f}% | {sell_reason}")

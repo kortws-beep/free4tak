@@ -2,6 +2,7 @@
 
 매도 미체결/부분체결/거부, 매수 취소 후 부분체결, 수동 일부매도,
 잔고 {} 오류, 키키 매도 결과 보고를 가짜 API로 재현한다."""
+import os
 import threading
 import time
 import unittest
@@ -303,10 +304,13 @@ class DaybotFirstTakeProfit(unittest.TestCase):
         self.assertEqual(booked(b)[0][2]["sold_qty"], 1)
 
     def test_too_small_skips(self):
-        b = mk(); b.positions["005930"] = pos(q=3)            # 30% = 0주
+        b = mk(); b.positions["005930"] = pos(q=3)            # ★ 12-08 30% = 0주 → 리나처럼 1주
         self._hit(b, 10500)
-        self.assertEqual(b.api.sells, [])
-        self.assertTrue(b.positions["005930"]["partial_done"])
+        self.assertEqual([x[1] for x in b.api.sells], [1])
+        b2 = mk(); b2.positions["005930"] = pos(q=1)          # 1주는 남겨야 하니 건너뜀
+        self._hit(b2, 10500)
+        self.assertEqual(b2.api.sells, [])
+        self.assertTrue(b2.positions["005930"]["partial_done"])
 
     def test_premarket_retries_after_open(self):
         daybot.now_hhmm = lambda: "0850"
@@ -350,5 +354,30 @@ class DaybotFirstTakeProfit(unittest.TestCase):
         self.assertEqual([c[2]["sold_qty"] for c in booked(b)], [3, 0])
 
 
+class DaybotManualSellDB(unittest.TestCase):
+    """★ 12-08 아라 지도 검토 B-7 — 수동 매도가 봇의 열린 매수 행을 닫음(일부면 떼어냄), 없으면 새 행."""
+    def test_close_open_row(self):
+        import sqlite3, tempfile
+        import daybot_db
+        d = tempfile.mkdtemp()
+        old = daybot_db.DAYBOT_HIST_DB
+        daybot_db.DAYBOT_HIST_DB = os.path.join(d, "t.db")
+        try:
+            db = daybot_db.DayTradeDB()
+            db.init_db()
+            con = sqlite3.connect(daybot_db.DAYBOT_HIST_DB)
+            con.execute("insert into trades (code, buy_price, buy_time, qty, buy_tag) values ('M', 100, 'x', 10, 'swing')"); con.commit()
+            db.save_manual_trade("M", "엠", 100, 110, 4, "수동매도")
+            self.assertEqual(con.execute("select qty, sell_price, buy_tag from trades where code='M' order by id").fetchall(),
+                             [(6, None, "swing"), (4, 110.0, "swing")])
+            db.save_manual_trade("M", "엠", 100, 120, 6, "수동매도")
+            self.assertEqual(con.execute("select count(*), sum(sell_price is null) from trades where code='M'").fetchone(), (2, 0))
+            db.save_manual_trade("N", "새", 50, 55, 3, "수동매도")
+            self.assertEqual(con.execute("select qty, sell_price from trades where code='N'").fetchall(), [(3, 55.0)])
+        finally:
+            daybot_db.DAYBOT_HIST_DB = old
+
+
 if __name__ == "__main__":
     unittest.main()
+

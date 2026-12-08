@@ -84,9 +84,8 @@ import seed_ladder     # ★ 2026-12-05 시드 계단(100만 단위 터치 → �
 # ★ 12-03 대장 "봇으로 당일 단타는 순간 종합 판단이 어려워 — 단기 스윙으로, 지금 들고 있는 슬롯이 비면 채워지게":
 #   옛 엔진(조건검색 일반 매수·음봉·이벤트 섹터) 신규매수 끔(보유분 매도 규칙은 그대로) — 자사주 엔진(6전 6승)은 유지.
 #   되돌리려면 .env DAYBOT_OLD_ENGINES=1
-OLD_ENGINES = os.getenv("DAYBOT_OLD_ENGINES", "0").strip() == "1"
-
 load_dotenv(_os.path.join(_BASE, ".env"))
+OLD_ENGINES = os.getenv("DAYBOT_OLD_ENGINES", "0").strip() == "1"   # ★ 12-08 아라 B-3: .env 읽은 뒤에
 
 # ★ 2026-10-03 대장 지정 — "2번째 매수부터는 섹터교체로 새로 뜬 대장주를
 #   빠르게 잡아야" 설계과제(10-01) 구현. intelligence/sector_monitor.py의
@@ -415,6 +414,25 @@ def _lina_all_watches() -> set:
 
 
 
+def _prev_trading_day(today: str) -> datetime.date:
+    """직전 거래일 — 리나 지수 기록(market_index, 실제 거래일만) 기준, 못 읽으면 주말만 건너뜀."""
+    try:
+        db = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lina_bot", "three_month_leader_log.db")
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        try:
+            r = conn.execute("SELECT MAX(date) FROM market_index WHERE date < ?", (today,)).fetchone()
+        finally:
+            conn.close()
+        if r and r[0]:
+            return datetime.date.fromisoformat(r[0][:10])
+    except Exception:
+        pass
+    d = datetime.date.fromisoformat(today) - datetime.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= datetime.timedelta(days=1)
+    return d
+
+
 def _completed_trading_days(buy_ts) -> int:
     """★ 11-16 매수일 다음 날부터 어제까지 '끝난 거래일' 수(리나 지수 기록 market_index의 날짜 = 실제 거래일).
     오늘 몫은 호출부가 더함. 매수 시각이 없거나 기록을 못 읽으면 None(저장된 값 유지)."""
@@ -587,6 +605,11 @@ class DayBot:
                 done = _completed_trading_days(pos.get("buy_ts"))
                 if done is None:
                     continue
+                try:                                            # ★ 12-08 아라 B-2: 오늘 산 종목은 0일(재시작하면 1로 부풀어 하루 일찍 정리됐음)
+                    if datetime.datetime.fromtimestamp(float(pos.get("buy_ts"))).date() == datetime.date.today():
+                        continue
+                except (TypeError, ValueError):
+                    pass
                 want = done + (1 if trading_today else 0)      # 매수 뒤 끝난 거래일 + 오늘(거래일이면)
                 if want > pos.get("held_trading_days", 0):
                     print(f"🔧 [daybot] {code} 보유 거래일 보정 {pos.get('held_trading_days', 0)} → {want}")
@@ -785,6 +808,9 @@ class DayBot:
         """★ 12-05 대장 시드 계단 — 종목당 금액(BUY_AMT_PER_SLOT)·방어 금액(DOWN_AMOUNT, 환경변수로 안 정했을 때) 갱신."""
         global BUY_AMT_PER_SLOT, DOWN_AMOUNT
         BUY_AMT_PER_SLOT = seed_ladder.slot_amount("daybot", level)
+        global DAILY_LOSS_LIMIT
+        if level and not int(os.getenv("DAYBOT_DAILY_LOSS_LIMIT", "0") or 0):
+            DAILY_LOSS_LIMIT = -int(level) * 5 // 100       # ★ 12-08 아라 B-9: 손실 한도도 시드 계단(5%)과 같이
         if not int(os.getenv("DAYBOT_DOWN_AMOUNT", "0") or 0):
             DOWN_AMOUNT = BUY_AMT_PER_SLOT // 2
 
@@ -835,7 +861,8 @@ class DayBot:
         if down:
             # ★ 12-05 대장 — 하락장은 전용 엔진만: 고무공·반도체 1 + 반작용 1 = 2종목, 깊이는 날씨가 금액으로 통제
             #   (방어 → 절반 DOWN_AMOUNT, 보통·공격 → 한 슬롯 다; 쉼은 날씨가 아예 매수 정지)
-            sw_pos = [p for p in self.positions.values() if p.get("buy_tag") == swing_pick.TAG]
+            # ★ 12-08 아라 B-10: 옛 엔진 남은 보유도 슬롯 셈에 넣음(스윙만 세면 총 3종목까지 가능했음, 자사주 전용은 제외)
+            sw_pos = [p for p in self.positions.values() if p.get("buy_tag") != buyback_signal.TAG]
             ctr_held = sum(1 for p in sw_pos if p.get("swing_src") == "counter")
             main_free = min(main_free, max(0, swing_pick.DOWN_MAIN_SLOTS - (len(sw_pos) - ctr_held)))
             ctr_free = min(ctr_free, max(0, swing_pick.COUNTER_SLOTS - ctr_held))
@@ -843,11 +870,9 @@ class DayBot:
             main_free = 0                                  # 보통·상승장의 방어: 반작용(대칭점)만
         if main_free <= 0 and ctr_free <= 0:
             return
-        if down:
-            amount = DOWN_AMOUNT if defend else BUY_AMT_PER_SLOT
-        else:
-            amount = BUY_AMT_PER_SLOT if (breadth is None or market_regime.is_strong(breadth)) \
-                else int(BUY_AMT_PER_SLOT * WEAK_MARKET_RATIO)
+        # ★ 12-08 아라 지도 검토 B-1·대장 (가): 하락장(<35%)은 날씨로 금액을 정하는데 약한 장(35~50%)만 국면으로 절반이라
+        #   더 나쁜 장에서 두 배로 사지는 역전이 있었음 → 국면 무관 '깊이는 날씨로'(방어 → 절반, 보통·공격 → 한 슬롯 다)
+        amount = DOWN_AMOUNT if defend else BUY_AMT_PER_SLOT
         held = set(self.positions) | set(self.sold_today) | _lina_all_watches() | self._in_flight()   # ★ 12-06 아라 1-3
         if get_all_positions:
             try:
@@ -894,8 +919,7 @@ class DayBot:
                                  + (" (날씨 해제 뒤 1시간 창)" if rel else "") + " · "
                                  f"+{swing_pick.START_PCT:g}% 추적 → +{swing_pick.TP1_PCT:g}% 30% 익절 → 고점 -{swing_pick.TRAIL1_PCT:g}/-{swing_pick.TRAIL2_PCT:g}% · "
                                  f"손절 -{swing_pick.STOP_PCT:g}% · 최대 {swing_pick.HOLD_DAYS}거래일", critical=True)
-                    if down:
-                        return
+                    # ★ 12-08 아라 B-10: 하락장 반작용 1종목 산 직후 return이라 주 슬롯이 1분 늦었음 → 이 목록만 끝내고 다음 목록으로
 
     def _check_dip_exit(self, code: str, pos: dict, entry: float, rate: float, current: float):
         """음봉 엔진 매도(dip_leader.TP_PCT/TP_RATIO/TRAIL_PCT/STOP_PCT/HOLD_DAYS)."""
@@ -1017,11 +1041,14 @@ class DayBot:
         AMOUNT_TOPUP_MIN_FILL_RATIO 미만만 체결된 경우, 가격이 매수가
         대비 오르지 않았으면(동일가 또는 이하만 — 추격매수 방지) 부족분을
         재매수해서 최대한 목표금액에 채운다. 종목당 하루 1회만(topup_done)."""
+        # ★ 12-08 아라 B-4: 동시호가(15:20~15:30)엔 주문이 거부돼 '실패 → 영구 포기'가 됐음, 손실 한도도 안 봤음
+        if "1520" <= now_hhmm() < "1530" or self._daily_loss_hit():
+            return
         for code, pos in list(self.positions.items()):
             if pos.get("topup_done"):
                 continue
-            if code in self._sell_verify or code in self._cancel_reconcile:
-                continue  # 매도/취소 확인 대기중 — 건드리지 않음
+            if code in self._sell_verify or code in self._cancel_reconcile or code in self._pending_orders:
+                continue  # 매도/취소 확인·첫 주문 체결 대기중 — 건드리지 않음
             target = pos.get("target_amount", 0)
             if target <= 0:
                 pos["topup_done"] = True
@@ -1168,6 +1195,8 @@ class DayBot:
             return False
         qty  = int(pos.get("qty", 0))
         part = int(qty * ratio)
+        if part < 1 and qty >= 2:            # ★ 12-08 아라 B-6: 2~3주면 30%가 0주라 건너뛰었음 → 리나처럼 1주
+            part = 1
         if part < 1 or qty - part < 1 or code in self._partial_verify:
             pos["partial_done"] = True
             return False
@@ -1343,7 +1372,7 @@ class DayBot:
         # ★ sbot과 동일한 {} 방어 — 한투가 오류 시 빈 dict를 주는 경우가 있어,
         #   추적중인 게 있는데 {}면 바로 믿지 않는다(이 계좌엔 대원전선이
         #   상주해서 진짜 0종목일 가능성도 낮음). 연속 N회면 그때는 신뢰.
-        tracking = self.positions or self._sell_verify or self._cancel_reconcile
+        tracking = self.positions or self._sell_verify or self._cancel_reconcile or self._partial_verify   # ★ 12-08 아라 B-9
         if real_pos == {} and tracking:
             self._empty_balance_streak += 1
             if self._empty_balance_streak < EMPTY_BALANCE_TRUST_AFTER:
@@ -2036,9 +2065,7 @@ class DayBot:
             b.update(date=today, done=[], prev_done=False)
         if self._daily_loss_hit():
             return
-        d = datetime.date.fromisoformat(today) - datetime.timedelta(days=1)
-        while d.weekday() >= 5:
-            d -= datetime.timedelta(days=1)
+        d = _prev_trading_day(today)        # ★ 12-08 아라 B-8: 주말만 건너뛰어 공휴일 다음 날 전 거래일 장후 공시를 놓칠 수 있었음
         if time.time() - b.get("kind_ts", 0) >= 120:   # KIND 오늘 공시 새로 읽기(2분마다)
             b["kind_ts"] = time.time()
             try:
