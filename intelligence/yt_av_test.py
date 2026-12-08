@@ -217,6 +217,18 @@ def _real_name(st: str) -> str:
         return base.replace(" ", "")
 
 
+def _expert_name(raw: str) -> str:
+    """★ 12-08 사진 AI가 '김준호(프로그램 제목 …에 표기)'처럼 설명을 붙임 → 앞의 사람 이름만(직함 떼기)."""
+    import re as _re
+    import youtube_count
+    s = _re.split(r"[(\[,·/]", str(raw or ""))[0].strip()
+    n = youtube_count.norm_expert(s)
+    if n:
+        return n
+    m = _re.match(r"([가-힣]{2,4})", s)
+    return m.group(1) if m else s
+
+
 CARD_STEP = 5            # 초 — 방송 전체를 이 간격으로 훑음
 CARD_DIFF = 4.0          # 화면 아래 1/3이 이만큼 안 바뀌면 같은 장면(안 읽음)
 
@@ -289,10 +301,9 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
         for k, vs in r.pop("votes").items():
             r[k] = max(vs.items(), key=lambda kv: (kv[1], len(kv[0])))[0]
     # ★ 12-07 ③ 출연자: 카드 앞뒤 전체 화면(이름 자막) · ★ 12-08 아라 검토 3: 카드 중간·끝 시점도
-    import youtube_count
     for r in seen.values():
         if r.get("expert"):
-            r["expert"] = youtube_count.norm_expert(r["expert"]) or r["expert"]
+            r["expert"] = _expert_name(r["expert"])
             continue
         mid = (r["t"] + r.get("t_last", r["t"])) // 2
         # ★ 12-08 지시문에 '앵커 빼라'를 넣었더니 확신 없을 때 이름을 비워 SKT 김준호를 놓침 → 지시문은 그대로, 앵커는 norm_expert가 뺌
@@ -304,7 +315,7 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
             d, a, b = read_frame(client, os.path.join(fdir, files[i]))
             tin, tout = tin + a, tout + b
             if d.get("expert"):
-                r["expert"] = youtube_count.norm_expert(d["expert"]) or d["expert"]
+                r["expert"] = _expert_name(d["expert"])
                 break
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
     print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
