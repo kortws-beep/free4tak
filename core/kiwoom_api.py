@@ -11,6 +11,19 @@ import requests
 KIWOOM_WS_URL = "wss://api.kiwoom.com:10000/api/dostk/websocket"
 
 
+_LAST_BAL = {"t": 0.0}
+_BAL_LOCK = __import__("threading").Lock()
+
+
+def _throttle(gap: float = 1.1):
+    """잔고 조회(kt00018) 초당 1번 한도 — 같은 프로그램 안에서 직전 조회와 1.1초 띄움."""
+    with _BAL_LOCK:
+        wait = _LAST_BAL["t"] + gap - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _LAST_BAL["t"] = time.time()
+
+
 _SHARED_TOKEN = {}   # {appkey: (토큰, 발급 시각)} — 같은 프로세스 안 KiwoomAPI끼리 공유(12-07)
 
 class KiwoomAPI:
@@ -369,7 +382,16 @@ class KiwoomAPI:
             #   첫 장만 읽어서 31번째 종목(온코닉테라퓨틱스)을 '팔린 걸로' 오해해 리나 등록 자동 해제 → 다음 장까지 다 읽음
             rows, nk = [], None
             for _ in range(10):
-                res, nk = self._post("acnt", "kt00018", body, next_key=nk, with_next=True)
+                # ★ 12-08 kt00018은 초당 1번(유량=1) — 2장째를 바로 부르거나 리나 3분 확인과 겹치면 '허용된 요청 개수 초과'로
+                #   잔고 전체가 실패해 등록 수량이 빈칸이 됐음(서진·온코닉·제주은행·오리온홀딩스) → 간격 두기 + 한도면 잠깐 뒤 다시
+                for _try in range(4):
+                    _throttle()
+                    res, nk2 = self._post("acnt", "kt00018", body, next_key=nk, with_next=True)
+                    if "1700" in str(res.get("return_msg", "")) or "초과" in str(res.get("return_msg", "")):
+                        time.sleep(1.2)
+                        continue
+                    break
+                nk = nk2
                 if str(res.get("return_code", "0")) not in ("0", ""):
                     raise RuntimeError(str(res.get("return_msg", res))[:200])
                 rows += res.get("acnt_evlt_remn_indv_tot", []) or []
