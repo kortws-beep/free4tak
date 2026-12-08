@@ -21,6 +21,11 @@ class T(unittest.TestCase):
                 self.assertIn(key, P)
             self.assertIn(k, M.STORY)
 
+    def test_js_regex_one_line(self):
+        """★ 12-08 정규식 안 \\n이 진짜 줄바꿈으로 들어가 화면 스크립트가 통째로 죽고 daybot 지도가 사라졌음."""
+        line = next(l for l in M.page().splitlines() if ".replace(/" in l)
+        self.assertIn("/g,'<b>$1</b>')", line)
+
     def test_md_escape(self):
         self.assertNotIn("</script>x", M._md_card("없는봇") + "")
 

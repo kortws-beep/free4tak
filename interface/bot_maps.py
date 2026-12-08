@@ -473,7 +473,7 @@ __CARDS__
 <script>
 document.querySelectorAll('.card.md').forEach(c=>{
   // 한글 바로 앞뒤의 **굵게**를 marked가 못 알아보는 경우(…)**를) → 미리 <b>로
-  const src=c.querySelector('script[type="text/markdown"]').textContent.replace(/\*\*([^*\n]+?)\*\*/g,'<b>$1</b>');
+  const src=c.querySelector('script[type="text/markdown"]').textContent.replace(/\\*\\*([^*`|]+?)\\*\\*/g,'<b>$1</b>');
   c.querySelector('.mdbody').innerHTML=marked.parse(src);
   c.querySelectorAll('pre code.language-mermaid').forEach(code=>{
     const pre=document.createElement('pre');pre.className='mermaid';pre.textContent=code.textContent;code.parentElement.replaceWith(pre);});
