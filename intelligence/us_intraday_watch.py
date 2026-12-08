@@ -77,10 +77,17 @@ def fetch_kis_us(syms=KIS_US) -> dict:
 
 def _fetch_us_all() -> dict:
     q = fetch_yf(list(US) + list(ASIA))
-    try:
-        q.update(fetch_kis_us())          # 한투 주간거래가 열려 있으면 QQQ·SMH는 이걸로(실시간)
-    except Exception as e:
-        print(f"⚠️ [장중 미국] 한투 주간거래 시세 오류: {e}")
+    now = datetime.datetime.now()
+    # ★ 12-08: 야후가 이제 미국 야간(23시간) 시세를 줌 + 한투 주간거래가 09:00에 거래량 있는 '지난 값'(652.35)을 줘서
+    #   기준점이 틀어지고 09:01 '방어였을 것' 헛알림 → 야후 시세가 살아 있으면 야후, 멈췄을 때만 한투로 대신
+    if any(not (s in q and fresh(q[s][1], now)) for s in KIS_US):
+        try:
+            k = fetch_kis_us()
+            for s, v in k.items():
+                if not (s in q and fresh(q[s][1], now)):
+                    q[s] = v
+        except Exception as e:
+            print(f"⚠️ [장중 미국] 한투 주간거래 시세 오류: {e}")
     return q
 
 
