@@ -583,7 +583,34 @@ def api_anchor_live():
 _LOWPBR_LIVE = {"t": 0.0, "data": None}
 
 
-def _lp_row(code, name, pbr, mcap, price, chg, hi, fin) -> dict:
+HOT_5D = 15.0      # ★ 12-08 대장 '5일 정도' — 최근 5거래일 이만큼 넘게 오르면 🔥(이미 달린 종목, 오리온홀딩스 3일 +22%)
+
+
+def _close_5d(names: list) -> dict:
+    """{종목명: 5거래일 전 종가} — 리나 일봉(kr_stock_daily_data)에서. 하루 한 번 캐시."""
+    import sqlite3 as _sq
+    today = datetime.date.today().isoformat()
+    if _C5.get("day") == today:
+        return _C5["data"]
+    out = {}
+    try:
+        c = _sq.connect(f"file:{os.path.join(_BASE, 'lina_bot', 'kr_theme_finance.db')}?mode=ro", uri=True, timeout=5)
+        ds = [r[0] for r in c.execute("SELECT DISTINCT date FROM kr_stock_daily_data WHERE date < ? ORDER BY date DESC LIMIT 5", (today,))]
+        if len(ds) == 5:
+            q = ",".join("?" * len(names))
+            out = {n: p for n, p in c.execute(f"SELECT stock_name, close_price FROM kr_stock_daily_data WHERE date=? "
+                                               f"AND stock_name IN ({q})", [ds[-1]] + list(names)) if p}
+        c.close()
+    except Exception as e:
+        print(f"⚠️ [저PBR 카드] 5일 전 종가 읽기 실패: {e}")
+    _C5.update(day=today, data=out)
+    return out
+
+
+_C5 = {"day": "", "data": {}}
+
+
+def _lp_row(code, name, pbr, mcap, price, chg, hi, fin, c5: dict = None) -> dict:
     import semi_pick
     h, f = hi.get(code), fin.get(code) or {}
     dd = ((price / max(h, price) - 1) * 100) if h else None
@@ -594,11 +621,12 @@ def _lp_row(code, name, pbr, mcap, price, chg, hi, fin) -> dict:
             # ★ 12-08 아라 1: 증권사 추정치(컨센서스)가 없으면 '감소'(📉)가 아니라 '모름'(None → 화면 ❓) — 통과는 안 시킴
             "grow": semi_pick.grow_ok(f) if has_cons else (True if semi_pick.grow_alt(f) else None),
             "grow_src": "추정" if has_cons else ("실적" if semi_pick.grow_alt(f) else ""),   # ★ 12-08 추정치 없으면 실적(최근 4분기·분기 전년비)
-            "op_diff": f.get("op_diff") if has_cons else f.get("ttm_diff"), "q_yoy": f.get("q_yoy"), "q_label": f.get("q_label")}
+            "op_diff": f.get("op_diff") if has_cons else f.get("ttm_diff"), "q_yoy": f.get("q_yoy"), "q_label": f.get("q_label"),
+            "r5": ((price / c5[name] - 1) * 100) if c5 and c5.get(name) else None}
 
 
 def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict = None, prev: dict = None,
-                codes_ready: bool = None) -> dict:
+                codes_ready: bool = None, c5: dict = None) -> dict:
     """★ 12-08 대장 '저PBR만 따로 모아 오늘의 후보에' — 질 좋은 저PBR 목록(low_pbr_watch) × 지금 등락 → 오른 순.
     ★ 12-08 대장 '김태성 방식 가미' — 6개월 고점 대비(dd)·버킷(💎 -50%↓ 👀 -30~-50% 🌱)·올해 영업이익 증가(grow)를 붙임."""
     import semi_pick
@@ -610,9 +638,9 @@ def lowpbr_rows(rows: list, q: dict, top: int = 15, hi: dict = None, fin: dict =
             # ★ 12-08 아라 3-2: 프리장·애프터엔 NXT 없는 종목(36개)이 0원이라 빠졌음 → 등락 순위엔 빼되,
             #   김태성 목록(고점·실적 기준)엔 전 거래일 종가로 넣음
             if prev and prev.get(code):
-                byc[code] = _lp_row(code, name, pbr, mcap, prev[code], None, hi, fin)
+                byc[code] = _lp_row(code, name, pbr, mcap, prev[code], None, hi, fin, c5)
             continue
-        out.append(_lp_row(code, name, pbr, mcap, v["price"], v.get("chg"), hi, fin))
+        out.append(_lp_row(code, name, pbr, mcap, v["price"], v.get("chg"), hi, fin, c5))
     out.sort(key=lambda r: -(r["chg"] or 0))
     n = len(out)
     pool = out + list(byc.values())
@@ -683,7 +711,8 @@ def api_lowpbr_live():
             codes = [r[0] for r in rows]
             q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk)
             hi, fin, ready = _lowpbr_kim(codes)
-            data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin, prev=low_pbr_watch.last_close(), codes_ready=ready),
+            data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin, prev=low_pbr_watch.last_close(), codes_ready=ready,
+                                    c5=_close_5d([r[1] for r in rows])), hot=HOT_5D,
                         session=label, at=datetime.datetime.now().strftime("%H:%M"))
         except Exception as e:
             data = {"session": label, "err": str(e)[:200], "top": []}

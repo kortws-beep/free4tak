@@ -36,6 +36,9 @@ class T(unittest.TestCase):
         r4 = D.lowpbr_rows(rows, {"1": {"price": 60, "chg": 1}, "2": {"price": 60, "chg": 1}}, hi={"1": 100, "2": 100},
                            fin={"1": f_ok, "2": f_one})
         self.assertEqual([(x["name"], x["grow_src"]) for x in r4["kim"]], [("한화", "실적")])
+        # ★ 12-08 5일 등락(🔥 기준) — 5거래일 전 종가 대비
+        r5 = D.lowpbr_rows(rows, {"1": {"price": 122, "chg": 1}}, c5={"한화": 100})
+        self.assertAlmostEqual(r5["top"][0]["r5"], 22.0)
 
 
 if __name__ == "__main__":
