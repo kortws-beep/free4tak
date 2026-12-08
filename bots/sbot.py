@@ -97,7 +97,7 @@ except Exception:
     _master_upsert = None
     _master_remove = None
     get_all_positions = None
-SECTOR_MONITOR_DB = '/home/free4tak/k-bot/stock_bot/sector_monitor.db'
+SECTOR_MONITOR_DB = os.path.join(_BASE, "intelligence", "sector_monitor.db")   # ★ 12-08 아라 P2-5: 옛 루트 경로라 테마 가산점이 늘 0
 
 # ============================================================
 # sbot 전용 — 테마 지속성 + 군집도 필터 (5분 캐시)
@@ -899,7 +899,9 @@ class SBot:
             cancelled = bool(p.get("odno")) and self.api.cancel_order(p["orgno"], p["odno"], code, p["qty"] - sold, excg=p.get("excg"))
             if sold > 0:
                 self._book_sell(code, sold, f"{p['reason']}(일부 체결 {sold}/{p['qty']}주)", p["price"])
-            if code in self.positions and p.get("tracker") and code not in self.peak_tracker:
+            # ★ 12-08 아라 sbot 지도 P1-2: 30% 익절은 접수 때 stage 0→1로 올라가 tracker가 남아 있어 복원이 안 됐음 →
+            #   하나도 안 팔렸으면 접수 전 tracker(stage 0, -10% 손절선)로 되돌림
+            if code in self.positions and p.get("tracker") and (code not in self.peak_tracker or sold == 0):
                 self.peak_tracker[code] = p["tracker"]
             print(f"⏳ [SWING] {self._name(code)}({code}) 매도 {p.get('ttl', PENDING_SELL_SEC)}초 미체결 — "
                   f"{'남은 주문 취소' if cancelled else '취소 못 함(주문번호 없음·이미 처리)'}, 다음 루프에 새 가격으로 다시")
@@ -988,6 +990,7 @@ class SBot:
             self.positions[code] = {
                 "entry_price": current_pos.get("entry_price", sell_price),
                 "qty":         remain,
+                **({"buy_date": current_pos["buy_date"]} if current_pos.get("buy_date") else {}),   # ★ 12-08 아라 P3
             }
             # ★ peak_tracker 잔량 동기화
             if code in self.peak_tracker:
@@ -1782,7 +1785,13 @@ class SBot:
                 _update_state(down_slot_codes=(_read_state().get("down_slot_codes", []) or []) + [code])
             # ★ 2026-10-06: 한 루프에서 여러 종목을 살 때 주문가능금액을 안 줄여서
             #   FLAT_BUY_MIN_RATIO(스크랩매수 방지) 체크가 두 번째부터 무력화됐음
-            psbl_cash = max(0, psbl_cash - buy_amount)
+            _spent = buy_amount
+            try:                                    # ★ 12-08 아라 P2-7: 반올림으로 목표보다 더 샀으면 그만큼 더 뺌
+                _p = self.positions.get(code) or {}
+                _spent = max(buy_amount, int(float(_p.get("entry_price") or 0) * int(_p.get("qty") or 0)))
+            except Exception:
+                pass
+            psbl_cash = max(0, psbl_cash - _spent)
 
             # ★ peak_tracker 즉시 초기화 (v3 — ATR 추세추종)
             # ★ 공통 헬퍼로 통일 — 기존엔 buy_date 필드가 빠져 있어서
@@ -1816,8 +1825,16 @@ class SBot:
         가격이 내려오면 그때 채운다."""
         if now_t < EVENING_TOPUP_START:
             return
+        # ★ 12-08 아라 sbot 지도 P1-4: 손실 한도·날씨 쉼/정지를 안 봤음
+        try:
+            if self.db.get_today_realized() <= DAILY_LOSS_LIMIT_KRW or _read_state().get("paused"):
+                return
+        except Exception:
+            pass
         for code, pos in list(self.positions.items()):
             if pos.get("buy_date") != today_str():
+                continue
+            if code in getattr(self, "_pending_orders", {}) or code in getattr(self, "_pending_sells", {}):
                 continue
             if pos.get("topup_done"):
                 continue
@@ -1850,6 +1867,10 @@ class SBot:
             if int(target - filled) < current:      # 1주도 못 채울 만큼만 남음 = 사실상 목표 달성
                 pos["topup_done"] = True
                 continue
+            try:                                    # ★ 12-08 P1-4: 이번 루프 신규 매수로 줄어든 현금을 반영(실제 주문가능 다시 조회)
+                psbl_cash = min(psbl_cash, int(self.api.get_psbl_order_cash(code) or 0))
+            except Exception:
+                pass
             if psbl_cash < current:                 # ★ 11-13 (리뷰 5번) 현금만 모자람 — 포기하지 말고 다음에 다시
                 continue
             shortfall = min(int(target - filled), psbl_cash)
@@ -2394,6 +2415,8 @@ class SBot:
                     for _code in list(self.positions.keys()):
                         if _code not in new_pos:
                             continue
+                        if _code in getattr(self, "_pending_sells", {}):
+                            continue      # ★ 12-08 아라 sbot 지도 P1-1: 봇 매도 체결 대기 중 일부 체결을 '수동 일부매도'로 또 기록하던 것
                         _guard_until = self._buy_sync_guard.get(_code, 0) + BUY_SYNC_GUARD_SEC
                         if _now_ts < _guard_until:
                             continue
@@ -2755,6 +2778,14 @@ class SBot:
     # ============================================================
     def _save_status(self, cash: int, total_profit: float,
                      score_enter: int, now: str, pos_mkt_cache: dict = None):
+        try:                                       # ★ 12-08 보유 종목 소스(대시보드 노출용)
+            import sqlite3 as _sq
+            _c = _sq.connect(f"file:{_os.path.join(_BASE, 'sbot_trade_history.db')}?mode=ro", uri=True, timeout=3)
+            _open_tags = {c: t or "" for c, t in _c.execute(
+                "SELECT code, buy_tag FROM trades WHERE sell_price IS NULL OR sell_price=0 ORDER BY buy_time")}
+            _c.close()
+        except Exception:
+            _open_tags = {}
         _write_status({
             "cash":          cash,
             # ★ 2026-10-06: 키키 !상태가 이 키를 읽는데 저장을 안 해서 항상 "주문가능: 0원"
@@ -2775,7 +2806,7 @@ class SBot:
                     "current": int(float((pos_mkt_cache or {}).get(code, {}).get("stck_prpr", 0) or pos.get("entry_price", 0))),
                     "rate": round((float((pos_mkt_cache or {}).get(code, {}).get("stck_prpr", 0) or pos.get("entry_price", 0)) - pos.get("entry_price", 0)) / max(pos.get("entry_price", 1), 1) * 100, 2),
                     "qty": pos.get("qty", 0),
-                    "buy_tag": "",
+                    "buy_tag": _open_tags.get(code, ""),     # ★ 12-08 아라 P3: 늘 빈칸이었음 → 장부의 열린 매수 행 소스
                 }
                 for code, pos in self.positions.items()
             },

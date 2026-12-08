@@ -488,6 +488,16 @@ class PendingExtSell(unittest.TestCase):
         self.assertEqual(b.api.cancels[-1][2], 4)                                    # 남은 4주만 취소
         self.assertEqual(b.positions["E"]["qty"], 4)
 
+    def test_unfilled_partial_restores_stage0_tracker(self):
+        """★ 12-08 아라 P1-2 — 30% 익절이 하나도 안 팔리고 취소되면 접수 전 tracker(stage 0)로 되돌림."""
+        b = self.b
+        b.peak_tracker = {"E": {"stage": 0, "stop_price": 810}}
+        b._do_sell("E", 3, "익절5%달성30%", 1000)
+        b.peak_tracker["E"] = {"stage": 1, "stop_price": 0}                         # 익절 로직이 접수 때 단계를 올림
+        b._pending_sells["E"]["ts"] -= sbot.PENDING_SELL_SEC + 1
+        b._settle_pending_sells({"E": {"qty": 10}})
+        self.assertEqual(b.peak_tracker["E"]["stage"], 0)
+
     def test_regular_hours_also_waits_for_fill(self):
         """★ 12-08 정규장 시장가도 체결 확인 뒤 기록(VI·하한가 대비), 5분까지 기다림."""
         sbot.now_hhmm = lambda: "1000"
