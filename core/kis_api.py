@@ -2,6 +2,7 @@
 kis_api.py — 한국투자증권 OpenAPI 래퍼
 """
 import os
+import tempfile
 import time
 import json
 import threading
@@ -38,13 +39,63 @@ def _throttle():
         _last_call_ts[0] = time.monotonic()
 
 
+# ★ 2026-12-09 키별 '공유 순번표' — 위 스로틀은 프로세스 안에서만이라, 같은 앱키·같은 계좌를 쓰는 다른 프로그램
+#   (daybot 키 = daybot·리나·키키·유튜브 감시·계좌 장부… / 2번 키 = sbot·리나 스윙계좌·sbot_exit_watch)끼리 같은 초에 부딪혀
+#   "원장에서 허용 가능한 초당 거래건수를 초과" 잔고조회 실패가 하루 10~30건(12-04 시세 전용 키 뒤에도 안 줄음, 13:30:00·01·02 연달아).
+#   → 앱키마다·계좌 원장 조회(GET /trading/)마다 /dev/shm 작은 파일에 '마지막 호출 시각'을 두고, 파일 잠금으로 줄 세움.
+#   실패해도(파일 문제 등) 조용히 그냥 보냄 — 매매가 막히는 일은 없게.
+_SHARED_DIR = "/dev/shm" if os.path.isdir("/dev/shm") else tempfile.gettempdir()
+KEY_MIN_INTERVAL = float(os.getenv("KIS_KEY_MIN_INTERVAL", "0.07"))    # 같은 앱키 — 초당 약 14건(한투 한도 20)
+LEDGER_MIN_INTERVAL = float(os.getenv("KIS_LEDGER_MIN_INTERVAL", "0.35"))  # 같은 계좌 원장 조회(잔고·주문가능·체결) — 초당 약 3건
+
+
+def _shared_wait(tag: str, interval: float) -> float:
+    """같은 tag를 쓰는 모든 프로세스가 interval 간격을 지키게 기다림. → 기다린 초."""
+    waited = 0.0
+    try:
+        import fcntl
+        fd = os.open(os.path.join(_SHARED_DIR, f"yeongam9_kis_{tag}.ts"), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            raw = os.pread(fd, 32, 0).decode(errors="ignore").strip()
+            last = float(raw) if raw else 0.0
+            wait = interval - (time.time() - last)
+            if 0 < wait <= interval:
+                time.sleep(wait)
+                waited = wait
+            os.pwrite(fd, f"{time.time():.6f}".ljust(32).encode(), 0)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+    except Exception:
+        pass
+    return waited
+
+
+def _tag(s) -> str:
+    import hashlib
+    return hashlib.sha1(str(s).encode()).hexdigest()[:10]
+
+
+def _shared_throttle(url: str, kwargs: dict, method: str) -> None:
+    h = kwargs.get("headers") or {}
+    key = h.get("appkey") or h.get("appKey")
+    if key:
+        _shared_wait("k" + _tag(key), KEY_MIN_INTERVAL)
+    cano = (kwargs.get("params") or {}).get("CANO")
+    if method == "GET" and cano and "/trading/" in str(url):
+        _shared_wait("a" + _tag(cano), LEDGER_MIN_INTERVAL)
+
+
 def _get(*args, **kwargs):
     _throttle()
+    _shared_throttle(args[0] if args else kwargs.get("url", ""), kwargs, "GET")
     return requests.get(*args, **kwargs)
 
 
 def _post(*args, **kwargs):
     _throttle()
+    _shared_throttle(args[0] if args else kwargs.get("url", ""), kwargs, "POST")
     return requests.post(*args, **kwargs)
 
 
