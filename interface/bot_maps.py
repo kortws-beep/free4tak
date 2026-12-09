@@ -160,6 +160,8 @@ MAPS = [
         ],
         "notes": "아라 검토(12-08) P1·P2·P3 중 7건 수정 · 점수 계산 묶음(거래량 비율 미전달·신규 가산 중복·하이쿠 4.5)은 사는 종목이 바뀌어 12-19 평가 때.",
     },
+    # ★ 12-09 키키 — 아라 완전 해부본(docs/botmaps/kiki.md, 누리 검수)만 보여 줌(누리 정리본 없음)
+    {"id": "kiki", "name": "🦊 키키 — 관제탑(날씨판·감시·명령)", "checked": "2026-12-09 (아라 작성 · 누리 코드 대조)"},
 ]
 
 
@@ -434,6 +436,8 @@ def cards_html() -> str:
         mdc = _md_card(m["id"])
         if mdc:
             cards.append(mdc)
+            continue
+        if "timetable" not in m:              # 아라 해부본만 있는 봇인데 파일이 없을 때
             continue
         tt = "".join(f"<tr><td>{_h.escape(t)}</td><td>{_h.escape(d)}</td></tr>" for t, d in m["timetable"])
         sf = "".join(f"<li>{_h.escape(x)}</li>" for x in m["safety"])
