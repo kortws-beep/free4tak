@@ -137,7 +137,7 @@ flowchart TB
 | **오늘의 후보** | `/picks` | GET | `picks_view.HTML` + `NAV` | `Cache-Control: no-store` |
 | | `/api/picks` | GET | `morning_picks.load()` (`morning_picks.json`) | `Cache-Control: no-store` |
 | | `/api/anchor_live` | GET | `us_pairs.anchor_codes()` + 한투 `for_quotes()` (`NX`/`J`) | **60초 캐시** + `no-store` |
-| | `/api/mk_cards` | GET | `mk_cards.recent(5)` + 한투 `for_quotes()` (`NX`/`J`) | **120초 캐시** + `no-store` |
+| | `/api/mk_cards` | GET | `mk_cards.repeated()`(최근 10방송일 2번 이상, 12-09~) + 한투 `for_quotes()` (`NX`/`J`) | **120초 캐시** + `no-store` |
 | | `/api/lowpbr_live` | GET | `low_pbr_watch` + 김태성(`semi_pick`) + 5일전 종가 + 한투 `for_quotes()` | **120초 캐시** + `no-store` |
 | **이벤트 달력** | `/calendar` | GET | `calendar_view.HTML` + `NAV` | `Cache-Control: no-store` |
 | | `/api/calendar` | GET | `event_hub.calendar_data()` (`money_weather.db:events`) | `Cache-Control: no-store` |

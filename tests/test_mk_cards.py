@@ -52,6 +52,23 @@ class T(unittest.TestCase):
         gone = sorted(os.path.basename(p) for p in M.cleanup(datetime.date(2026, 12, 9), root=d))
         self.assertEqual(gone, ["20261201_MKeconomy_TV.mp4", "20261201_MKeconomy_TV_scan"])   # json·보고서·최근·다른 채널은 남김
 
+    def test_repeated(self):
+        """★ 12-09 대장 '2회 이상만' — 같은 전문가가 2일 안에 다른 방송이면 1번."""
+        db = os.path.join(tempfile.mkdtemp(), "c.db")
+        card = lambda st, buy, ex: {"stock": st, "buy": buy, "target": "120,000원", "stop": "80,000원", "expert": ex, "first": "09:00:00"}
+        M.save("2026-12-08", [card("A", "100,000원", "김준호"), card("B", "50,000원", "김태윤"), card("C", "10,000원", "박")], db=db, channel="매경")
+        M.save("2026-12-09", [card("A", "현재가", "이호근"), card("C", "11,000원", "박")], db=db, channel="MTN")
+        M.save("2026-12-09", [card("B", "51,000원", "김태윤")], db=db, channel="MTN")      # 같은 사람·다른 방송·1일 → 1번
+        r = M.repeated(10, 2, db=db)
+        self.assertEqual([x["stock"] for x in r], ["C", "A"] if r[0]["last"] == "2026-12-09" and r[0]["stock"] == "C" else [x["stock"] for x in r])
+        self.assertEqual(sorted(x["stock"] for x in r), ["A", "C"])
+        a = next(x for x in r if x["stock"] == "A")
+        self.assertEqual((a["n"], a["buy"]), (2, 100000))                                # 최근 카드가 '현재가'면 매수가·손절 있는 카드로
+        M.save("2026-12-10", [{"stock": "A", "buy": "50,000원", "target": "120,000원", "expert": "최", "first": "19:00:00"}], db=db, channel="매경")
+        a = next(x for x in M.repeated(10, 2, db=db) if x["stock"] == "A")
+        self.assertEqual(a["buy"], 100000)                                               # 손절 없는 카드(성과 의심)는 기준 아님
+        self.assertEqual(len(a["picks"]), 3)
+
     def test_windows(self):
         self.assertEqual(M.windows([100, 130, 400], 60, 90), [(40, 220), (340, 490)])        # 겹치면 합침
         self.assertEqual(M.windows([10], 60, 90, end=50), [(0, 50)])

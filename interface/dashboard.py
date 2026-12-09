@@ -619,14 +619,14 @@ def mkcard_rows(picks: list, q: dict) -> list:
 
 @app.route("/api/mk_cards")
 def api_mk_cards():
-    """★ 12-09 🎯 후보 '📺 유튜브 카드' — 매경·MTN 화면 추천 카드(intelligence/mk_cards.db) 최근 5방송일 + 지금 시세. 2분 캐시."""
+    """★ 12-09 🎯 후보 '📺 유튜브 카드' — 매경·MTN 화면 추천 카드(intelligence/mk_cards.db) 최근 10방송일 2번 이상 + 지금 시세. 2분 캐시."""
     import time as _t
     now = _t.time()
     if _MKCARD_LIVE["data"] is None or now - _MKCARD_LIVE["t"] > 120:
         import mk_cards
         from kis_api import KisAPI
         mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
-        picks = mk_cards.recent(5)
+        picks = mk_cards.repeated()          # ★ 12-09 대장 "2회 이상만" — 최근 10방송일 2번 이상 추천된 종목
         try:
             codes = sorted({p["code"] for p in picks if p.get("code")})
             q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk) if codes else {}

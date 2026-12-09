@@ -162,6 +162,32 @@ def recent(days: int = 5, db=None) -> list:
     return out
 
 
+REPEAT_DAYS, REPEAT_MIN = 10, 2      # ★ 12-09 대장 "오늘의 후보 유튜브 카드는 2회 이상만 — 너무 많아"
+
+
+def repeated(days: int = REPEAT_DAYS, min_n: int = REPEAT_MIN, db=None) -> list:
+    """최근 days 방송일 화면 추천 카드 중 min_n번 이상 추천된 종목만(같은 전문가가 2일 안에 다른 방송 = 1번, core/youtube_count).
+    종목당 한 줄 — 가격은 매수가·손절가가 다 있는 가장 최근 카드, 없으면 가장 최근 카드. 추천 많은 순 → 최근 순."""
+    import youtube_count
+    by = {}
+    for r in recent(days, db):
+        by.setdefault(r["stock"], []).append(r)
+    out = []
+    for st, rs in by.items():
+        n = len(youtube_count.counted([(r["date"], r["channel"], r.get("expert") or "") for r in rs]))
+        if n < min_n:
+            continue
+        rs = sorted(rs, key=lambda r: (r["date"], r.get("first_seen") or ""), reverse=True)
+        # 기준 가격 = 매수가·손절가가 다 있는 가장 최근 카드(12-09 레인보우로보틱스: 매경 19:28 '매수 393,000·손절 없음' = 지난 성과로 보임,
+        #   지금 529,000이라 '매수가 대비 +34.6%'로 잘못 보였음) → 없으면 가장 최근 카드(매수가 없이 목표·손절만)
+        base = dict(next((r for r in rs if r.get("buy") and r.get("stop")),
+                         next((r for r in rs if r.get("stop")), rs[0])))   # 다음은 손절가 있는 카드(매수가 '현재가' 형) → 마지막 수단 최근 카드
+        base.update(n=n, last=rs[0]["date"],
+                    picks=[f"{r['date'][5:]} {r['channel']} {r.get('expert') or '?'}" for r in rs])
+        out.append(base)
+    return sorted(out, key=lambda r: (r["n"], r["last"]), reverse=True)
+
+
 def _pct(a, b):
     return f"{(a / b - 1) * 100:+.1f}%" if a and b else "-"
 
