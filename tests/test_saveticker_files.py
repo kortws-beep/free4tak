@@ -41,6 +41,11 @@ class Save(unittest.TestCase):
         self.assertIsNone(S.latest_close(datetime.date(2026, 12, 1), d))   # ★ 12-02: 어젯밤(11-30) 것 없으면 4일 전 11-27 것 안 씀
         m = S.morning_material(datetime.date(2026, 11, 30), d)
         self.assertIn("마감 리포트 — 미국 11/27", m)
+        # ★ 12-10 장전 PDF는 그날 밤 나옴 → 아침엔 어젯밤(전 거래일) 것
+        open(os.path.join(d, "2026년 11월 27일 (금).pdf"), "w").close()
+        S.text_of = (lambda orig: (lambda p: "장전 본문" if p.endswith("(금).pdf") else orig(p)))(S.text_of)
+        m = S.morning_material(datetime.date(2026, 11, 30), d)                       # 월요일 아침 → 금요일 밤 장전
+        self.assertIn("장전 리포트 — 11/27 밤 발행", m); self.assertIn("장전 본문", m)
         S.ARCHIVE = os.path.join(d, "arch")
         self.assertEqual(S.archive_close(d), 2)
         self.assertEqual(S.archive_close(d), 0)

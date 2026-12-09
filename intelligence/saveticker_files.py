@@ -115,8 +115,11 @@ def morning_material(day: datetime.date = None, pdf_dir: str = PDF_DIR, limit: i
     if lc:
         t = re.sub(r"\n{3,}", "\n\n", text_of(lc[1]))
         parts.append(f"[세이브티커 마감 리포트 — 미국 {lc[0].month}/{lc[0].day} 장]\n{t[:limit]}")
-    pre = preopen_pdf(day, pdf_dir)
+    # ★ 12-10 대장 "장전은 22:30~23:00에 나와(미장 시작 전), 마감은 06~08:30 — 장전은 1차, 마감은 최종 판정에": 'D일' 장전 PDF는
+    #   D일 밤에 나오는데 예전엔 아침에 '오늘(D+1) 날짜' PDF를 찾아 늘 없었음(장전이 날씨판에 한 번도 안 들어감) → 어젯밤(전 거래일) 것
+    pd = prev_us_day(day)
+    pre = preopen_pdf(pd, pdf_dir)
     if pre:
         t = re.sub(r"[ \t]{2,}", " ", re.sub(r"\n{2,}", "\n", text_of(pre)))
-        parts.append(f"[세이브티커 장전 리포트 — 한국 {day.month}/{day.day}]\n{t[:limit]}")
+        parts.append(f"[세이브티커 장전 리포트 — {pd.month}/{pd.day} 밤 발행(미국 장 시작 전)]\n{t[:limit]}")
     return "\n\n".join(parts)
