@@ -1,5 +1,6 @@
 """유튜브 라이브 모니터 — 전사 후 메모리 정리(gc + malloc_trim)와 로그."""
 import io
+import os
 import sys
 import types
 import unittest
@@ -42,6 +43,19 @@ class Memory(unittest.TestCase):
         if sys.platform.startswith("linux"):
             self.assertGreater(Y._rss_mb(), 0)
 
+
+
+class NoWipeOnImport(unittest.TestCase):
+    def test_import_does_not_wipe_tmp(self):
+        """★ 12-09 import만 해도 임시 폴더를 비워 녹음 중 파일이 지워졌음 → 서비스 시작(main)에서만."""
+        import importlib
+        f = os.path.join(Y._TMP_DIR, "keep_me.m4a")
+        open(f, "w").close()
+        try:
+            importlib.reload(Y)
+            self.assertTrue(os.path.exists(f))
+        finally:
+            os.remove(f)
 
 if __name__ == "__main__":
     unittest.main()

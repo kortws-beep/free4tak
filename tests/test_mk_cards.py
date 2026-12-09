@@ -43,6 +43,36 @@ class T(unittest.TestCase):
         gone = sorted(os.path.basename(p) for p in M.cleanup(datetime.date(2026, 12, 9), root=d))
         self.assertEqual(gone, ["20261201_MKeconomy_TV.mp4", "20261201_MKeconomy_TV_scan"])   # json·보고서·최근·다른 채널은 남김
 
+    def test_windows(self):
+        self.assertEqual(M.windows([100, 130, 400]), [(40, 220), (340, 490)])        # 겹치면 합침
+        self.assertEqual(M.windows([10], end=50), [(0, 50)])
+        segs = [(5.0, 8.0, "목표가는 만 원"), (20.0, 22.0, "날씨 얘기"), (30.0, 31.0, "손절가 9천")]
+        self.assertEqual(M.price_times(segs), [5.0, 30.0])
+
+    def test_aggregate_votes_and_expert(self):
+        """★ 12-09 scan_cards에서 떼어 낸 판독 묶기 — 다수결·성과 카드 그대로 전달·출연자 전체 화면에서 찾기."""
+        import yt_av_test as Y
+        d = tempfile.mkdtemp()
+        from PIL import Image
+        paths = {}
+        for t in (0, 5, 10, 20):
+            paths[t] = os.path.join(d, f"f{t}.jpg")
+            Image.new("RGB", (64, 36)).save(paths[t])
+        reads = {"f0.jpg": {"stock": "GS", "buy": "92,000원", "target": "118,000원", "stop": "78,000원"},
+                 "f5.jpg": {"stock": "GS", "buy": "92,000원", "target": "118,000원", "stop": "78,000원"},
+                 "f10.jpg": {"stock": "GS", "buy": "82,000원", "target": "118,000원"},
+                 "f20.jpg": {"expert": "김태윤"}}
+        old = Y.read_frame
+        Y.read_frame = lambda client, p: (reads.get(os.path.basename(p), {}), 10, 5)
+        try:
+            seen, tin, tout = Y.aggregate(None, [(0, paths[0]), (5, paths[5]), (10, paths[10])],
+                                          lambda t: paths.get(t), datetime.datetime(2026, 12, 9, 8, 0), os.path.join(d, "low"))
+        finally:
+            Y.read_frame = old
+        g = seen["GS"]
+        self.assertEqual((g["buy"], g["n"], g["first"], g["last"]), ("92,000원", 3, "08:00:00", "08:00:10"))
+        self.assertEqual(g["expert"], "김태윤")                       # 카드엔 없고 카드 끝 +10초 전체 화면에서
+
     def test_dashboard_rows(self):
         try:
             import dashboard as D

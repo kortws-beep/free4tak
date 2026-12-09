@@ -241,38 +241,13 @@ CARD_STEP = 5            # 초 — 방송 전체를 이 간격으로 훑음
 CARD_DIFF = 4.0          # 화면 아래 1/3이 이만큼 안 바뀌면 같은 장면(안 읽음)
 
 
-def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
-    """★ 12-07 대장 "정확한 추천은 이준호 SKT·김태윤 HD현대일렉 — 아직 부족" → 순서 뒤집기:
-    받아쓰기로 종목을 먼저 찾지 않고, 방송 전체를 step초마다 찍어 '화면 아래쪽이 바뀐 장면'만 사진 AI로 읽어
-    추천 카드(종목·매수·목표·손절·출연자)가 뜬 것만 추천으로. → [{stock, first, last, buy, target, stop, expert, n}]"""
-    import anthropic
-    from dotenv import load_dotenv
-    from PIL import Image, ImageChops, ImageStat
-    load_dotenv(os.path.join(_BASE, ".env"))
-    day = _day(day)
-    base = _base(handle, day)
-    meta = json.load(open(base + ".json", encoding="utf-8"))
-    t0 = datetime.datetime.fromisoformat(meta["start"])
-    fdir = base + "_scan"
-    os.makedirs(fdir, exist_ok=True)
-    if not os.listdir(fdir):
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "4", "-i", base + ".mp4", "-vf", f"fps=1/{step}",
-                        "-q:v", "3", os.path.join(fdir, "s%05d.jpg")], check=False)
-    files = sorted(os.listdir(fdir))
-    keep, prev = [], None
-    for i, fn in enumerate(files):
-        im = Image.open(os.path.join(fdir, fn)).convert("L")
-        w, h = im.size
-        low = im.crop((0, int(h * 0.62), w, h)).resize((96, 24))
-        if prev is not None and ImageStat.Stat(ImageChops.difference(low, prev)).mean[0] < CARD_DIFF:
-            continue
-        prev = low
-        keep.append((i * step, os.path.join(fdir, fn)))
-    print(f"사진 {len(files)}장 중 화면 아래가 바뀐 {len(keep)}장 읽기", flush=True)
-    client = anthropic.Anthropic()
+def aggregate(client, keep, frame_at, t0, cdir):
+    """★ 12-09 scan_cards에서 떼어 냄 — 유튜브 종일 '가격 낱말 구간' 카드 읽기(mk_cards.scan_windows)와 같이 씀.
+    keep = [(영상 속 초, 사진 경로)] 화면 아래가 바뀐 사진 · frame_at(초) → 그 시각 전체 화면 사진(출연자 이름 찾기용) 또는 None
+    · t0 = 영상 시작 시각 · cdir = 아래 45% 자른 사진 둘 곳. → (종목별 카드 dict, 입력 토큰, 출력 토큰)"""
+    from PIL import Image
     tin = tout = 0
     seen = {}
-    cdir = fdir + "_low"
     os.makedirs(cdir, exist_ok=True)
     def low(f):
         # ★ 12-07 ② 비용: 추천 카드는 화면 아래 — 아래 45%만 잘라 읽음
@@ -317,14 +292,51 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
         # ★ 12-08 지시문에 '앵커 빼라'를 넣었더니 확신 없을 때 이름을 비워 SKT 김준호를 놓침 → 지시문은 그대로, 앵커는 norm_expert가 뺌
         tl = r.get("t_last", r["t"])
         for at_t in (r["t"], mid, tl, r["t"] - 10, tl + 10, r["t"] - 20, tl + 20, r["t"] - 30, tl + 30, r["t"] - 40, tl + 40):
-            i = at_t // step
-            if not (0 <= i < len(files)):
+            fp = frame_at(at_t)
+            if not fp:
                 continue
-            d, a, b = read_frame(client, os.path.join(fdir, files[i]))
+            d, a, b = read_frame(client, fp)
             tin, tout = tin + a, tout + b
             if d.get("expert"):
                 r["expert"] = _expert_name(d["expert"])
                 break
+    return seen, tin, tout
+
+
+def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
+    """★ 12-07 대장 "정확한 추천은 이준호 SKT·김태윤 HD현대일렉 — 아직 부족" → 순서 뒤집기:
+    받아쓰기로 종목을 먼저 찾지 않고, 방송 전체를 step초마다 찍어 '화면 아래쪽이 바뀐 장면'만 사진 AI로 읽어
+    추천 카드(종목·매수·목표·손절·출연자)가 뜬 것만 추천으로. → [{stock, first, last, buy, target, stop, expert, n}]"""
+    import anthropic
+    from dotenv import load_dotenv
+    from PIL import Image, ImageChops, ImageStat
+    load_dotenv(os.path.join(_BASE, ".env"))
+    day = _day(day)
+    base = _base(handle, day)
+    meta = json.load(open(base + ".json", encoding="utf-8"))
+    t0 = datetime.datetime.fromisoformat(meta["start"])
+    fdir = base + "_scan"
+    os.makedirs(fdir, exist_ok=True)
+    if not os.listdir(fdir):
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "4", "-i", base + ".mp4", "-vf", f"fps=1/{step}",
+                        "-q:v", "3", os.path.join(fdir, "s%05d.jpg")], check=False)
+    files = sorted(os.listdir(fdir))
+    keep, prev = [], None
+    for i, fn in enumerate(files):
+        im = Image.open(os.path.join(fdir, fn)).convert("L")
+        w, h = im.size
+        low = im.crop((0, int(h * 0.62), w, h)).resize((96, 24))
+        if prev is not None and ImageStat.Stat(ImageChops.difference(low, prev)).mean[0] < CARD_DIFF:
+            continue
+        prev = low
+        keep.append((i * step, os.path.join(fdir, fn)))
+    print(f"사진 {len(files)}장 중 화면 아래가 바뀐 {len(keep)}장 읽기", flush=True)
+    client = anthropic.Anthropic()
+
+    def frame_at(t):
+        k = int(t // step)
+        return os.path.join(fdir, files[k]) if 0 <= k < len(files) else None
+    seen, tin, tout = aggregate(client, keep, frame_at, t0, fdir + "_low")
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
     print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
     LAST_COST.update(cost=cost, tin=tin, tout=tout)

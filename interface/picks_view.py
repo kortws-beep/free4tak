@@ -27,7 +27,7 @@ HTML = """<!DOCTYPE html>
  <div class="card"><h2>⚖️ 반작용 (AI 안 묻은 섹터)</h2><div class="why">조선·방산·2차전지·바이오·화장품·방패 등에 반도체와 같은 기준 — 연속 상승(AI 쏠림) 때 방어용</div><div id="ct"></div></div>
  <div class="card"><h2>⚓ 미국 닻 (어젯밤 → 오늘 아침)</h2><div class="why">미국 대표주가 크게 움직이면 한국 묶음이 같은 방향으로 시작 — 효과는 거의 시가 갭에서 끝남(후행), 봇 매매엔 안 씀 · 단타 아침 지도용</div><div id="an"></div></div>
  <div class="card"><h2>💰 저PBR (지금 등락)</h2><div class="why">질 좋은 저PBR 목록(매주 갱신, 리나 !저PBR)의 지금 등락 오른 순 — 12-07~ 지주사·저PBR로 돈이 도는 흐름(대장 추정: 주가 누르기 방지) · 🏛️ 지주사 · 2분마다 새로</div><div id="lp">불러오는 중…</div><div class="small" style="margin-top:4px">고점 = 6개월 고점 대비 · 💎 -50%↓ 👀 -30~-50% 🌱 -10~-30% · 📈 올해 영업이익 증가(증권사 추정) 📊 추정치는 없지만 실적으로 증가(최근 4분기 합 > 작년 연간 & 최근 분기 전년비 증가) 📉 감소 ❓ 판단 못 함(통과 안 시킴) · 5일 = 최근 5거래일 등락, 🔥 +15%↑ 이미 달린 종목(오리온홀딩스 3일 +22% 교훈) (!반도체와 같은 김태성 기준) · 🏛️ 지주사는 자회사 편입으로 영업이익이 튈 수 있어 본업·지배주주 순이익 한 번 확인</div></div>
- <div class="card"><h2>📺 매경 카드 (일발장전)</h2><div class="why">매경 아침 '일발장전' 화면에 뜬 추천 카드(매수·목표·손절)만 — 말로만 언급한 종목·지난 성과 카드는 뺌 · 최근 5방송일 · 2분마다 새로 (12-09~)</div><div id="mk">불러오는 중…</div></div>
+ <div class="card"><h2>📺 유튜브 카드 (매경·MTN)</h2><div class="why">두 방송 화면에 뜬 추천 카드(매수·목표·손절)만 — 말로만 언급한 종목·지난 성과 카드는 뺌 · 매경 아침 '일발장전'은 통째로, 그 밖 07~20시는 '목표가·손절가' 말한 앞뒤만 읽음 · 최근 5방송일 · 2분마다 새로 (12-09~)</div><div id="mk">불러오는 중…</div></div>
  <div class="card"><h2>🛡️ 방패</h2><div class="why">대장 관심그룹 '방패_' · AI 빠지는데 방패 버티면 헤지 작동 중</div><div id="sh"></div></div>
 </div>
 <div class="small" style="margin-top:10px">리나가 거래일 06:00(고무공·반도체·반작용·⚓닻, 전일 종가·어젯밤 미국장 기준)·09:10(방패, 특별일은 밀림)에 계산 · 매매 신호 아님 — 대장 판단 재료 · 리나 <b>!고무공</b> <b>!반도체</b> <b>!반작용</b> <b>!방패</b>로 지금 값 다시 보기</div>
@@ -85,7 +85,7 @@ fetch('api/lowpbr_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then
 fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=>{
  const el=document.getElementById('mk'),won=v=>v?(+v).toLocaleString():'-';let day='',h='';
  for(const r of (M.rows||[])){if(r.date!==day){day=r.date;h+=`<div class="small" style="margin-top:6px"><b>${esc(day.slice(5))}</b></div>`}
-  h+=`<div class="row"><span><b>${esc(r.stock)}</b> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
+  h+=`<div class="row"><span><span class="small">${esc(r.channel||'')}</span> <b>${esc(r.stock)}</b> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
    `<span class="small">${esc(r.expert||'출연자?')} · 매수 ${won(r.buy)} · 목표 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
  el.innerHTML=(h||'<div class="small">아직 수집된 추천 카드 없음</div>')+(M.err?`<div class="warn">시세 못 받음: ${esc(M.err)}</div>`:'')+
   `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;

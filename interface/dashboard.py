@@ -603,7 +603,7 @@ def mkcard_rows(picks: list, q: dict) -> list:
 
 @app.route("/api/mk_cards")
 def api_mk_cards():
-    """★ 12-09 🎯 후보 '📺 매경 카드' — 매경 일발장전 화면 추천 카드(intelligence/mk_cards.db) 최근 5방송일 + 지금 시세. 2분 캐시."""
+    """★ 12-09 🎯 후보 '📺 유튜브 카드' — 매경·MTN 화면 추천 카드(intelligence/mk_cards.db) 최근 5방송일 + 지금 시세. 2분 캐시."""
     import time as _t
     now = _t.time()
     if _MKCARD_LIVE["data"] is None or now - _MKCARD_LIVE["t"] > 120:

@@ -11,6 +11,10 @@ mk_cards.py — 매경 '일발장전' 추천 카드 매일 수집 (2026-12-09 �
   ④ intelligence/mk_cards.db cards 표에 전부 저장(kind 추천/성과) → 산야에 '📺 매경 일발장전 추천 카드'
   ⑤ 대시보드 🎯 후보 '📺 매경 카드'(최근 5거래일 추천 + 지금 등락·목표/손절까지)
   ⑥ 사흘 지난 영상·사진은 지움(디스크)
+★ 12-09 대장 "다른 추천주들도 — 유튜브 두 방송 다"(나 안): 하루 종일(07~20시) 두 방송(매경·MTN)도 —
+  youtube_live_monitor가 60분 구간 소리와 함께 영상도 녹화 → 받아쓰기에서 '목표가·손절가·매수가'가 나온 시각만
+  앞 60초~뒤 90초 화면 카드를 읽음(scan_windows) → 같은 cards 표(channel 매경/MTN) → 새 추천만 산야. 영상은 바로 지움.
+  하루 약 $0.5~0.6(12-08 받아쓰기 기준 채널당 시간당 가격 구간 ~4개).
 sbot 유튜브 소스 연결은 아직 안 함 — 12-19 평가(안건 2번)에서 이 데이터로 정함.
 실행: venv/bin/python intelligence/mk_cards.py daily | show [YYYY-MM-DD]
 """
@@ -34,6 +38,9 @@ HANDLE = "MKeconomy_TV"
 CHANNEL = "매경"
 START, END = "0758", "0852"
 KEEP_DAYS = 3
+CARD_CHANNELS = {"MKeconomy_TV": "매경", "mtn": "MTN"}      # 유튜브 핸들 → 카드 표 channel
+PRICE_WORDS = ("목표가", "손절가", "매수가", "진입가", "매수 가격", "손절 가격", "목표 가격")
+WIN_PRE, WIN_POST, WIN_STEP = 60, 90, 5                     # 가격 낱말 앞 60초 ~ 뒤 90초, 5초마다 사진
 
 
 def price(v):
@@ -89,16 +96,28 @@ def save(day: str, rows: list, db=None, channel=CHANNEL) -> int:
     return n
 
 
+def known(day: str, channel: str, db=None) -> set:
+    """그날 그 채널에 이미 저장된 종목(새 추천만 알리려고)."""
+    if not os.path.exists(db or DB):
+        return set()
+    c = _conn(db)
+    s = {n for (n,) in c.execute("SELECT stock FROM cards WHERE date=? AND channel=?", (day, channel))}
+    c.close()
+    return s
+
+
 def recent(days: int = 5, db=None) -> list:
-    """최근 N개 방송일의 추천(성과 카드 빼고) — 최신 위. [{date, stock, code, buy, target, stop, expert, first_seen}]"""
+    """최근 N개 방송일의 추천(성과 카드 빼고) — 최신 위. [{date, channel, stock, code, buy, target, stop, expert, first_seen}]"""
     if not os.path.exists(db or DB):
         return []
     c = _conn(db)
     ds = [d for (d,) in c.execute("SELECT DISTINCT date FROM cards ORDER BY date DESC LIMIT ?", (days,))]
     out = []
     if ds:
-        q = f"SELECT date, stock, code, buy, target, stop, expert, first_seen FROM cards WHERE kind='추천' AND date IN ({','.join('?' * len(ds))}) ORDER BY date DESC, first_seen"
-        out = [dict(zip(("date", "stock", "code", "buy", "target", "stop", "expert", "first_seen"), row)) for row in c.execute(q, ds)]
+        q = (f"SELECT date, channel, stock, code, buy, target, stop, expert, first_seen FROM cards WHERE kind='추천' "
+             f"AND date IN ({','.join('?' * len(ds))}) ORDER BY date DESC, first_seen")
+        out = [dict(zip(("date", "channel", "stock", "code", "buy", "target", "stop", "expert", "first_seen"), row))
+               for row in c.execute(q, ds)]
     c.close()
     return out
 
@@ -107,10 +126,10 @@ def _pct(a, b):
     return f"{(a / b - 1) * 100:+.1f}%" if a and b else "-"
 
 
-def message(day: str, rows: list, cost: float = None) -> str:
+def message(day: str, rows: list, cost: float = None, title: str = "매경 일발장전 추천 카드") -> str:
     picks = [r for r in rows if kind_of(r) == "추천"]
     past = [r for r in rows if kind_of(r) != "추천"]
-    L = [f"📺 **매경 일발장전 추천 카드** {day[5:]} (화면 카드만 — 말로만 언급한 종목은 안 넣음)"]
+    L = [f"📺 **{title}** {day[5:]} (화면 카드만 — 말로만 언급한 종목은 안 넣음)"]
     for r in picks:
         b, t, s = price(r.get("buy")), price(r.get("target")), price(r.get("stop"))
         L.append(f"   🎯 **{r['stock']}** — {r.get('expert') or '출연자 못 읽음'} · 매수 {b:,} · "
@@ -122,6 +141,93 @@ def message(day: str, rows: list, cost: float = None) -> str:
     if cost is not None:
         L.append(f"   사진 읽기 약 ${cost:.2f} · 대시보드 🎯 후보 '📺 매경 카드' · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)")
     return "\n".join(L)
+
+
+def windows(times, pre=WIN_PRE, post=WIN_POST, end=None) -> list:
+    """가격 낱말이 나온 초들 → 겹치면 합친 [(시작초, 끝초)]."""
+    out = []
+    for t in sorted(times):
+        a, b = max(0, int(t - pre)), int(t + post)
+        if end is not None:
+            b = min(b, int(end))
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        elif b > a:
+            out.append((a, b))
+    return out
+
+
+def price_times(segs) -> list:
+    """받아쓰기 조각 [(시작초, 끝초, 글)] → 가격 낱말이 나온 시작초."""
+    return [s for s, _e, tx in segs if any(w in (tx or "") for w in PRICE_WORDS)]
+
+
+def scan_windows(video: str, t0: datetime.datetime, times: list, work: str, step: int = WIN_STEP):
+    """★ 12-09 종일 두 방송 — 영상에서 가격 낱말 구간만 step초마다 사진 → yt_av_test.aggregate(매경 아침과 같은 판독).
+    → (카드 목록, 비용$)"""
+    import anthropic
+    import subprocess
+    from PIL import Image, ImageChops, ImageStat
+    import yt_av_test
+    os.makedirs(work, exist_ok=True)
+    frames = {}
+    for a, b in windows(times):
+        pat = os.path.join(work, f"w{a:05d}_%03d.jpg")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "2", "-ss", str(a), "-t", str(b - a), "-i", video,
+                        "-vf", f"fps=1/{step}", "-q:v", "3", pat], check=False)
+        for f in sorted(glob.glob(os.path.join(work, f"w{a:05d}_*.jpg"))):
+            k = int(os.path.basename(f).split("_")[1].split(".")[0])
+            frames[a + (k - 1) * step] = f
+    keep, prev = [], None
+    for t in sorted(frames):
+        im = Image.open(frames[t]).convert("L")
+        w, h = im.size
+        low = im.crop((0, int(h * 0.62), w, h)).resize((96, 24))
+        if prev is not None and ImageStat.Stat(ImageChops.difference(low, prev)).mean[0] < yt_av_test.CARD_DIFF:
+            continue
+        prev = low
+        keep.append((t, frames[t]))
+    if not keep:
+        return [], 0.0
+    ts = sorted(frames)
+
+    def frame_at(t):
+        best = min(ts, key=lambda x: abs(x - t))
+        return frames[best] if abs(best - t) <= step else None
+    seen, tin, tout = yt_av_test.aggregate(anthropic.Anthropic(), keep, frame_at, t0, os.path.join(work, "low"))
+    return sorted(seen.values(), key=lambda r: r["first"]), tin / 1e6 * 0.10 + tout / 1e6 * 0.50
+
+
+def live_job(handle: str, video: str, vt0: datetime.datetime, audio_t0: datetime.datetime, segs: list, notify=None):
+    """youtube_live_monitor 60분 구간 끝 → (따로 도는 스레드) 카드 읽기·저장·새 추천만 알림 → 영상 지움."""
+    ch = CARD_CHANNELS.get(handle)
+    work = video + "_cards"
+    try:
+        if not ch or not os.path.exists(video):
+            return []
+        off = (audio_t0 - vt0).total_seconds()             # 소리·영상 녹화 시작 차이
+        times = [t + off for t in price_times(segs)]
+        if not times:
+            print(f"   📺 [{ch} 카드] 가격 낱말 없음 — 안 읽음", flush=True)
+            return []
+        rows, cost = scan_windows(video, vt0, times, work)
+        day = vt0.date().isoformat()
+        before = known(day, ch)
+        save(day, rows, channel=ch)
+        new = [r for r in rows if kind_of(r) == "추천" and r["stock"] not in before]
+        print(f"   📺 [{ch} 카드] 가격 구간 {len(windows(times))}개 · 카드 {len(rows)}개 · 새 추천 {len(new)}개 · ${cost:.3f}", flush=True)
+        if new and notify:
+            notify(message(day, new, None, title=f"{ch} 추천 카드(장중)"))
+        return rows
+    except Exception as e:
+        print(f"⚠️ [{ch} 카드] 실패: {e}", flush=True)
+        return []
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            os.remove(video)
+        except OSError:
+            pass
 
 
 def cleanup(today: datetime.date = None, keep: int = KEEP_DAYS, root: str = None) -> list:

@@ -110,11 +110,14 @@ os.makedirs(_TMP_DIR, exist_ok=True)
 #   이 서비스 전용이라 프로세스 시작 시점에 남아있는 파일은 100% 전
 #   실행분의 잔재(현재 실행 중인 캡처가 이 파일을 새로 만들었을 리 없음)
 #   — 시작할 때마다 통째로 비움.
-for _f in os.listdir(_TMP_DIR):
-    try:
-        os.remove(os.path.join(_TMP_DIR, _f))
-    except OSError:
-        pass
+#   ★ 12-09 버그: 이 청소가 '파일을 불러오기만 해도'(import) 돌아서, 테스트(tests/test_youtube_live_memory)를 돌릴 때마다
+#   녹음 중이던 60분 파일이 지워졌음(12-08 08~13시·12-09 08시~ 받아쓰기 통째로 빠짐, 로그 "No such file") → main()에서만.
+def _clean_tmp():
+    for _f in os.listdir(_TMP_DIR):
+        try:
+            os.remove(os.path.join(_TMP_DIR, _f))
+        except OSError:
+            pass
 
 # 두 채널 스레드가 whisper 모델 인스턴스 하나를 공유 — 동시 추론 방지용 락
 _whisper_lock = threading.Lock()
@@ -239,12 +242,18 @@ def _release_memory():
             pass
 
 
-def transcribe_audio(model, path: str) -> str:
+def transcribe_audio(model, path: str, segs_out: list = None) -> str:
+    """segs_out을 주면 [(시작초, 끝초, 글)]도 담아 줌(★ 12-09 가격 낱말 시각 → 화면 카드 읽기)."""
     before = _rss_mb()
     try:
         with _whisper_lock:
             segments, _info = model.transcribe(path, language="ko", vad_filter=True)
-            text = " ".join(seg.text for seg in segments)
+            parts = []
+            for seg in segments:
+                parts.append(seg.text)
+                if segs_out is not None:
+                    segs_out.append((seg.start, seg.end, seg.text))
+            text = " ".join(parts)
             del segments, _info
             return text
     except Exception as e:
@@ -343,6 +352,53 @@ def _handle_telegram_buzz(today: str, text: str, channel_label: str, video_id: s
             print(f"⚠️ 알림 전송 오류: {e}")
 
 
+# ★ 2026-12-09 대장 "유튜브 두 방송 다 화면 카드로"(나 안) — 소리와 같은 60분 동안 영상도 녹화해 두었다가,
+#   받아쓰기에서 '목표가·손절가·매수가'가 나온 시각 앞뒤만 화면 추천 카드를 읽음(intelligence/mk_cards.live_job,
+#   따로 도는 스레드라 다음 구간 녹음은 안 기다림) → mk_cards.db(channel 매경/MTN) + 새 추천만 산야. 영상은 읽고 바로 지움.
+#   기존 받아쓰기 추천(youtube_picks — sbot 유튜브 소스)은 그대로(12-19 평가에서 바꿀지 정함).
+CARD_VIDEO = os.getenv("YT_CARD_VIDEO", "1") == "1"
+
+
+def _start_card_video(handle: str, video_id: str, started: datetime.datetime):
+    """카드 채널이면 영상 녹화 스레드 시작 → (스레드, 경로, 시작 시각 dict) 또는 None."""
+    import mk_cards
+    if not CARD_VIDEO or handle not in mk_cards.CARD_CHANNELS:
+        return None
+    import live_record
+    import yt_av_test
+    path = os.path.join(_TMP_DIR, f"{handle}_{int(time.time())}.mp4")
+    meta = {"t0": datetime.datetime.now()}
+    stop = started + datetime.timedelta(seconds=CHUNK_SEC)
+
+    def run():
+        meta["t0"] = datetime.datetime.now()
+        live_record.record(f"https://www.youtube.com/watch?v={video_id}", yt_av_test.VIDEO_FMT, path, stop,
+                           log=lambda m: print(f"   🎞️ [{handle} 영상] {m}", flush=True))
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    return th, path, meta
+
+
+def _finish_card_video(handle: str, vid, started: datetime.datetime, segs: list):
+    """영상 녹화 끝나길 기다렸다가 카드 읽기(따로 도는 스레드). segs None이면 영상만 지움."""
+    if not vid:
+        return
+    th, path, meta = vid
+
+    def job():
+        th.join(timeout=CHUNK_SEC + 600)
+        if segs is None:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return
+        import mk_cards
+        from mtn_morning_brief import _notify
+        mk_cards.live_job(handle, path, meta["t0"], started, segs, notify=_notify)
+    threading.Thread(target=job, daemon=True).start()
+
+
 def process_chunk(handle: str, channel_label: str, llm, model):
     live, video_id = is_channel_live(handle)
     if not live:
@@ -353,12 +409,20 @@ def process_chunk(handle: str, channel_label: str, llm, model):
 
     started = datetime.datetime.now()
     print(f"🔴 [{channel_label}] 라이브 감지 — {CHUNK_SEC//60}분 구간 캡처 시작 ({video_id})")
+    try:
+        vid = _start_card_video(handle, video_id, started)
+    except Exception as e:
+        print(f"⚠️ [{channel_label}] 카드 영상 녹화 시작 실패: {e}")
+        vid = None
     ok = capture_audio_chunk(video_id, CHUNK_SEC, audio_path)
     if not ok:
+        _finish_card_video(handle, vid, started, None)
         return True  # 라이브였으니 True(다음 구간 바로 재시도) — 실패는 별개
 
+    segs = []
     try:
-        text = transcribe_audio(model, audio_path)
+        text = transcribe_audio(model, audio_path, segs)
+        _finish_card_video(handle, vid, started, segs)
     finally:
         try:
             os.remove(audio_path)
@@ -458,6 +522,7 @@ def main():
         print("❌ ffmpeg가 설치되어 있지 않습니다. `sudo apt install -y ffmpeg` 실행 후 재시작하세요.")
         sys.exit(1)
 
+    _clean_tmp()                 # ★ 12-09 서비스가 켜질 때만(전엔 import만 해도 돌아 녹음 중 파일을 지움)
     init_db()
     _init_telegram_buzz()
     llm = _get_llm_client()
