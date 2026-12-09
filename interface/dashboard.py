@@ -808,6 +808,11 @@ def api_performance():
 # ============================================================
 if __name__ == "__main__":
     print("🌐 영암9 대시보드 시작")
+    try:                                   # ★ 12-09 손님(큰형님) 화면 :5100 — 후보만, 대장 보유 뺌, IP 허용 목록(interface/guest_dashboard.py)
+        import guest_dashboard
+        guest_dashboard.start(handlers={"anchor": api_anchor_live, "lowpbr": api_lowpbr_live, "mk": api_mk_cards})
+    except Exception as _e:
+        print(f"⚠️ 손님 화면 못 띄움: {_e}")
     print(f"   접속: http://0.0.0.0:5000")
     print(f"   모바일: http://서버IP:5000")
     app.run(host="0.0.0.0", port=5000, debug=False)

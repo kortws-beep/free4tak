@@ -43,3 +43,6 @@ intelligence/morning_picks.json
 intelligence/event_hub_state.json
 intelligence/fusion_morning.json
 data/news_csv/
+
+# 손님 화면 허용 IP(개인 정보 — git에 안 올림)
+guest_ips.txt

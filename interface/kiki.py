@@ -32,6 +32,7 @@ AI 비서입니다. 명령어로 봇을 조종하고, 평일 자동 브리핑을
     !전체재시작    kiki 제외 전체 재시작
     !날씨          자금시장 날씨판(🟢공격·🟡보통·🟠방어·🔴쉼) — 매일 07:10 키키가 봇 태세 설정
     !날씨해제      오늘 하루 날씨판 제어 풀기(보통) — 날씨판이 건 정지만 해제(sbot·daybot)
+    !손님ip        큰형님 공유 화면(:5100) 허용 IP 보기 · `!손님ip 추가 1.2.3.4 메모` · `!손님ip 빼기 1.2.3.4`
     !테마          당일 강세 업종/테마
     !뉴스          오늘 테마별 뉴스 감성 리포트
     !관심HTS       키움 HTS 관심그룹 즉시 동기화
@@ -904,6 +905,26 @@ async def execute_command(ctx, cmd: str):
             await cmd_hold(ctx, parts[1].strip(), hold_val=True)
         else:
             await ctx.send("❌ 사용법: !h 종목명 또는 !h 005930 (sbot/sbo2 자동판별, 손절체크만 제외)")
+    elif (cmd.split() or [""])[0] == "!손님ip":     # ★ 12-09 큰형님 공유 화면(:5100) 허용 IP — interface/guest_dashboard.py
+        import guest_dashboard as G
+        p = cmd.split()
+        try:
+            if len(p) >= 3 and p[1] == "추가":
+                ip = G.add_ip(p[2], " ".join(p[3:]))
+                await ctx.send(f"🤝 손님 IP 등록: `{ip}` {' '.join(p[3:])}\n"
+                               f"👉 인터넷 문도 열어야 해(대장이 서버 터미널에서 한 번):\n"
+                               f"```sudo ufw allow from {ip} to any port {G.PORT} proto tcp```"
+                               f"주소: http://119.206.178.108:{G.PORT}/")
+            elif len(p) >= 3 and p[1] == "빼기":
+                ok = G.remove_ip(p[2])
+                await ctx.send((f"🚪 뺌: `{p[2]}`" if ok else f"목록에 없음: `{p[2]}`") +
+                               f"\n👉 문도 닫기: ```sudo ufw delete allow from {p[2]} to any port {G.PORT} proto tcp```")
+            else:
+                ips = G.load_ips()
+                await ctx.send("🤝 손님 화면 허용 IP\n" + ("\n".join(f"· `{i}` {m}" for i, m in ips.items()) or "· (없음)")
+                               + f"\n주소 http://119.206.178.108:{G.PORT}/ · `!손님ip 추가 IP 메모` / `!손님ip 빼기 IP`")
+        except ValueError as e:
+            await ctx.send(f"❌ IP 모양이 이상해: {e}")
     elif cmd == "!날씨":                     # ★ 11-17 자금시장 날씨판(키키 관제)
         import weather_board
         b = await asyncio.to_thread(weather_board.board)
