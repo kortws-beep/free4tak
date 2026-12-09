@@ -53,22 +53,21 @@ def review(board: dict, phase: int = 1, midday: dict = None) -> dict:
     def items(k):
         return "; ".join(f"{n} {why}({s:+d})" for n, s, why in board[k][2])
     w = datetime.date.fromisoformat(day)
-    prompt = f"""오늘은 {day}({'월화수목금토일'[w.weekday()]})이야. 너는 '키키' — 한국 주식(sbot 스윙·daybot 단타)·코인(cbot) 자동매매 봇들의 관제탑이야.
+    prompt = f"""오늘은 {day}({'월화수목금토일'[w.weekday()]})이야. 너는 '키키' — 한국 주식(sbot 스윙·daybot 단기 스윙) 자동매매 봇들의 관제탑이야.
 아래 '자금시장 날씨판' 규칙 판단을 검토해 줘. 규칙은 1층 글로벌(5년 검증 통과)이 기준이고, 2층·뉴스가 나쁠 때 한 칸씩 더 조심하는 구조야.
-태세: 🟢공격(자유) · 🟡보통(자유) · 🟠방어(daybot 음봉·이벤트 엔진만, sbot 1슬롯, cbot BTC 오를 때만) · 🔴쉼(신규매수 정지, 매도는 계속).
+태세: 🟢공격(자유) · 🟡보통(자유) · 🟠방어(daybot 스윙 금액 절반, sbot 1슬롯) · 🔴쉼(신규매수 정지, 매도는 계속).
 
 [{phase}차 판단 재료]
 1층 글로벌 {board['global'][1]}: {items('global')}
 2층 한국 주식 {board['kr'][1]}: {items('kr')}
-2층 코인 {board['coin'][1]}: {items('coin')}
 뉴스 층: {f'{nw[0]:+d} — {nw[1]}' if nw else '없음'}
-규칙 결과: 주식 {board['stock_total'][1]} · 코인 {board['coin_total'][1]}
+규칙 결과: 주식 {board['stock_total'][1]}
 다가오는 이벤트(7일): {'; '.join(f'{e[0][5:]} {e[1]} {e[2]} {e[3]}' for e in ev) or '없음'}
 봇 보유: {_positions()}
 """ + (f"2차 점검(11:50): 나스닥 선물 {midday.get('nq')}, 코스피 {midday.get('kospi')}, 코스닥 {midday.get('kosdaq')}\n" if midday else "") + """
 판단 기준: 규칙이 놓친 위험(큰 이벤트 직전, 뉴스와 숫자의 어긋남, 보유 종목이 몰린 분야의 악재 등)이 분명할 때만 "한 칸 더 조심".
 애매하면 "동의". 풀어 주는 판단은 하지 마(권한 없음). 없는 사실을 지어내지 마.
-JSON만 답해: {"verdict": "동의" 또는 "한 칸 더 조심", "target": "주식" 또는 "코인" 또는 "둘 다", "reason": "한두 문장", "watch": ["오늘 지켜볼 것"] (최대 3)}"""
+JSON만 답해: {"verdict": "동의" 또는 "한 칸 더 조심", "target": "주식", "reason": "한두 문장", "watch": ["오늘 지켜볼 것"] (최대 3)}"""
     try:
         import anthropic
         res = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=3000, output_config={"effort": "medium"},
@@ -97,7 +96,7 @@ def apply_to_board(board: dict, r: dict) -> dict:
     if r.get("verdict") != "한 칸 더 조심":
         return board
     tgt = r.get("target") or "둘 다"
-    for key, name in (("stock_total", "주식"), ("coin_total", "코인")):
+    for key, name in (("stock_total", "주식"),):      # ★ 12-09 코인 걷어냄(cbot 접음)
         if tgt in (name, "둘 다"):
             sc, lab = board[key]
             board[key + "_rule"] = (sc, lab)

@@ -524,6 +524,24 @@ def run_daily(ask=None) -> str:
     return f"세이브티커 {a}건 · MTN {m}건 · 별표 확정 {sc}건"
 
 
+def dedupe_brief(ev: list) -> list:
+    """(time_kst, kind, title) 목록 → 08:58 리나 브리핑용으로 같은 일정 합침.
+    ★ 12-09 같은 일정이 MTN 받아쓰기로 여러 번 들어옴(12-10 FOMC 12줄·동시만기 3줄) → 08:58 브리핑엔 하나만.
+    제목 첫 핵심 단어(美·한국·국내·N월 빼고, 괄호 뺌) + 종류가 같으면 한 줄, 시각 있는 쪽을 남김. 전체는 대시보드 📅 달력."""
+    best, order = {}, []
+    for t, k, ti in ev:
+        ti = ti or ""
+        words = [w for w in re.split(r"[\s—·,]+", re.sub(r"\([^)]*\)", " ", ti))
+                 if w and w not in ("美", "미국", "한국", "국내", "韓") and not re.fullmatch(r"\d+월", w)]
+        key = ("통화정책", "FOMC") if "FOMC" in ti else (k, words[0] if words else ti)
+        if key not in best:
+            best[key] = (t, k, ti)
+            order.append(key)
+        elif not (best[key][0] or "").strip() and (t or "").strip():
+            best[key] = (t, k, ti)
+    return sorted((best[x] for x in order), key=lambda r: (r[0] or "").strip())
+
+
 if __name__ == "__main__":
     from dotenv import load_dotenv
     load_dotenv(os.path.join(_BASE, ".env"))

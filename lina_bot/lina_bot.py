@@ -3218,15 +3218,18 @@ def _weather_and_calendar_brief(today: str) -> str:
     L = []
     try:
         c = _sq.connect(os.path.join(_INTEL_DIR, "money_weather.db"), timeout=5)
-        st = dict(c.execute("SELECT layer, state FROM board_daily WHERE date=? AND layer IN ('stock_total','coin_total')", (today,)))
+        st = dict(c.execute("SELECT layer, state FROM board_daily WHERE date=? AND layer='stock_total'", (today,)))
         nb = c.execute("SELECT summary FROM news_board WHERE date=? AND phase=1", (today,)).fetchone()
         ev = c.execute("SELECT time_kst, kind, title FROM events WHERE date=? ORDER BY time_kst", (today,)).fetchall()
         c.close()
         if st:
-            L.append(f"🌦️ **오늘 최종 날씨(08:55)** 주식 {st.get('stock_total', '-')} · 코인 {st.get('coin_total', '-')}"
+            L.append(f"🌦️ **오늘 최종 날씨(08:55)** {st.get('stock_total', '-')}"     # ★ 12-09 대장 '코인 잔재 걷어내자'
                      + (f"\n   {nb[0][:220]}" if nb and nb[0] else ""))
         if ev:
-            L.append("📅 **오늘 일정**\n" + "\n".join(f"   • {(t or '').strip() or '--:--'} [{k}] {ti[:60]}" for t, k, ti in ev[:8]))
+            import event_hub
+            dv = event_hub.dedupe_brief(ev)
+            L.append("📅 **오늘 일정**\n" + "\n".join(f"   • {(t or '').strip() or '--:--'} [{k}] {ti[:60]}" for t, k, ti in dv[:12])
+                     + (f"\n   … 외 {len(dv) - 12}건 — 대시보드 📅 달력" if len(dv) > 12 else ""))
     except Exception as e:
         print(f"⚠️ [08:58 브리핑] 날씨·달력 읽기 실패: {e}")
     return "\n\n".join(L)

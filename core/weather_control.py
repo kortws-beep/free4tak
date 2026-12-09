@@ -25,7 +25,7 @@ BOT_LAYER = {"sbot": "stock_total", "daybot": "stock_total"}
 PAUSE_REASON = "weather_rest"
 ACTION_TEXT = {
     "쉼": "신규매수 정지(매도·손절 감시는 계속)",
-    "방어": {"sbot": "하락장처럼 1슬롯만", "daybot": "스윙 금액 절반 — 하락장 아니면 반작용 슬롯만(12-08)", "cbot": "BTC 오르는 중일 때만 신규매수"},
+    "방어": {"sbot": "하락장처럼 1슬롯만", "daybot": "스윙 금액 절반 — 하락장 아니면 반작용 슬롯만(12-08)"},
     "보통": "자유(기존 규칙)", "공격": "자유(기존 규칙)",
 }
 
@@ -51,7 +51,7 @@ def action_for(bot: str, word: str) -> str:
 
 
 STOCK_BOTS, COIN_BOTS = ("sbot", "daybot"), ()   # ★ 12-06 cbot 접음
-RELEASE_WORDS = {"주식": STOCK_BOTS, "코인": COIN_BOTS, "전체": STOCK_BOTS + COIN_BOTS}
+RELEASE_WORDS = {"주식": STOCK_BOTS, "전체": STOCK_BOTS}   # ★ 12-09 '코인' 걷어냄(전체 = 주식, 예전 습관 대비)
 
 
 def apply(board: dict, override: str = None, bots=None) -> list:
@@ -95,6 +95,6 @@ def apply(board: dict, override: str = None, bots=None) -> list:
 
 
 def format_actions(rows: list) -> str:
-    name = {"sbot": "스윙(sbot)", "daybot": "단타(daybot)", "cbot": "코인(cbot)"}
+    name = {"sbot": "스윙(sbot)", "daybot": "단타(daybot)"}
     return "🗼 **키키 관제** — 오늘 날씨대로 봇 태세 설정\n" + "\n".join(
         f"   {name.get(b, b)}: {w} → {d}" for b, w, d in rows)

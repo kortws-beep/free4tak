@@ -185,11 +185,10 @@ def format_board(b: dict) -> str:
     return (f"🌦️ **자금시장 날씨판** {b['date']} (관찰 중 — 봇 제어 안 함)\n"
             f"1층 글로벌 {b['global'][1]} ({b['global'][0]:+d})\n{lines(b['global'][2])}\n"
             f"2층 한국 주식 {b['kr'][1]} ({b['kr'][0]:+d})\n{lines(b['kr'][2])}\n"
-            f"2층 코인 {b['coin'][1]} ({b['coin'][0]:+d})\n{lines(b['coin'][2])}\n"
             f"📰 뉴스 층(1차, 전일 12:00~07:00) {b.get('news', (0, ''))[0]:+d}"
             f"{' — ' + b['news'][1] if b.get('news') and b['news'][1] else ' (판단 없음)'}\n"
-            f"→ 주식 봇 태세 {b['stock_total'][1]} · 코인 봇 태세 {b['coin_total'][1]} "
-            f"(1층 태세가 기준, 2층 -2 이하·뉴스 -2면 각각 한 칸 더 조심)")
+            f"→ 주식 봇 태세 {b['stock_total'][1]} "
+            f"(1층 태세가 기준, 2층 -2 이하·뉴스 -2면 한 칸 더 조심)")   # ★ 12-09 대장 '코인 잔재 걷어내자' — 코인 층은 DB 기록만
 
 
 def save_board(b: dict) -> None:

@@ -55,7 +55,7 @@ class WeatherControlTest(unittest.TestCase):
         wc.apply(board("🔴 쉼", "🔴 쉼"), override="보통", bots=wc.RELEASE_WORDS["주식"])
         self.assertFalse(self.st("sbot")["paused"])
         self.assertFalse(self.st("daybot")["paused"])
-        self.assertEqual(wc.RELEASE_WORDS["코인"], ())
+        self.assertNotIn("코인", wc.RELEASE_WORDS)          # ★ 12-09 코인 걷어냄
 
     def test_recompute_same_day_keeps_override(self):
         """★ 11-25 재부팅 뒤 07:10 계산이 다시 돌아도 대장 해제는 유지."""

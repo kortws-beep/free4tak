@@ -224,4 +224,4 @@ def format_midday(m: dict) -> str:
             f"   미국 야간선물(06:00→지금): 나스닥 {f(m.get('nq'))} · S&P {f(m.get('es'))}\n"
             f"   우리 장 지금: 코스피 {f(m.get('kospi'))} (저가 대비 {f(m.get('kospi_bounce'))}) · "
             f"코스닥 {f(m.get('kosdaq'))} (저가 대비 {f(m.get('kosdaq_bounce'))})\n"
-            f"   1차(07:10) 태세: 주식 {m.get('first_stock') or '-'} · 코인 {m.get('first_coin') or '-'}{hint}")
+            f"   1차(07:10) 태세: 주식 {m.get('first_stock') or '-'}{hint}")

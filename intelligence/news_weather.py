@@ -105,9 +105,9 @@ def judge(items: list, mtn: str, phase: int, start, end, save: str = "") -> dict
         return {"score": 0, "summary": "창 안 뉴스 없음", "events": [], "hot": [], "cold": []}
     lines = "\n".join(f"- [{t}] {title}" + (f" — {d}" if d else "") + f" ({src})" for t, title, d, src in items[:220])
     today = datetime.date.today()
-    prompt = f"""오늘은 {today.isoformat()}({'월화수목금토일'[today.weekday()]})이야. 한국 주식·코인 자동매매 봇의 '시장 날씨' 판단을 돕는 중이야.
+    prompt = f"""오늘은 {today.isoformat()}({'월화수목금토일'[today.weekday()]})이야. 한국 주식 자동매매 봇의 '시장 날씨' 판단을 돕는 중이야.
 아래는 {start:%m-%d %H:%M} ~ {end:%m-%d %H:%M} 사이 뉴스 제목(출처 포함){'와 MTN 아침 방송 요약' if mtn else ''}{'와 세이브티커 장전·마감 리포트' if save else ''}이야.
-이 뉴스들이 '오늘 한국 증시(코스피·코스닥)와 코인 시장'에 미칠 영향을 판단해 줘.
+이 뉴스들이 '오늘 한국 증시(코스피·코스닥)'에 미칠 영향을 판단해 줘(코인 시장 얘기는 빼 — 12-09 코인 봇 접음).
 - 점수: -2(분명한 큰 악재: 전쟁·폭락·긴급 규제·대형 쇼크) · -1(악재 우세) · 0(혼재·영향 작음) · +1(호재 우세) · +2(분명한 큰 호재)
 - 개별 종목 소식은 시장 전체 영향이 클 때만. 스포츠·연예 등 무관한 뉴스는 무시. 뉴스에 없는 내용은 지어내지 마.
 JSON만 답해: {{"score": 정수, "summary": "한두 문장", "events": [{{"title": "핵심 사건", "impact": "+ 또는 -", "source": "뉴스 출처 표기 그대로"}}] (최대 5개),
