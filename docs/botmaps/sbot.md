@@ -1,7 +1,7 @@
 # 🧭 영암9 봇 마스터 지도 #2: `sbot` 완전 해부
 
 > **기준일:** 2026-12-08 최신 소스코드 기준 (`.env`·키·상태파일·로그 미열람, 12-08 오후 수정 반영본 포함)  
-> **작성:** 아라 (읽기 전용 분석) · 대시보드 `/botmap` 및 운영 파악용 전체 지도
+> **작성:** 아라 (읽기 전용 분석) · 대시보드 `/bots` 🧭 지도 탭 및 운영 파악용 전체 지도
 
 ---
 
@@ -68,7 +68,7 @@ flowchart LR
         DB_SH[("sbot_trade_history.db<br/>trades · candidate_log")]
         DB_MT[("master_trades.db<br/>master_trades · positions · risk")]
         DB_AL[("account_ledger.db<br/>fills(주체판정) · orders")]
-        DOWN_DASH["대시보드 (/) · /engines · /weather<br/>/bots · /botmap · /map · /lina"]
+        DOWN_DASH["대시보드 (/) · /engines · /weather<br/>/bots · /bots · /map · /lina"]
         DOWN_KIKI["키키 (!s상태/매도/정지/홀드/성과)<br/>10초 손익알림 · 15:35/16:00 성적표"]
         DOWN_WATCH["sbot_exit_watch (3분)<br/>리나 @s 익절/20분 장부동기화 · sector_engine"]
         INFRA["워치독 (30초) · heartbeat.sh (5분)<br/>kiki_system 로그감시 · backup.sh"]
@@ -157,7 +157,7 @@ flowchart LR
 | **탈출 감시** | `intelligence/sbot_exit_watch.py` | `sbot_state.json` (`positions_detail`), `KIS_*2` | 평일 `09:03~15:18` **3분마다**(`cron`) 예전 보유 종목의 `+5%` 반등(30% 정리 검토)·고점 `-4%` 꺾임·`-5%` 추가 하락을 키키로 알림(주문 없음) |
 | **대시보드** | `interface/dashboard.py` | `master_trades.db`, `master_risk`, `sbot_state.json` | 메인 `/` 손익 카드(`sbot-pnl`), 보유 포지션 테이블, 합산 손실 게이지, `/api/pause`·`resume`·`set_limit` 제어 |
 | **대시보드** | `interface/engine_board.py` | `sbot_trade_history.db` (`trades`) | `/engines` 엔진별 성적표 (`expert` NEW·`sub` SUB·`s7`·`momentum`·`light`·`youtube`·`수동` 비교) |
-| **대시보드** | `interface/weather_view.py` · `bot_overview.py` · `bot_maps.py` | `sbot_state.json`, `CHANGELOG_KO.md` | `/weather` sbot 날씨 태세, `/bots` 기능·이력, `/botmap` 봇 지도 표시 |
+| **대시보드** | `interface/weather_view.py` · `bot_overview.py` · `bot_maps.py` | `sbot_state.json`, `CHANGELOG_KO.md` | `/weather` sbot 날씨 태세, `/bots` 기능·이력, `/bots` 🧭 지도 탭 봇 지도 표시 |
 | **대시보드** | `interface/heatmap_view.py` (`kr_heatmap.py`) · `lina_watch_view.py` | `sbot_state.json` (`peak_tracker`, `weather`), `manual_watch_state.json` (`@s`) | `/map` 전광판 내 보유(`🟡`) 표시, `/lina` 스윙 계좌 리나 등록 종목 평가·전량매도·해제 |
 | **키키 관제** | `interface/kiki.py` & `kiki_cmd.py` & `kiki_data.py` | `sbot_state.json`, `sbot_trade_history.db`, `sbot_ai_cache.db` | `!s상태/매도/정지/시작/재시작`, `!매도`, `!점수기준`, `!s관심`, `!분석`, **`!h`/`!r` 홀드 설정·해제**, `!날씨/해제`, `!리스크`, `!성과` + **10초 손익 변동(`±1만 원`) 실시간 알림(`status_listener`)** |
 | **키키 감시·브리핑** | `interface/kiki_monitor.py` · `kiki_briefing.py` · `kiki_system.py` | `sbot_state.json`, `sbot_trade_history.db`, `master_trades.db`, `logs/sbot.log` | 5분/30분/1시간 능동 감시, `15:35` 일일 리뷰, 모닝/저녁 브리핑, `logs/sbot.log` 에러 2분 연속 시 자동 재시작 |

@@ -69,6 +69,7 @@ HTML = """<!DOCTYPE html>
        display: flex; align-items: center; gap: 8px; }
   .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }   /* ★ 12-09 코인 카드 빠져 2칸 */
   .card { background: var(--card); border: 1px solid var(--border);
           border-radius: 12px; padding: 14px; }
   .card-title { font-size: 11px; color: var(--sub); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -131,7 +132,7 @@ HTML = """<!DOCTYPE html>
 </h1>
 
 <!-- 합산 손익 -->
-<div class="grid-3 section" id="summary-cards">
+<div class="grid-2 section" id="summary-cards">
   <div class="card">
     <div class="card-title">daybot 손익</div>
     <div class="card-value" id="daybot-pnl">—</div>
@@ -204,7 +205,7 @@ HTML = """<!DOCTYPE html>
 <div class="section">
   <div class="section-title">손실 한도 설정</div>
   <div class="card">
-    <input class="limit-input" type="number" id="limit-input" placeholder="266000">
+    <input class="limit-input" type="number" id="limit-input" placeholder="700000">
     <button class="btn btn-blue" onclick="setLimit()">한도 변경</button>
   </div>
 </div>
@@ -287,7 +288,7 @@ function updatePositions(data) {
 function updateRisk(data) {
   const level = data.risk_level || 'normal';
   const loss  = data.total_loss_krw || 0;
-  const limit = data.daily_loss_limit || 266000;
+  const limit = data.daily_loss_limit || 700000;
   const warn  = data.warn_line || limit * 0.7;
   const ratio = Math.min(loss / limit * 100, 100);
 
@@ -340,7 +341,8 @@ async function pauseAll() {
 
 async function resumeAll() {
   if (!confirm('전봇을 재개 하시겠습니까?')) return;
-  const r = await fetch('/api/resume', {method:'POST'}).then(r=>r.json());
+  const pin = prompt('PIN (리나 화면과 같은 번호)'); if (!pin) return;
+  const r = await fetch('/api/resume', {method:'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({pin})}).then(r=>r.json());
   alert(r.msg || '완료');
   fetchData();
 }
@@ -348,10 +350,11 @@ async function resumeAll() {
 async function setLimit() {
   const v = parseInt(document.getElementById('limit-input').value);
   if (!v || v < 10000) { alert('올바른 금액을 입력하세요 (최소 10,000원)'); return; }
+  const pin = prompt('PIN (리나 화면과 같은 번호)'); if (!pin) return;
   const r = await fetch('/api/set_limit', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({limit: v})
+    body: JSON.stringify({limit: v, pin})
   }).then(r=>r.json());
   alert(r.msg || '완료');
   fetchData();
@@ -370,7 +373,8 @@ setInterval(fetchData, 5000);
 # ============================================================
 @app.route("/")
 def index():
-    return render_template_string(HTML)
+    import bot_overview                    # ★ 12-09 첫 화면에도 위쪽 메뉴(아라 대시보드 지도 메모 1)
+    return render_template_string(HTML).replace("<body>", "<body>" + bot_overview.NAV, 1)
 
 
 @app.route("/api/summary")
@@ -422,16 +426,28 @@ def api_pause():
     return jsonify({"ok": ok, "msg": "🚨 전봇 긴급중단 완료"})
 
 
+def _pin_ok(data) -> bool:
+    """★ 12-09 아라 대시보드 지도 메모 2: 재개·한도 변경은 PIN 없이 됐음(/lina 매도는 PIN) → 같은 DASHBOARD_PIN.
+    긴급중단은 막는 쪽이라 PIN 없이 그대로(급할 때 바로)."""
+    import hmac
+    want = os.getenv("DASHBOARD_PIN", "")
+    return bool(want) and hmac.compare_digest(str((data or {}).get("pin") or ""), want)
+
+
 @app.route("/api/resume", methods=["POST"])
 def api_resume():
+    if not _pin_ok(request.get_json(silent=True)):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
     ok = resume_all()
     return jsonify({"ok": ok, "msg": "✅ 전봇 재개 완료"})
 
 
 @app.route("/api/set_limit", methods=["POST"])
 def api_set_limit():
-    data  = request.get_json()
-    limit = int(data.get("limit", 266000))
+    data  = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    limit = int(data.get("limit", 700000))
     ok    = set_daily_loss_limit(limit)
     return jsonify({"ok": ok, "msg": f"✅ 한도 {limit:,}원 설정 완료"})
 

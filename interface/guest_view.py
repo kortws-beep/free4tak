@@ -35,7 +35,7 @@ HTML = """<!DOCTYPE html>
   <li>매일 아침 컴퓨터가 <b>정해진 기준</b>으로 "한번 살펴볼 만한 종목"을 골라 놓은 목록이에요. <b>사라는 추천이나 매매 신호가 아니에요.</b> 사고팔지는 직접 판단하세요.</li>
   <li>카드마다 고르는 기준이 달라요. 각 카드의 <b>「이게 뭔가요?」</b>를 누르면 자세한 설명이 펼쳐져요.</li>
   <li>숫자 색깔은 증권사 앱과 같아요: <span class="p">빨간색 = 오름(+)</span>, <span class="m">파란색 = 내림(−)</span>.</li>
-  <li>아침 6시와 9시 10분에 새로 계산해요. 일부 카드(저PBR·방송 추천)는 장중에 2분마다 지금 시세로 바뀌어요. <b>화면을 아래로 당기거나 새로고침하면</b> 최신으로 보여요.</li>
+  <li>아침 6시와 9시 10분에 새로 계산해요. 화면을 켜 두면 <b>아침 8시~저녁 8시엔 2분마다 저절로 새로 고쳐져</b> 지금 시세가 보여요(언제든 새로고침해도 돼요).</li>
  </ul>
 </div>
 <div class="grid">
@@ -117,7 +117,9 @@ fetch('api/lowpbr_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then
  el.innerHTML=`<div class="row"><b>평균 ${pc(P.avg)}</b><span class="small">오른 종목 ${P.up}/${P.n} · 🏛️ 지주회사 평균 ${pc(P.hold_avg)}</span></div>`+
   (P.top||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.hold?'🏛️':''}<b>${esc(r.name)}</b> ${pc(r.chg)}</span><span class="small">PBR ${(+r.pbr).toFixed(2)}${kimTag(r)}${hot5(r)} · 시총 ${Math.round(r.mcap||0).toLocaleString()}억</span></div>`).join('')+
   ((P.kim||[]).length?`<div class="small" style="margin-top:10px"><b>🔬 많이 빠졌는데 이익은 느는 회사</b>(6개월 고점 −30%↓ & 올해 영업이익 증가, 많이 빠진 순):</div>`+
-   P.kim.map(r=>`<div class="row"><span>${r.bucket} ${r.hold?'🏛️':''}<b>${esc(r.name)}</b> ${pc(r.chg)}</span><span class="small">고점 ${(+r.dd).toFixed(0)}% · PBR ${(+r.pbr).toFixed(2)}${hot5(r)} · 영업익 ${r.op_diff>0?'+':''}${Math.round(r.op_diff||0).toLocaleString()}억</span></div>`).join(''):'')+
+   P.kim.map(r=>`<div class="row"><span>${r.bucket} ${r.hold?'🏛️':''}<b>${esc(r.name)}</b> ${pc(r.chg)}</span><span class="small">고점 ${(+r.dd).toFixed(0)}% · PBR ${(+r.pbr).toFixed(2)}${hot5(r)} · ${r.grow_src==='실적'?'📊 최근 4분기 영업익 작년보다':'영업익'} ${r.op_diff>0?'+':''}${Math.round(r.op_diff||0).toLocaleString()}억</span></div>`).join('')
+   :(P.kim_ready?'<div class="small" style="margin-top:8px">🔬 오늘은 "많이 빠졌는데 이익은 느는 회사" 기준을 통과한 곳이 없어요</div>':'<div class="small" style="margin-top:8px">🔬 계산 중이에요(처음 2~3분) — 잠시 뒤 새로고침</div>'))+
+  (P.nocons?`<div class="small" style="margin-top:4px">❓ 증권사 예상치가 없는 ${P.nocons}개 회사는 이 기준에서 빠졌어요</div>`:'')+
   `<div class="small" style="margin-top:6px">${esc(P.session)} ${esc(P.at)} 기준 · 목록 ${P.total}종목 중 오른 순 · 🏛️ 지주회사는 자회사 덕에 이익이 튈 수 있어 한 번 더 확인</div>`;
 }).catch(()=>{document.getElementById('lp').innerHTML='<div class="small">지금 시세를 못 받았어요</div>';});
 fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=>{
@@ -127,4 +129,6 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
    `<span class="small">${esc(r.expert||'')} · 매수가 ${r.buy?won(r.buy):esc(r.buy_raw||'-')} · 목표가 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절가 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
  el.innerHTML=(h||'<div class="small">아직 모인 추천이 없어요</div>')+`<div class="small" style="margin-top:6px">${esc(M.session||'')} ${esc(M.at||'')} 기준</div>`;
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기에 실패했어요</div>';});
+// ★ 12-09 아라 대시보드 지도 메모 3: '2분마다 바뀐다'고 적었는데 자동 새로고침이 없었음 → 08~20시 2분마다
+setInterval(()=>{const h=new Date(Date.now()+9*3600e3).getUTCHours();if(h>=8&&h<20)location.reload();},120000);
 </script></body></html>"""

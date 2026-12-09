@@ -87,35 +87,7 @@ INVENTORY = [
     ]},
     # ★ 12-09 리나·산야는 🧭 지도(docs/botmaps/lina.md)로 — 예전 기능 목록 지움
     # ★ 12-09 키키는 🧭 지도(docs/botmaps/kiki.md)로 — 예전 기능 목록 지움
-    {"id": "infra", "name": "대시보드 · 데이터", "emoji": "📱", "sub": "Tailscale 전용", "groups": [
-        ("📱 화면", [
-            ("/ 봇 합산 손익·포지션·긴급 전봇 중단", ""),
-            ("/lina 리나 등록종목 + 매도선 + 전량 매도·해제(PIN)", "2026-10-20"),
-            ("/feed 키키·리나·산야 메시지 모아보기", "2026-10-20"),
-            ("/bots 이 화면 — 🧭 봇 지도(아라 작성·누리 검수) + 변경 이력 · 대항전은 /engines 따로", "2026-12-09"),
-            ("/engines 🏁 엔진 대항전 — 봇별 '산 곳·판 이유'마다 손익 줄 세우기(오늘·이번 주·이번 달)", "2026-10-24"),
-            ("/picks 📺 유튜브 카드(매경·MTN) — 최근 5방송일 화면 추천 카드 + 지금 시세(매수가 대비·목표까지·🎯 목표 도달·🛑 손절선 아래)", "2026-12-09"),
-            ("🤝 손님 화면 :5100 — 큰형님 공유용 오늘의 후보(대장 보유 뺌·설명 자세히), 허용 IP만(키키 `!손님ip`, ufw는 대장)", "2026-12-09"),
-            ("/map 🗺️ 우리 섹터맵 — 한투 관심그룹(대장 분야) 히트맵, 칸=거래대금·시총·균등, 색=등락, new·SUB·isee5 따로", "2026-11-24"),
-            ("/map 🇺🇸 미국 짝꿍 — 분야별 미국 대표 2~3개 밤사이 등락 ⭐(+2%↑)/🔻(-2%↓), 2년 검증상 잘 맞는 8개 분야만 진하게", "2026-11-25"),
-            ("/calendar 📅 이벤트 달력 — 1년치 이벤트(색=주기) + 🎯 미리 사기 창(✅ CES 반도체·IT·지스타 게임 · ❌ 블프 화장품·배당락 통신 등, 섹터 ETF 10년 검증) · 앞으로 30일", "2026-11-28"),
-        ]),
-        ("🗄️ 쌓는 데이터", [
-            ("일봉 20:10 · 투자자 20:30 · FDR 시세/지수 20:40 · 섹터 DB 16:30 · 쏠림 지수 30분", ""),
-            ("09:15/30/45 주도 테마 기록(daybot 재검증용)", "2026-10-19"),
-            ("08:50 아침 알림에 프리장 섹터 테마 1~3위·종목 1~3위(08:45 NXT 기준)", "2026-10-26"),
-            ("[특징주] 뉴스 30분마다(시각·종목·등락, 국장만) · 유튜브 추천 25일 지난 건 보관", "2026-11-05"),
-            ("거래원(외국계 창구) 장중 6번 스냅샷 — 잠정 수급과 비교", "2026-11-06"),
-            ("15:45 종목별 외국인·기관 장중 잠정 수급(하루 5회 집계, 약 290종목) — 외국인 귀환 엔진 검증용", "2026-11-05"),
-            ("08:30/45/55 프리장(NXT) 주도 테마 + 테마별 1~3위 기록 — '프리장은 섹터, 본장은 그 섹터 1~3위' 검증용", "2026-10-26"),
-            ("코인: 업비트 봉 09:05 · 펀딩비·미결제·김프 09:10 · 30초 시세", "2026-10-18"),
-            ("유튜브 06:00 · MBN 추천주 14:30 · 뉴스 07:50", ""),
-        ]),
-        ("💤 꺼둔 것", [
-            ("09:19 시장 쏠림 안전장치(서비스 정지 방식)", "2026-10-20"),
-            ("단타 리서치 스카우트", ""),
-        ]),
-    ]},
+    # ★ 12-09 대시보드는 🧭 지도(docs/botmaps/dashboard.md)로 — 예전 기능 목록 지움
 ]
 
 
@@ -205,7 +177,7 @@ def engines_html() -> str:
             .replace("let __t=1;try{__t=localStorage.getItem('bots_tab')=='2'?2:1}catch(e){};tab(__t);", "tab(3);"))
 
 
-NAV = """<nav class="nav"><a href="lina" data-p="lina">📋 리나</a><a href="feed" data-p="feed">🗂️ 메시지</a><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a><a href="weather" data-p="weather">🌦️ 날씨</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a></nav>
+NAV = """<nav class="nav"><a href="lina" data-p="lina">📋 리나</a><a href="feed" data-p="feed">🗂️ 메시지</a><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a><a href="weather" data-p="weather">🌦️ 날씨</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a><a href="./" data-p="">🏠 홈</a></nav>
 <style>.nav{display:flex;gap:6px;margin:0 0 10px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5;overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
 .nav a{flex:1 0 auto;text-align:center;padding:8px 2px;white-space:nowrap;border-radius:10px;border:1px solid var(--bd,#2a2d3a);color:var(--sub,#94a3b8);
 text-decoration:none;font-size:13px;background:var(--card,#1a1d27)}.nav a.on{color:var(--tx,#e2e8f0);border-color:var(--tx,#e2e8f0);font-weight:700}</style>

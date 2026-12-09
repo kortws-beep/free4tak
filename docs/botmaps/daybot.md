@@ -1,7 +1,7 @@
 # 🧭 영암9 봇 마스터 지도 #1: `daybot` 완전 해부
 
 > **기준일:** 2026-12-08 최신 소스코드 기준 (`.env`·키·상태파일·로그 미열람)  
-> **작성:** 아라 (읽기 전용 분석) · 대시보드 `/botmap` 및 운영 파악용 전체 지도
+> **작성:** 아라 (읽기 전용 분석) · 대시보드 `/bots` 🧭 지도 탭 및 운영 파악용 전체 지도
 
 ---
 
@@ -65,7 +65,7 @@ flowchart LR
         DB_MT[("master_trades.db<br/>master_trades · positions · risk")]
         DB_AL[("account_ledger.db<br/>fills(주체판정) · orders")]
         DB_MC[("backtest/data/minute_cache.db<br/>신호·매수 종목 1분봉")]
-        DOWN_DASH["대시보드 (/) · /engines · /weather<br/>/bots · /botmap · /map · /picks · /lina"]
+        DOWN_DASH["대시보드 (/) · /engines · /weather<br/>/bots · /bots · /map · /picks · /lina"]
         DOWN_KIKI["키키 (!d상태/매도/정지/성과/분석)<br/>kiki_system (로그감시·16:00 성적표)"]
         DOWN_REP["evening_report · performance<br/>리나 20분 장부동기화 · 16:05 분봉수집"]
         INFRA["워치독 (30초) · heartbeat.sh (5분)<br/>backup.sh · rotate_logs"]
@@ -154,7 +154,7 @@ flowchart LR
 | **대시보드** | `interface/dashboard.py` | `master_trades.db`, `master_risk`, `daybot_state.json` | 메인 `/` 손익 카드(5초 갱신), 보유 포지션 배지, 합산 손실 게이지, `/api/pause`·`resume`·`set_limit` 제어 |
 | **대시보드** | `interface/engine_board.py` | `daybot_trade_history.db` (`trades`) | `/engines` 엔진별 성적표 — `buyback`·`swing`·`dip_leader` 등 태그별 손익·승률 비교 |
 | **대시보드** | `interface/weather_view.py` | `daybot_state.json` (`weather`, `paused`, `override`) | `/weather` 날씨판 — 오늘 날씨에 따른 `daybot` 실제 태세·해제 여부 표시 |
-| **대시보드** | `interface/bot_overview.py` & `bot_maps.py` | `CHANGELOG_KO.md`, 봇 구조 | `/bots` 봇 기능 소개·이력 필터, `/botmap` 봇 지도 표시 |
+| **대시보드** | `interface/bot_overview.py` & `bot_maps.py` | `CHANGELOG_KO.md`, 봇 구조 | `/bots` 봇 기능 소개·이력 필터, `/bots` 🧭 지도 탭 봇 지도 표시 |
 | **대시보드** | `interface/heatmap_view.py` & `picks_view.py` | `daybot_state.json`, `morning_picks.json` | `/map` 히트맵에 내 보유종목(`🟡`) 표시, `/picks` 오늘의 후보 표시 |
 | **대시보드** | `interface/lina_watch_view.py` | `manual_watch_state.json` (`@d`), 한투 `D` 계좌 | `/lina` 화면에서 데이봇 계좌에 리나로 등록된 종목 시세·전량매도·해제 실행 |
 | **키키 관제** | `interface/kiki.py` & `kiki_cmd.py` | `daybot_state.json`, `daybot_trade_history.db`, `master_trades.db` | `!daybot상태/매도/정지/시작/재시작`, `!매도`, `!전체상태/재시작`, `!날씨/날씨해제`, `!리스크중단/재개`, `!성과/분석` 및 자연어 명령 처리 |
@@ -379,7 +379,7 @@ flowchart TD
 
 ## 7. 아라가 전수 조사 중 발견한 연결점 빈틈 (참고 메모)
 
-1. **`/botmap` (`interface/bot_maps.py`) 보강 여지:** 현재 `/botmap`에도 `PARTS`가 들어가 있지만, 위에서 찾은 **실제 연결 프로그램 40여 개 중 상당수(`engine_board`, `weather_view`, `heatmap_view`, `lina_watch_view`, `evening_report`, `unified_risk`, `performance`, `collect_daily_data`, `update_stock_master`, `market_flow`, `signal_minute_collect`, `manual_autosell`, `backup/restore`, `watchdog` 상세 등)**와 **DB 실제 테이블·컬럼**이 축약되거나 빠져 있어요.
+1. **`/bots` 🧭 지도 탭 (`interface/bot_maps.py`) 보강 여지:** 현재 `/bots` 🧭 지도 탭에도 `PARTS`가 들어가 있지만, 위에서 찾은 **실제 연결 프로그램 40여 개 중 상당수(`engine_board`, `weather_view`, `heatmap_view`, `lina_watch_view`, `evening_report`, `unified_risk`, `performance`, `collect_daily_data`, `update_stock_master`, `market_flow`, `signal_minute_collect`, `manual_autosell`, `backup/restore`, `watchdog` 상세 등)**와 **DB 실제 테이블·컬럼**이 축약되거나 빠져 있어요.
 2. **키키 일부 요약에서 `daybot` 누락 확인:**
    - `interface/kiki_briefing.py`의 저녁 브리핑 합산과 `interface/kiki_cmd.py`의 `cmd_total_performance`(기간 누적 개별 줄)가 `sbot` 위주로 되어 있고 `daybot` 줄이 빠져 있어요.
    - 키키 홀드 명령(`!h`, `cmd_hold`)과 10초 급등락 알림(`status_listener`)은 `daybot`을 지원하지 않아요.
