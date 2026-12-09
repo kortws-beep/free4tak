@@ -14,7 +14,7 @@ mk_cards.py — 매경 '일발장전' 추천 카드 매일 수집 (2026-12-09 �
 ★ 12-09 대장 "다른 추천주들도 — 유튜브 두 방송 다"(나 안): 하루 종일(07~20시) 두 방송(매경·MTN)도 —
   youtube_live_monitor가 60분 구간 소리와 함께 영상도 녹화 → 받아쓰기에서 '목표가·손절가·매수가'가 나온 시각만
   앞 60초~뒤 90초 화면 카드를 읽음(scan_windows) → 같은 cards 표(channel 매경/MTN) → 새 추천만 산야. 영상은 바로 지움.
-  하루 약 $0.5~0.6(12-08 받아쓰기 기준 채널당 시간당 가격 구간 ~4개).
+  하루 약 $1 안팎 — ★ 하루 상한 DAILY_BUDGET $1.0(넘으면 그날 남은 구간은 안 읽고 산야에 한 번 알림).
 sbot 유튜브 소스 연결은 아직 안 함 — 12-19 평가(안건 2번)에서 이 데이터로 정함.
 실행: venv/bin/python intelligence/mk_cards.py daily | show [YYYY-MM-DD]
 """
@@ -40,7 +40,9 @@ START, END = "0758", "0852"
 KEEP_DAYS = 3
 CARD_CHANNELS = {"MKeconomy_TV": "매경", "mtn": "MTN"}      # 유튜브 핸들 → 카드 표 channel
 PRICE_WORDS = ("목표가", "손절가", "매수가", "진입가", "매수 가격", "손절 가격", "목표 가격")
-WIN_PRE, WIN_POST, WIN_STEP = 60, 90, 5                     # 가격 낱말 앞 60초 ~ 뒤 90초, 5초마다 사진
+WIN_PRE, WIN_POST, WIN_STEP = 45, 75, 5                     # 가격 낱말 앞 45초 ~ 뒤 75초, 5초마다 사진(12-09 60/90 → 비용 20%↓)
+DAILY_BUDGET = float(os.getenv("YT_CARD_BUDGET", "1.0"))     # ★ 12-09 대장 "하루 1달러만 안 넘으면" — 카드 판독(아침+종일) 합계
+CARD_FEATURE = "yt_av_test:매경 카드 판독"                    # core/ai_usage 기록 이름(아침·종일 같이)
 
 
 def price(v):
@@ -230,6 +232,23 @@ def scan_windows(video: str, t0: datetime.datetime, times: list, work: str, step
     return sorted(seen.values(), key=lambda r: r["first"]), tin / 1e6 * 0.10 + tout / 1e6 * 0.50
 
 
+def spent_today(day: str = None, db: str = None) -> float:
+    """오늘 카드 판독에 쓴 돈($) — core/ai_usage 계량기에서."""
+    try:
+        import ai_usage
+        day = day or datetime.date.today().isoformat()
+        c = sqlite3.connect(db or ai_usage.DB, timeout=5)
+        rows = c.execute("SELECT model, SUM(tin), SUM(tout) FROM calls WHERE ts LIKE ? AND feature=? GROUP BY model",
+                         (day + "%", CARD_FEATURE)).fetchall()
+        c.close()
+        return sum((ti or 0) / 1e6 * ai_usage._price(m)[0] + (to or 0) / 1e6 * ai_usage._price(m)[1] for m, ti, to in rows)
+    except Exception:
+        return 0.0
+
+
+_BUDGET_WARNED = {"day": ""}
+
+
 def live_job(handle: str, video: str, vt0: datetime.datetime, audio_t0: datetime.datetime, segs: list, notify=None):
     """youtube_live_monitor 60분 구간 끝 → (따로 도는 스레드) 카드 읽기·저장·새 추천만 알림 → 영상 지움."""
     ch = CARD_CHANNELS.get(handle)
@@ -241,6 +260,14 @@ def live_job(handle: str, video: str, vt0: datetime.datetime, audio_t0: datetime
         times = [t + off for t in price_times(segs)]
         if not times:
             print(f"   📺 [{ch} 카드] 가격 낱말 없음 — 안 읽음", flush=True)
+            return []
+        day0 = vt0.date().isoformat()
+        spent = spent_today(day0)
+        if spent >= DAILY_BUDGET:
+            print(f"   📺 [{ch} 카드] 오늘 카드 판독 ${spent:.2f} — 하루 상한 ${DAILY_BUDGET:.2f} 넘어 안 읽음", flush=True)
+            if notify and _BUDGET_WARNED["day"] != day0:
+                _BUDGET_WARNED["day"] = day0
+                notify(f"📺 유튜브 카드 — 오늘 판독 비용 ${spent:.2f}가 하루 상한 ${DAILY_BUDGET:.2f}에 닿아 남은 시간은 안 읽어(받아쓰기 추천은 그대로)")
             return []
         rows, cost = scan_windows(video, vt0, times, work)
         day = vt0.date().isoformat()

@@ -53,8 +53,8 @@ class T(unittest.TestCase):
         self.assertEqual(gone, ["20261201_MKeconomy_TV.mp4", "20261201_MKeconomy_TV_scan"])   # json·보고서·최근·다른 채널은 남김
 
     def test_windows(self):
-        self.assertEqual(M.windows([100, 130, 400]), [(40, 220), (340, 490)])        # 겹치면 합침
-        self.assertEqual(M.windows([10], end=50), [(0, 50)])
+        self.assertEqual(M.windows([100, 130, 400], 60, 90), [(40, 220), (340, 490)])        # 겹치면 합침
+        self.assertEqual(M.windows([10], 60, 90, end=50), [(0, 50)])
         segs = [(5.0, 8.0, "목표가는 만 원"), (20.0, 22.0, "날씨 얘기"), (30.0, 31.0, "손절가 9천")]
         self.assertEqual(M.price_times(segs), [5.0, 30.0])
 
@@ -81,6 +81,20 @@ class T(unittest.TestCase):
         g = seen["GS"]
         self.assertEqual((g["buy"], g["n"], g["first"], g["last"]), ("92,000원", 3, "08:00:00", "08:00:10"))
         self.assertEqual(g["expert"], "김태윤")                       # 카드엔 없고 카드 끝 +10초 전체 화면에서
+
+    def test_budget(self):
+        """★ 12-09 대장 '하루 1달러만 안 넘으면' — 오늘 카드 판독 비용 합계."""
+        import sqlite3
+        db = os.path.join(tempfile.mkdtemp(), "u.db")
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE calls (ts TEXT, feature TEXT, model TEXT, tin INTEGER, tout INTEGER)")
+        c.executemany("INSERT INTO calls VALUES (?,?,?,?,?)", [
+            ("2026-12-09T10:00:00", M.CARD_FEATURE, "claude-haiku-5-5", 1_000_000, 1_000_000),     # $0.60
+            ("2026-12-09T11:00:00", "다른 기능", "claude-haiku-5-5", 9_000_000, 0),
+            ("2026-12-08T11:00:00", M.CARD_FEATURE, "claude-haiku-5-5", 9_000_000, 0)])
+        c.commit(); c.close()
+        self.assertAlmostEqual(M.spent_today("2026-12-09", db), 0.60, places=3)
+        self.assertEqual(M.DAILY_BUDGET, 1.0)
 
     def test_dashboard_rows(self):
         try:
