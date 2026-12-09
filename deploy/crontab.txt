@@ -28,9 +28,6 @@
 50 7 * * 1-5 cd /home/free4tak/k-bot/stock_bot && /home/free4tak/k-bot/stock_bot/venv/bin/python3 intelligence/news_crawler.py >> /tmp/news_crawler.log 2>&1
 
 
-#mbn 추천주
-30 14 * * 1-5 cd /home/free4tak/k-bot/stock_bot && venv/bin/python3 intelligence/mbngold_crawler.py >> logs/mbngold.log 2>&1
-
 # 매일 16:30 주도섹터 DB 업데이트
 30 16 * * 1-5 cd /home/free4tak/k-bot/stock_bot && venv/bin/python3 backtest/build_sector_db.py >> logs/sector_db.log 2>&1
 
@@ -39,9 +36,6 @@
 30 20 * * 1-5 cd /home/free4tak/k-bot/stock_bot/lina_bot && /home/free4tak/k-bot/stock_bot/venv/bin/python3 backfill_investor.py >> /home/free4tak/k-bot/stock_bot/logs/backfill_investor.log 2>&1
 
 40 20 * * 1-5 cd /home/free4tak/k-bot/stock_bot/backtest && /home/free4tak/k-bot/stock_bot/venv/bin/python3 fetch_history_fdr.py >> /home/free4tak/k-bot/stock_bot/logs/fetch_history.log 2>&1
-
-# 시장 쏠림 지수 (장중 30분마다, 관찰 전용)
-*/30 9-15 * * 1-5 cd /home/free4tak/k-bot/stock_bot && /home/free4tak/k-bot/stock_bot/venv/bin/python3 intelligence/market_concentration.py >> /home/free4tak/k-bot/stock_bot/logs/market_concentration.log 2>&1
 
 # 시장 쏠림 안전장치 (평일 09:19, 매수시작 1분 전 — 위험시 sbot/sbo2 자동 정지)
 # 10-20 대장 결정으로 끔(서비스 자체를 꺼서 손절 감시까지 멈춤 — 하락장 쉬기·장중 감지가 대신함): 19 9 * * 1-5 cd /home/free4tak/k-bot/stock_bot && /home/free4tak/k-bot/stock_bot/venv/bin/python3 intelligence/market_safety_stop.py >> /home/free4tak/k-bot/stock_bot/logs/market_safety_stop.log 2>&1
@@ -67,3 +61,4 @@
 17 3 * * 6 /home/free4tak/k-bot/stock_bot/deploy/backup.sh /mnt/old/home/free4tak/bk_bot >> /home/free4tak/k-bot/stock_bot/logs/backup.log 2>&1
 @reboot sleep 30 && /usr/bin/tmux new -d -s claude "cd /home/free4tak/k-bot/stock_bot && /home/free4tak/.local/bin/claude remote-control"
 17 4 1 * * cd /home/free4tak/k-bot/stock_bot && venv/bin/python3 scripts/rotate_logs.py >> logs/rotate_logs.log 2>&1
+*/5 * * * * /home/free4tak/k-bot/stock_bot/deploy/heartbeat.sh >/dev/null 2>&1

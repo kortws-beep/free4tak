@@ -312,6 +312,27 @@ def summary(res: dict, max_screens: int = 18, ask=None) -> str:
     return head + "\n" + body + tail + foot
 
 
+KEEP_DAYS = 3
+
+
+def cleanup(today=None, keep: int = KEEP_DAYS, root: str = None) -> list:
+    """★ 12-09 아라 기타 지도 메모 2: logs/mtn_video 영상·사진 폴더 정리가 없어 5GB까지 쌓임 → 사흘 지난 .mp4·사진 폴더만 지움
+    (판독 결과 .json은 남김 — 재분석·지도 재료)."""
+    import re
+    import shutil
+    root = root or OUT
+    cut = ((today or datetime.date.today()) - datetime.timedelta(days=keep)).strftime("%Y%m%d")
+    gone = []
+    for n in os.listdir(root) if os.path.isdir(root) else []:
+        m = re.match(r"^(\d{8})[a-z_]*(\.mp4)?$", n)
+        p = os.path.join(root, n)
+        if not m or m.group(1) >= cut or (not m.group(2) and not os.path.isdir(p)):
+            continue
+        shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+        gone.append(n)
+    return gone
+
+
 def daily():
     """★ 12-06 대장 — 매일: 녹화(06:00~08:11) → 사진 → 하이쿠 읽기 → DB 저장 → 산야에 '📺 MTN 화면 표'. 리나가 05:58에 띄움."""
     day = _day()
@@ -328,6 +349,8 @@ def daily():
         mb._notify(msg)
     except Exception as e:
         print(f"⚠️ 산야 전송 실패: {e}")
+    for n in cleanup():
+        print(f"🧹 지움 {n}", flush=True)
 
 
 def report(day=None):

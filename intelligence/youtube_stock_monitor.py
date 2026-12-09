@@ -113,7 +113,7 @@ def init_db():
             video_title TEXT DEFAULT '',
             evaluation  TEXT DEFAULT '',
             created_at  TEXT DEFAULT (datetime('now','localtime')),
-            UNIQUE(video_id, stock_name)
+            UNIQUE(pick_date, video_id, stock_name)
         )
     """)
     # ★ 2026-09-15: 기존 DB에는 evaluation 컬럼이 없어서 마이그레이션 필요
@@ -126,9 +126,38 @@ def init_db():
     acols = [r[1] for r in conn.execute("PRAGMA table_info(youtube_picks_archive)").fetchall()]
     if acols and "expert" not in acols:   # 보관표도 같은 칸 수여야 SELECT * 옮기기가 안 깨짐
         conn.execute("ALTER TABLE youtube_picks_archive ADD COLUMN expert TEXT DEFAULT ''")
+    _migrate_unique_by_date(conn)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_yp_date ON youtube_picks(pick_date)")
     conn.commit()
     conn.close()
+
+
+def _migrate_unique_by_date(conn) -> bool:
+    """★ 12-09 아라 기타 지도 메모 2: 같은 종목은 '영상당 한 번'(UNIQUE video_id·종목)이라, 24시간 라이브(MTN·매경 영상 ID가
+    11-16부터 그대로)에선 다른 날 다시 추천해도 INSERT OR IGNORE로 버려졌음 → '날짜·영상·종목'당 한 번으로 표를 다시 만듦.
+    칸 순서는 그대로(보관표로 SELECT * 옮기기가 안 깨지게). 이미 바뀌었으면 아무것도 안 함."""
+    sql = (conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='youtube_picks'").fetchone() or [""])[0] or ""
+    if "UNIQUE(pick_date, video_id, stock_name)" in sql or "UNIQUE(video_id, stock_name)" not in sql:
+        return False
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(youtube_picks)").fetchall()]
+    defs = {"id": "id INTEGER PRIMARY KEY AUTOINCREMENT", "pick_date": "pick_date TEXT NOT NULL",
+            "stock_name": "stock_name TEXT NOT NULL", "channel": "channel TEXT DEFAULT ''", "video_id": "video_id TEXT DEFAULT ''",
+            "video_title": "video_title TEXT DEFAULT ''", "evaluation": "evaluation TEXT DEFAULT ''",
+            "created_at": "created_at TEXT DEFAULT (datetime('now','localtime'))", "expert": "expert TEXT DEFAULT ''"}
+    body = ", ".join(defs.get(c, f"{c} TEXT") for c in cols)
+    cl = ", ".join(cols)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute(f"CREATE TABLE youtube_picks_new ({body}, UNIQUE(pick_date, video_id, stock_name))")
+        conn.execute(f"INSERT INTO youtube_picks_new ({cl}) SELECT {cl} FROM youtube_picks")
+        conn.execute("DROP TABLE youtube_picks")
+        conn.execute("ALTER TABLE youtube_picks_new RENAME TO youtube_picks")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    print("🔧 [유튜브] youtube_picks 중복 기준을 '날짜·영상·종목'으로 바꿈(24시간 라이브 재추천 저장)", flush=True)
+    return True
 
 
 def save_pick(pick_date: str, stock_name: str, channel: str,
