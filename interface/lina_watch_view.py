@@ -104,7 +104,9 @@ def _prices(codes: list) -> dict:
             from kis_api import KisAPI
             _api = KisAPI.for_quotes()           # ★ 12-07 아라 리뷰 2 — 시세 전용 키
         _api.refresh_token_if_needed()           # ★ 12-07 대시보드가 하루 넘게 켜져 있어도 토큰 만료로 시세가 안 멈추게
-        px = _api.get_multi_price(codes) if codes else {}
+        hh = datetime.datetime.now().strftime("%H%M")      # ★ 12-10 아라 대시보드 지도 4: 장외엔 KRX 종가로 멈춰 보였음 → 프리장·애프터는 NXT
+        mk = "NX" if ("0800" <= hh < "0900" or "1530" <= hh < "2000") else "J"
+        px = _api.get_multi_price(codes, market=mk) if codes else {}
         _cache.update(t=time.time(), px=px)
     except Exception as e:
         print(f"⚠️ [리나보기] 시세 조회 실패: {e}")

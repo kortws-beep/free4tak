@@ -21,7 +21,7 @@ MTN/매일경제TV가 라이브 방송 중일 때, 그 오디오를 끊김없이
 
 ★ ffmpeg 시스템 패키지 필요(`sudo apt install ffmpeg`) — yt-dlp가 라이브
   HLS 스트림을 구간 제한 다운로드하는 데 사용.
-★ Whisper는 CPU로 돌림 — GPU(cuda) 시도했더니 libcublas.so.12 없어서
+★ (12-10 정정: 지금은 core/whisper_loader가 GPU(cuda float16) 먼저, 안 되면 CPU int8 — 아래는 9월 당시 기록) Whisper는 CPU로 돌림 — GPU(cuda) 시도했더니 libcublas.so.12 없어서
   실패(ctranslate2가 요구하는 CUDA 라이브러리 별도설치 필요), CPU로
   테스트해보니 30초 오디오를 4.6초에 처리(실시간의 6.5배 속도)라 60분
   구간도 CPU로 9분 내외면 충분 — 오히려 로컬LLM(ollama)과 GPU를 아예
@@ -394,8 +394,7 @@ def _finish_card_video(handle: str, vid, started: datetime.datetime, segs: list)
                 pass
             return
         import mk_cards
-        from mtn_morning_brief import _notify
-        mk_cards.live_job(handle, path, meta["t0"], started, segs, notify=_notify)
+        mk_cards.live_job(handle, path, meta["t0"], started, segs, notify=mk_cards.notify)
     threading.Thread(target=job, daemon=True).start()
 
 

@@ -416,5 +416,5 @@ flowchart LR
 9. **산야(`Sanya`) 배달 경로 특이점 4건 (`notifier.py`, `lina_bot.py`, `youtube_*.py`, `mk_cards.py`)**
    - **폴백 채널 불일치:** `.env`에서 `LINA_SCAN_CHANNEL_ID`가 비어 있으면 `lina_bot.py:106`(`SCAN_CHANNEL_ID`)은 **리나 채널(`REPORT_CHANNEL_ID`)**로 떨어지고, `notifier.py:47-50`(`_sanya()`, 크론, 유튜브)은 **키키 채널(`DISCORD_CHANNEL_ID`)**로 떨어져 서로 다른 곳으로 가요.
    - ✅ **(12-09 고침 — notifier가 길면 줄 단위로 나눠 여러 번 보냄)** **1,900자 잘림 위험:** `_sanya()`와 `mtn_morning_brief._notify()`는 1,800자 분할(`split_msg`)을 하지만, `youtube_stock_monitor.notify_report`(`:858`), `youtube_live_monitor._handle_telegram_buzz`(`:348`), `youtube_daily_digest`(`:73`), `day_trade_scout`(`:179`)는 분할 없이 `Notifier.send()`를 불러 1,900자가 넘으면 `... (잘림)` 처리될 수 있어요.
-   - **로그 출처명 차용:** `mk_cards.py:366`과 `youtube_live_monitor.py:397`이 전송 편의상 `mtn_morning_brief._notify`를 호출해 콘솔/실패 로그의 `Notifier.name`이 `[MTN아침]`으로 찍혀요.
+   - ✅ **(12-10 고침 — 카드 알림은 `mk_cards.notify`(이름 '유튜브카드')로)** **로그 출처명 차용:** `mk_cards.py:366`과 `youtube_live_monitor.py:397`이 전송 편의상 `mtn_morning_brief._notify`를 호출해 콘솔/실패 로그의 `Notifier.name`이 `[MTN아침]`으로 찍혀요.
    - **`07:30` 융합 폴백 경로:** `lina_bot.py:3137`에서 `fusion_morning.json` 저장 실패 시 `_sanya()`가 아닌 리나 본 채널로 직접 발송돼요.

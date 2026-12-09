@@ -182,7 +182,7 @@ flowchart TB
 
 > 소제목 A~F 파일을 전수 대조하며 찾은 **실제 버그·리소스 누수·저장소 불일치**들이에요. (추정은 "추정"이라고 표시했어요.)
 
-1. ⏳ **(누리 확인: 맞음 — sbot 테마 가산점 재료라 12-19 sbot 점수 묶음(안건 12)과 같이 손볼 것)** **섹터 모니터 체결강도 미수집 & 30초 주기 미작동 & 키움 오류 무복구 (`intelligence/sector_monitor.py:60, 147-148, 245, 490, 502` & `core/kiwoom_api.py:245-307`)**
+1. ✅ **(12-10 — 키움 테마 API 토큰 만료 시 다시 받아 1회 재시도 + 토큰 초기화가 공유본까지 지우게(12-07부터 '초기화해도 같은 무효 토큰 재사용' 버그였음). 체결강도·주기는 아래대로 12-19)** ⏳ **(누리 확인: 맞음 — sbot 테마 가산점 재료라 12-19 sbot 점수 묶음(안건 12)과 같이 손볼 것)** **섹터 모니터 체결강도 미수집 & 30초 주기 미작동 & 키움 오류 무복구 (`intelligence/sector_monitor.py:60, 147-148, 245, 490, 502` & `core/kiwoom_api.py:245-307`)**
    - `cntg_str` 컬럼에 실제 체결강도(`core/kis_api.py:421` `get_execution_strength`) 대신 거래량회전율 `vol_tnrt`가 들어가고 있어 `vol_ratio`와 값이 같아요.
    - `MOMENTUM_INTERVAL = 30` 상수가 미사용이고, `FLOW_INTERVAL = 60` 블록 + 끝 `sleep(30)` 구조 때문에 실제 수집 주기는 60~90초로 돌며, 장중 `theme_cache`도 비우지 않고 계속 쌓여요.
    - 또 `sector_monitor.db`에 삭제/정리 로직이 없고, `kiwoom_api.ka90001/ka90002`는 토큰 만료(`CODE=8005`) 시 `reset_token()` 없이 빈 리스트만 반환해요.
@@ -193,7 +193,7 @@ flowchart TB
    - `live_record._concat()`은 출력이 항상 `-f mpegts`라 `.mp4` 확장자와 실제 컨테이너가 다르고, `07:00~08:20` 사이 `mtn_morning_brief`와 `youtube_live_monitor`가 각각 GPU Whisper `small float16`을 동시에 올릴 수 있어요(프로세스 간 GPU 락 없음).
    - `youtube_live_monitor.py:24-29` docstring("Whisper는 CPU")도 실제(`whisper_loader` GPU 우선)와 달라요.
 
-3. ⏳ **(작은 정비 — 나중에)** **`core/ai_usage.py` WAL 미설정 & 단가 하드코딩 잔재, `core/kis_api.py` 토큰 저장 & `consensus.py` 캐시 부재**
+3. ✅ **(12-10 — ai_usage WAL, 카드 판독 단가는 ai_usage 한 곳으로, 한투 토큰 파일 임시 파일→바꿔치기, 웹소켓 주석 ws:// 정정. 컨센서스 캐시는 sbot 점수 묶음(12-19)과 같이)** ⏳ **(작은 정비 — 나중에)** **`core/ai_usage.py` WAL 미설정 & 단가 하드코딩 잔재, `core/kis_api.py` 토큰 저장 & `consensus.py` 캐시 부재**
    - `ai_usage.db`는 `WAL` 모드가 없고 정리 로직이 없으며, `yt_av_test.py:205`, `mk_cards.py:238`, `mtn_video_capture.py:324`에 Haiku 5.5 단가(`0.10/0.50`)가 별도로 하드코딩돼 있어요.
    - `kis_api.py:202` `_tdat` 토큰 파일 저장은 `os.replace` 원자적 쓰기가 아닌 직접 `open("wb")`이고, `core/consensus.py`는 HTTP 캐시가 없어 종목 재조회마다 `timeout=8` 외부 호출을 해요.
    - `core/kis_websocket.py:21` 주석은 `wss://`라 적혀 있으나 실제 URL은 `ws://ops.koreainvestment.com:21000`이고, 재연결 시 `_approval_key` 재발급은 없어요.

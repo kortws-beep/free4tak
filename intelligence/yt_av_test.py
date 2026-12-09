@@ -337,7 +337,12 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
         k = int(t // step)
         return os.path.join(fdir, files[k]) if 0 <= k < len(files) else None
     seen, tin, tout = aggregate(client, keep, frame_at, t0, fdir + "_low")
-    cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
+    try:
+        import ai_usage                       # ★ 12-10 단가는 core/ai_usage 한 곳(하드코딩 0.10/0.50 정리)
+        pi, po = ai_usage._price(VISION_MODEL)
+    except Exception:
+        pi, po = 0.10, 0.50
+    cost = tin / 1e6 * pi + tout / 1e6 * po
     print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
     LAST_COST.update(cost=cost, tin=tin, tout=tout)
     out = sorted(seen.values(), key=lambda r: r["first"])

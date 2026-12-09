@@ -261,7 +261,12 @@ def scan_windows(video: str, t0: datetime.datetime, times: list, work: str, step
         best = min(ts, key=lambda x: abs(x - t))
         return frames[best] if abs(best - t) <= step else None
     seen, tin, tout = yt_av_test.aggregate(anthropic.Anthropic(), keep, frame_at, t0, os.path.join(work, "low"))
-    return sorted(seen.values(), key=lambda r: r["first"]), tin / 1e6 * 0.10 + tout / 1e6 * 0.50
+    try:
+        import ai_usage
+        pi, po = ai_usage._price(yt_av_test.VISION_MODEL)
+    except Exception:
+        pi, po = 0.10, 0.50
+    return sorted(seen.values(), key=lambda r: r["first"]), tin / 1e6 * pi + tout / 1e6 * po
 
 
 def plan_times(ch: str, day: str, times_clock: list) -> list:
@@ -374,6 +379,12 @@ def cleanup(today: datetime.date = None, keep: int = KEEP_DAYS, root: str = None
     return gone
 
 
+def notify(msg: str):
+    """★ 12-10 아라 리나·산야 지도 메모 9: 매경 카드·종일 카드 알림이 mtn_morning_brief._notify를 빌려 로그에 [MTN아침]으로 찍혔음 → 이름 따로."""
+    from notifier import Notifier
+    Notifier(name="유튜브카드", route="scan").send(msg)
+
+
 def daily():
     import yt_av_test
     day = datetime.date.today().isoformat()
@@ -389,8 +400,7 @@ def daily():
         print(f"저장 완료 · 추천 {n}개 · 전체 카드 {len(rows)}개", flush=True)
         msg = message(day, rows, cost)
     try:
-        import mtn_morning_brief as mb
-        mb._notify(msg)
+        notify(msg)
     except Exception as e:
         print(f"⚠️ 산야 전송 실패: {e}", flush=True)
     for p in cleanup():

@@ -3566,7 +3566,7 @@ async def on_ready():
     try:
         if not daily_strategy_report.is_running():
             daily_strategy_report.start()
-        print("✅ [시스템] 08:50 MBN 투자전략 요약 스케줄러 가동 성공!")
+        print("✅ [시스템] 08:58 MBN 투자전략·최종 날씨·오늘 일정 장전 브리핑 스케줄러 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 투자전략 스케줄러: {e}")
 
     try:

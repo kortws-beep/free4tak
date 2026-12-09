@@ -48,6 +48,7 @@ def record(res, feature: str = None, db: str = None, depth: int = 2):
         feature = feature or _caller(depth + 1)
         with _LOCK:
             c = sqlite3.connect(db or DB, timeout=5)
+            c.execute("PRAGMA journal_mode=WAL")    # ★ 12-10 아라 기타 지도 3: 여러 프로그램이 동시에 기록 — 잠김 줄이기
             c.execute("CREATE TABLE IF NOT EXISTS calls (ts TEXT, feature TEXT, model TEXT, tin INTEGER, tout INTEGER)")
             c.execute("INSERT INTO calls VALUES (?,?,?,?,?)",
                       (datetime.datetime.now().isoformat(timespec="seconds"), feature, model, tin, tout))

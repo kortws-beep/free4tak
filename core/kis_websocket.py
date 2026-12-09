@@ -18,7 +18,7 @@ kis_websocket.py — 한국투자증권 웹소켓 실시간 잔고/체결 수신
 
 [한투 웹소켓 API]
 - 접속키 발급: POST /oauth2/Approval
-- 웹소켓 URL:  wss://ops.koreainvestment.com:21000
+- 웹소켓 URL:  ws://ops.koreainvestment.com:21000 (★ 12-10 정정: 실제 코드는 암호화 없는 ws://, 모의 :31000)
 - 체결 통보:   H0STCNI0 (실전) / H0STCNI9 (모의)
 ================================================================
 """

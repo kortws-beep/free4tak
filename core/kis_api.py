@@ -195,11 +195,13 @@ class KisAPI:
             if token:
                 try:
                     import pickle as _pk2
-                    _pk2.dump({"access_token": token,
-                               "access_token_token_expired": exp,
-                               "api_key": self.appkey,
-                               "timestamp": int(time.time())},
-                              open(self._token_dat_path(), "wb"))
+                    _tp = self._token_dat_path()          # ★ 12-10 아라 기타 지도 3: 임시 파일에 쓰고 바꿔치기(쓰다 끊겨도 반쪽 파일 안 남게)
+                    with open(_tp + ".tmp", "wb") as _f:
+                        _pk2.dump({"access_token": token,
+                                   "access_token_token_expired": exp,
+                                   "api_key": self.appkey,
+                                   "timestamp": int(time.time())}, _f)
+                    os.replace(_tp + ".tmp", _tp)
                 except Exception as e:
                     print(f"⚠️ 토큰 캐시 저장 실패(다음 시작 때 재발급됨): {e}")   # ★ 11-13 (리뷰 6번)
                 print(f"✅ 한투 토큰 발급 완료 [{self.cano}]")

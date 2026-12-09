@@ -245,7 +245,7 @@ flowchart TD
    - **대기/제외 안내 누락:** `picks_view.py:81-82`의 `kim_ready`(계산 중)와 `nocons`(추정치 없음 N개) 안내가 `guest_view.py`엔 없어요.
    - **새로고침 문구 차이:** `guest_view.py:38` 안내는 *"2분마다 지금 시세로 바뀌어요"*라고 적혀 있으나 JS `setInterval` 자동 갱신은 없어서 실제로는 새로고침해야 바뀐 시세가 보여요.
 
-4. **`lina_watch_view.py`의 KRX(`"J"`) 고정 및 `sell_price` 기록 방식 (`interface/lina_watch_view.py:98-111, 204-213`)**
+4. ✅ **(12-10 — 시세는 프리장·애프터에 NXT로. 매도 기록가는 정규장 매도라 그대로)** **`lina_watch_view.py`의 KRX(`"J"`) 고정 및 `sell_price` 기록 방식 (`interface/lina_watch_view.py:98-111, 204-213`)**
    - `/picks` 실시간 API 3종은 `anchor_session()`으로 프리장·애프터에 `NX` 시세를 받지만, `lina_watch_view._prices()`는 기본 `market="J"`로만 조회해요. 또 전량 매도 시 `manual_watch_log`에 적는 `sell_price`가 실제 체결가가 아니라 `_prices()` 15초 캐시 조회가 기반이에요.
 
 5. ✅ **(12-09 — 이 지도 게시로 '대시보드·데이터' 옛 목록 지움, daybot·sbot 지도의 /botmap 주소 고침. MAPS 옛 dict는 .md 없을 때 대비로 남김)** **`bot_overview.py` `infra` 목록 & `bot_maps.py` 동기화 필요 (`interface/bot_overview.py:91-118`, `bot_maps.py`, `docs/botmaps/{daybot,sbot}.md`)**

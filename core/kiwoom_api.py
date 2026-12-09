@@ -24,6 +24,12 @@ def _throttle(gap: float = 1.1):
         _LAST_BAL["t"] = time.time()
 
 
+def _token_err(res: dict) -> bool:
+    """키움 응답이 토큰 무효·만료(8005 등)인지."""
+    m = f"{res.get('return_code')} {res.get('return_msg') or ''}"
+    return "8005" in m or "Token" in m or "토큰" in m
+
+
 _SHARED_TOKEN = {}   # {appkey: (토큰, 발급 시각)} — 같은 프로세스 안 KiwoomAPI끼리 공유(12-07)
 
 class KiwoomAPI:
@@ -71,7 +77,12 @@ class KiwoomAPI:
         return ""
 
     def reset_token(self):
-        """토큰 강제 초기화 — API 오류 시 재발급 유도"""
+        """토큰 강제 초기화 — API 오류 시 재발급 유도
+        ★ 12-10 지도 정비: 12-07 프로세스 공유(_SHARED_TOKEN)를 넣은 뒤로 여기서 자기 토큰만 비워서, 다음 get_token()이
+          공유해 둔 '같은 무효 토큰'을 다시 집어 왔음 → 공유본도 그 토큰이면 같이 지움."""
+        sh = _SHARED_TOKEN.get(self.appkey)
+        if sh and (not self.token or sh[0] == self.token):
+            _SHARED_TOKEN.pop(self.appkey, None)
         self.token    = ""
         self.token_at = 0
         self.enabled  = bool(self.appkey and self.secretkey)
@@ -259,7 +270,15 @@ class KiwoomAPI:
                 headers=headers, json=body, timeout=10
             ).json()
             if res.get("return_code") != 0:
-                print(f"  ⚠️ ka90001 오류: {res.get('return_msg')}"); return []
+                print(f"  ⚠️ ka90001 오류: {res.get('return_msg')}")
+                if _token_err(res) and not getattr(self, "_theme_retry", False):   # ★ 12-10 아라 기타 지도 1: 토큰 만료면 다시 받아 한 번 더
+                    self.reset_token()
+                    self._theme_retry = True
+                    try:
+                        return self.get_theme_top(top_n)
+                    finally:
+                        self._theme_retry = False
+                return []
             items = res.get("thema_grp", res.get("output", res.get("data", [])))
             if not items: return []
             result = items[:top_n]
@@ -289,7 +308,15 @@ class KiwoomAPI:
                 headers=headers, json=body, timeout=10
             ).json()
             if res.get("return_code") != 0:
-                print(f"  ⚠️ ka90002 오류: {res.get('return_msg')}"); return []
+                print(f"  ⚠️ ka90002 오류: {res.get('return_msg')}")
+                if _token_err(res) and not getattr(self, "_theme_retry", False):
+                    self.reset_token()
+                    self._theme_retry = True
+                    try:
+                        return self.get_theme_stocks(thema_grp_cd, code_name_map)
+                    finally:
+                        self._theme_retry = False
+                return []
             items = res.get("thema_comp_stk", res.get("stk_list", res.get("output", res.get("data", []))))
             if not items: return []
             result = []
