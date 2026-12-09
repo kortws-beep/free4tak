@@ -43,6 +43,24 @@ def _positions() -> str:
         return "(조회 실패)"
 
 
+FED_CHAIR = "케빈 워시"     # ★ 12-10 AI가 '파월 발언'이라고 씀(파월 임기 끝, 현 의장 워시 — 대장 10-29 정정)
+
+
+def events_text(ev: list, day: str, now_hhmm: str) -> str:
+    """★ 12-10 07:10 AI 검토가 새벽 4시에 끝난 FOMC를 '앞으로 볼 일'로 판단 → 오늘 지금 시각 전 일정은 '지난 일(결과 나옴)' 표시,
+    날짜별 같은 일정 합치기(event_hub.dedupe_brief — FOMC 12줄 등)."""
+    import event_hub
+    by = {}
+    for e in ev:
+        by.setdefault(e[0], []).append((e[1] or "", e[2], e[3]))
+    out = []
+    for d in sorted(by):
+        for t, k, ti in event_hub.dedupe_brief(by[d]):
+            past = d < day or (d == day and t and t.strip() <= now_hhmm)
+            out.append(f"{d[5:]} {t} {k} {ti}" + (" [지난 일 — 결과 이미 나옴, 위 뉴스 참고]" if past else ""))
+    return "; ".join(out[:40]) or "없음"
+
+
 def review(board: dict, phase: int = 1, midday: dict = None) -> dict:
     import money_weather
     import news_weather
@@ -62,7 +80,8 @@ def review(board: dict, phase: int = 1, midday: dict = None) -> dict:
 2층 한국 주식 {board['kr'][1]}: {items('kr')}
 뉴스 층: {f'{nw[0]:+d} — {nw[1]}' if nw else '없음'}
 규칙 결과: 주식 {board['stock_total'][1]}
-다가오는 이벤트(7일): {'; '.join(f'{e[0][5:]} {e[1]} {e[2]} {e[3]}' for e in ev) or '없음'}
+지금 {datetime.datetime.now():%H:%M}(한국 시각) 기준 일정(7일, 시각은 한국): {events_text(ev, day, datetime.datetime.now().strftime('%H:%M'))}
+참고: 현 연준 의장은 {FED_CHAIR}(파월 아님).
 봇 보유: {_positions()}
 """ + (f"2차 점검(11:50): 나스닥 선물 {midday.get('nq')}, 코스피 {midday.get('kospi')}, 코스닥 {midday.get('kosdaq')}\n" if midday else "") + """
 판단 기준: 규칙이 놓친 위험(큰 이벤트 직전, 뉴스와 숫자의 어긋남, 보유 종목이 몰린 분야의 악재 등)이 분명할 때만 "한 칸 더 조심".
