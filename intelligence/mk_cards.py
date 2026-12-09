@@ -54,10 +54,20 @@ def price(v):
 
 
 def kind_of(r: dict) -> str:
-    """'추천' = 매수가가 가격이고 목표·손절 중 하나 이상도 가격 · 그 밖(매수 칸이 날짜 등) = '성과'(지난 추천 자랑 카드)."""
-    if price(r.get("buy")) and (price(r.get("target")) or price(r.get("stop"))):
+    """'성과'(지난 추천 자랑 카드) = 매수 칸이 날짜('11/16 매수')거나 어디든 '달성'.
+    '추천' = 매수가+목표·손절 중 하나, 또는 ★ 12-09 MTN처럼 매수 칸이 '현재가'·빈칸이어도 목표가+손절가 둘 다 가격.
+    (12-09 첫날 MTN 진짜 추천 6개가 매수 칸 '현재가'라 성과로 잘못 분류됐었음)"""
+    b, t, s = (str(r.get(k) or "") for k in ("buy", "target", "stop"))
+    if re.search(r"\d{1,2}/\d{1,2}", b) or any("달성" in v for v in (b, t, s)):
+        return "성과"
+    if (price(b) and (price(t) or price(s))) or (price(t) and price(s)):
         return "추천"
     return "성과"
+
+
+def buy_text(r: dict) -> str:
+    b = price(r.get("buy"))
+    return f"{b:,}" if b else (str(r.get("buy") or "").strip() or "-")
 
 
 def _codes() -> dict:
@@ -96,12 +106,29 @@ def save(day: str, rows: list, db=None, channel=CHANNEL) -> int:
     return n
 
 
+def reclassify(db=None) -> int:
+    """저장된 카드의 kind를 지금 규칙으로 다시 매김(★ 12-09 MTN '현재가' 카드). → 바뀐 개수."""
+    c = _conn(db)
+    n = 0
+    for date, ch, st, raw, kind in c.execute("SELECT date, channel, stock, raw, kind FROM cards").fetchall():
+        try:
+            k = kind_of(json.loads(raw or "{}"))
+        except ValueError:
+            continue
+        if k != kind:
+            c.execute("UPDATE cards SET kind=? WHERE date=? AND channel=? AND stock=?", (k, date, ch, st))
+            n += 1
+    c.commit()
+    c.close()
+    return n
+
+
 def known(day: str, channel: str, db=None) -> set:
-    """그날 그 채널에 이미 저장된 종목(새 추천만 알리려고)."""
+    """그날 그 채널에 이미 '추천'으로 저장된 종목(새 추천만 알리려고)."""
     if not os.path.exists(db or DB):
         return set()
     c = _conn(db)
-    s = {n for (n,) in c.execute("SELECT stock FROM cards WHERE date=? AND channel=?", (day, channel))}
+    s = {n for (n,) in c.execute("SELECT stock FROM cards WHERE date=? AND channel=? AND kind='추천'", (day, channel))}
     c.close()
     return s
 
@@ -114,10 +141,15 @@ def recent(days: int = 5, db=None) -> list:
     ds = [d for (d,) in c.execute("SELECT DISTINCT date FROM cards ORDER BY date DESC LIMIT ?", (days,))]
     out = []
     if ds:
-        q = (f"SELECT date, channel, stock, code, buy, target, stop, expert, first_seen FROM cards WHERE kind='추천' "
+        q = (f"SELECT date, channel, stock, code, buy, target, stop, expert, first_seen, raw FROM cards WHERE kind='추천' "
              f"AND date IN ({','.join('?' * len(ds))}) ORDER BY date DESC, first_seen")
-        out = [dict(zip(("date", "channel", "stock", "code", "buy", "target", "stop", "expert", "first_seen"), row))
-               for row in c.execute(q, ds)]
+        for row in c.execute(q, ds):
+            d = dict(zip(("date", "channel", "stock", "code", "buy", "target", "stop", "expert", "first_seen"), row[:9]))
+            try:
+                d["buy_raw"] = (json.loads(row[9] or "{}").get("buy") or "") if not d["buy"] else ""
+            except ValueError:
+                d["buy_raw"] = ""
+            out.append(d)
     c.close()
     return out
 
@@ -132,7 +164,7 @@ def message(day: str, rows: list, cost: float = None, title: str = "매경 일�
     L = [f"📺 **{title}** {day[5:]} (화면 카드만 — 말로만 언급한 종목은 안 넣음)"]
     for r in picks:
         b, t, s = price(r.get("buy")), price(r.get("target")), price(r.get("stop"))
-        L.append(f"   🎯 **{r['stock']}** — {r.get('expert') or '출연자 못 읽음'} · 매수 {b:,} · "
+        L.append(f"   🎯 **{r['stock']}** — {r.get('expert') or '출연자 못 읽음'} · 매수 {buy_text(r)} · "
                  f"목표 {f'{t:,}' if t else '-'}({_pct(t, b)}) · 손절 {f'{s:,}' if s else '-'}({_pct(s, b)}) · {r.get('first', '')[:5]}")
     if not picks:
         L.append("   오늘은 추천 카드가 안 잡혔어(방송 쉼·카드 없음·녹화 실패 중 하나 — 로그 logs/yt_av_test)")

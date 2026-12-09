@@ -20,6 +20,11 @@ class T(unittest.TestCase):
         self.assertEqual(M.kind_of({"buy": "92,000원", "target": "118,000원", "stop": "78,000원"}), "추천")
         self.assertEqual(M.kind_of({"buy": "11/19 매수", "target": "72,000원 달성"}), "성과")      # 12-09 RFHIC
         self.assertEqual(M.kind_of({"buy": "11/16 매수", "target": "36,500원"}), "성과")           # 12-09 에스비비테크
+        # ★ 12-09 MTN 카드는 매수 칸이 '현재가'·빈칸 — 목표+손절 둘 다 가격이면 추천
+        self.assertEqual(M.kind_of({"buy": "현재가", "target": "60,000원", "stop": "44,000원"}), "추천")
+        self.assertEqual(M.kind_of({"buy": None, "target": "500,000원", "stop": "350,000원"}), "추천")
+        self.assertEqual(M.kind_of({"buy": "현재가", "target": "60,000원"}), "성과")              # 목표만 = 판단 못 함
+        self.assertIn("매수 현재가", M.message("2026-12-09", [{"stock": "GST", "buy": "현재가", "target": "60,000원", "stop": "44,000원"}]))
 
     def test_save_recent_message(self):
         db = os.path.join(tempfile.mkdtemp(), "c.db")
@@ -30,6 +35,10 @@ class T(unittest.TestCase):
         r = M.recent(5, db=db)
         self.assertEqual([x["stock"] for x in r], ["GS"])
         self.assertEqual((r[0]["buy"], r[0]["target"], r[0]["stop"]), (92000, 118000, 78000))
+        import sqlite3
+        c = sqlite3.connect(db); c.execute("UPDATE cards SET kind='성과' WHERE stock='GS'"); c.commit(); c.close()
+        self.assertEqual(M.reclassify(db), 1)                                    # 규칙 바뀌면 다시 매김
+        self.assertEqual(M.known("2026-12-09", "매경", db), {"GS"})
         msg = M.message("2026-12-09", rows, 0.11)
         self.assertIn("GS", msg); self.assertIn("+28.3%", msg); self.assertIn("성과 카드 1장은 뺌: RFHIC", msg)
         self.assertIn("안 잡혔어", M.message("2026-12-10", [], 0.1))

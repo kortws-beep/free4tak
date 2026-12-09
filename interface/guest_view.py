@@ -124,7 +124,7 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
  const el=document.getElementById('mk'),won=v=>v?(+v).toLocaleString()+'원':'-';let day='',h='';
  for(const r of (M.rows||[])){if(r.date!==day){day=r.date;h+=`<div class="small" style="margin-top:8px"><b>📅 ${esc(day.slice(5).replace('-','월 '))}일 방송</b></div>`}
   h+=`<div class="row"><span><span class="small">${esc(r.channel||'')}</span> <b>${esc(r.stock)}</b> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
-   `<span class="small">${esc(r.expert||'')} · 매수가 ${won(r.buy)} · 목표가 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절가 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
+   `<span class="small">${esc(r.expert||'')} · 매수가 ${r.buy?won(r.buy):esc(r.buy_raw||'-')} · 목표가 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절가 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
  el.innerHTML=(h||'<div class="small">아직 모인 추천이 없어요</div>')+`<div class="small" style="margin-top:6px">${esc(M.session||'')} ${esc(M.at||'')} 기준</div>`;
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기에 실패했어요</div>';});
 </script></body></html>"""

@@ -86,7 +86,7 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
  const el=document.getElementById('mk'),won=v=>v?(+v).toLocaleString():'-';let day='',h='';
  for(const r of (M.rows||[])){if(r.date!==day){day=r.date;h+=`<div class="small" style="margin-top:6px"><b>${esc(day.slice(5))}</b></div>`}
   h+=`<div class="row"><span><span class="small">${esc(r.channel||'')}</span> <b>${esc(r.stock)}</b> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
-   `<span class="small">${esc(r.expert||'출연자?')} · 매수 ${won(r.buy)} · 목표 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
+   `<span class="small">${esc(r.expert||'출연자?')} · 매수 ${r.buy?won(r.buy):esc(r.buy_raw||'-')} · 목표 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}</span></div>`}
  el.innerHTML=(h||'<div class="small">아직 수집된 추천 카드 없음</div>')+(M.err?`<div class="warn">시세 못 받음: ${esc(M.err)}</div>`:'')+
   `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기 실패</div>';});
