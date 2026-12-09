@@ -3953,6 +3953,9 @@ async def on_message(message):
         if len(_p) >= 3:
             await _engine_buy(message.channel, _p, "널뛰기" if _p[0] == "!널뛰기" else "고무공")
             return
+        if len(_p) == 2 and _p[0] == "!널뛰기":        # ★ 12-09 `!널뛰기 종목`(금액 없음)이 잡담으로 떨어지던 것
+            await send_safe_message(message.channel, f"❓ 금액이나 수량도 같이: `!널뛰기 {_p[1]} 100만` 또는 `!널뛰기 {_p[1]} 10주` · 상태만 보려면 `!널뛰기`")
+            return
     if message.content.strip() == "!널뛰기":
         try:
             import neolttwigi
@@ -4345,10 +4348,10 @@ async def on_message(message):
                                                      f"{ACCT_LABEL[account]}로 살게")
         # ★ 10-21 대장: "단타 가온전선 하면 매수하고 등록" — 계좌에 없고 수량·금액이 있으면 리나가 데이봇 시드로 직접 매수
         #   (현재가 +1호가 지정가, 확인 없이 바로). 이미 갖고 있으면 예전처럼 등록만.
-        if not pos and price is None and (qty or amount):
+        if not pos and not price and (qty or amount):      # ★ 12-09 평단 0을 같이 넣으면(`단타 X 0 10주`) 아래로 떨어져 오류 → 0도 '평단 없음'
             await _scalp_buy(message.channel, code, arg, qty, amount, account, nul=_nul)
             return
-        if not pos and price is None:
+        if not pos and not price:
             await send_safe_message(message.channel, f"❌ 한투(데이봇·스윙) 계좌에 {arg} 잔고가 없어 — `단타 {arg} 10주`나 "
                                                      f"`단타 {arg} 100만`이면 리나가 시드 남은 쪽으로 사서 등록해(S/D로 지정도 돼).")
             return
@@ -4415,7 +4418,7 @@ async def on_message(message):
         async with message.channel.typing():
             try:
                 import sqlite3
-                master_db = os.path.join(base_dir, 'master_trades.db')
+                master_db = os.path.join(os.path.dirname(base_dir), 'master_trades.db')   # ★ 12-09 아라 지도 메모 1: lina_bot/ 아래를 찾아 늘 '없어'였음
                 if not os.path.exists(master_db):
                     await send_safe_message(message.channel, "⚠️ master_trades.db 없어.")
                     return

@@ -61,9 +61,26 @@ class Notifier:
         # 항상 콘솔에는 찍어둠 (로그 파일에 남도록)
         print(msg)
 
-        # 길이 자르기
+        # ★ 12-09 아라 리나·산야 지도 메모 9: 길면 '잘림'으로 뒷부분을 버렸음(유튜브 리포트·텔레그램방·다이제스트가 분할 없이
+        #   보냄) → 줄 단위로 나눠 여러 번 보냄(한 줄 자체가 너무 길 때만 자름)
         if len(msg) > DISCORD_MAX_LEN:
-            msg = msg[:DISCORD_MAX_LEN - 20] + "\n... (잘림)"
+            parts, cur = [], ""
+            for line in msg.split("\n"):
+                line = line if len(line) <= DISCORD_MAX_LEN - 20 else line[:DISCORD_MAX_LEN - 30] + " …(잘림)"
+                if cur and len(cur) + 1 + len(line) > DISCORD_MAX_LEN - 20:
+                    parts.append(cur)
+                    cur = line
+                else:
+                    cur = f"{cur}\n{line}" if cur else line
+            if cur:
+                parts.append(cur)
+            ok = True
+            for part in parts:
+                ok = self._send_one(part, critical) and ok
+            return ok
+        return self._send_one(msg, critical)
+
+    def _send_one(self, msg: str, critical: bool) -> bool:
 
         # rate limit 회피 (1초 이상 간격 보장)
         elapsed = time.time() - self._last_send

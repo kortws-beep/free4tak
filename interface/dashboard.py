@@ -44,7 +44,7 @@ from unified_risk import get_status, pause_all, resume_all, set_daily_loss_limit
 
 app = Flask(__name__)
 
-SECTOR_DB = os.path.join(_BASE, "sector_monitor.db")
+SECTOR_DB = os.path.join(_BASE, "intelligence", "sector_monitor.db")   # ★ 12-09 아라 리나 지도 메모 2: 옛 루트 경로라 섹터 API가 늘 비었음
 
 # ============================================================
 # HTML 템플릿 (모바일 반응형)
