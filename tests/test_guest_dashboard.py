@@ -58,6 +58,7 @@ class T(unittest.TestCase):
         for word in ("내 보유", "리나", "sbot", "daybot", "대장"):
             self.assertNotIn(word, h, word)
         self.assertIn("이게 뭔가요?", h); self.assertIn("매매 신호가 아니에요", h)
+        self.assertEqual(h.count('class="refresh"'), 2); self.assertIn("location.reload()", h)    # ★ 12-10 큰 새로 고침 버튼 위·아래
         for el in ("rb", "sm", "ct", "an", "lp", "mk", "sh"):
             self.assertIn(f'id="{el}"', h)
 

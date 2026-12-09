@@ -27,15 +27,20 @@ HTML = """<!DOCTYPE html>
  .guide{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin:8px 0 14px;font-size:16px}
  .guide li{margin:4px 0}
  .note{font-size:14px;color:var(--sub);margin-top:16px;line-height:1.6}
+ .refresh{display:block;width:100%;margin:10px 0 14px;padding:16px;font-size:20px;font-weight:700;border-radius:14px;border:2px solid #60a5fa;
+  background:#1e3a5f;color:#fff;cursor:pointer;font-family:inherit}
+ .refresh:active{background:#2b5285}
+ .refresh small{display:block;font-size:14px;font-weight:400;color:var(--sub);margin-top:4px}
 </style></head><body>
 <h1>📋 오늘의 관심 종목</h1><div class="sub" id="sub">불러오는 중…</div>
+<button class="refresh" onclick="location.reload()">🔄 새로 고침 (지금 시세로 다시 보기)<small id="seen">방금 불러옴</small></button>
 <div class="guide">
  <b>이 화면은 이런 곳이에요</b>
  <ul>
   <li>매일 아침 컴퓨터가 <b>정해진 기준</b>으로 "한번 살펴볼 만한 종목"을 골라 놓은 목록이에요. <b>사라는 추천이나 매매 신호가 아니에요.</b> 사고팔지는 직접 판단하세요.</li>
   <li>카드마다 고르는 기준이 달라요. 각 카드의 <b>「이게 뭔가요?」</b>를 누르면 자세한 설명이 펼쳐져요.</li>
   <li>숫자 색깔은 증권사 앱과 같아요: <span class="p">빨간색 = 오름(+)</span>, <span class="m">파란색 = 내림(−)</span>.</li>
-  <li>아침 6시와 9시 10분에 새로 계산해요. 화면을 켜 두면 <b>아침 8시~저녁 8시엔 2분마다 저절로 새로 고쳐져</b> 지금 시세가 보여요(언제든 새로고침해도 돼요).</li>
+  <li>아침 6시와 9시 10분에 새로 계산해요. 화면을 켜 두면 <b>아침 8시~저녁 8시엔 2분마다 저절로 새로 고쳐져요.</b> 바로 보고 싶으면 맨 위 파란 <b>「🔄 새로 고침」</b> 버튼을 누르세요.</li>
  </ul>
 </div>
 <div class="grid">
@@ -72,8 +77,11 @@ HTML = """<!DOCTYPE html>
   <details class="how"><summary>이게 뭔가요? (눌러서 펼치기)</summary><div>통신·음식료·유틸리티처럼 경기와 상관없이 꾸준한 분야를 "방패"로 묶어 둔 거예요. <b>AI 분야가 빠지는데 방패가 버티면</b> 시장 돈이 안전한 쪽으로 옮겨 가는 중이라는 신호예요. 9시 10분에 계산해요.</div></details>
   <div id="sh"></div></div>
 </div>
+<button class="refresh" onclick="window.scrollTo(0,0);location.reload()">🔄 새로 고침 (맨 위로 가서 다시 보기)</button>
 <div class="note">⚠️ 이 화면은 정보 제공용이에요. 컴퓨터가 정해진 기준으로 고른 목록이라 틀릴 수 있고, 투자 판단과 결과는 본인 책임이에요. 문의는 알려 준 분께 해 주세요.</div>
 <script>
+// ★ 12-10 큰 새로 고침 버튼(위·아래) + 마지막으로 불러온 시각 — 어르신이 헤매지 않게
+try{const n=new Date(Date.now()+9*3600e3);document.getElementById('seen').textContent=`마지막으로 불러온 시각 ${String(n.getUTCHours()).padStart(2,'0')}:${String(n.getUTCMinutes()).padStart(2,'0')}`}catch(e){}
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const grp=g=>(g||[]).filter(x=>!/^(new|SUB|isee\\d*)$/i.test(x)).map(x=>String(x).replace(/_/g,' '));   // 우리 관심그룹 이름(new·SUB 등)은 빼고 분야만
 const sg=v=>v>0?'+':'';const pc=v=>v==null?'-':`<span class="${v>0?'p':(v<0?'m':'')}">${sg(v)}${(+v).toFixed(1)}%</span>`;
