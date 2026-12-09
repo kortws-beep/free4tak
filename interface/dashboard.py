@@ -583,6 +583,46 @@ def api_anchor_live():
     return r
 
 
+_MKCARD_LIVE = {"t": 0.0, "data": None}
+
+
+def mkcard_rows(picks: list, q: dict) -> list:
+    """★ 12-09 매경 추천 카드 + 지금 시세 → 매수가 대비·목표/손절까지 남은 폭·도달 표시."""
+    out = []
+    for p in picks:
+        r = dict(p)
+        px = (q.get(p.get("code")) or {}).get("price")
+        r["price"], r["chg"] = px, (q.get(p.get("code")) or {}).get("chg")
+        b, t, s = p.get("buy"), p.get("target"), p.get("stop")
+        r["vs_buy"] = round((px / b - 1) * 100, 1) if px and b else None
+        r["to_target"] = round((t / px - 1) * 100, 1) if px and t else None
+        r["hit"] = "🎯 목표 도달" if px and t and px >= t else ("🛑 손절선 아래" if px and s and px <= s else "")
+        out.append(r)
+    return out
+
+
+@app.route("/api/mk_cards")
+def api_mk_cards():
+    """★ 12-09 🎯 후보 '📺 매경 카드' — 매경 일발장전 화면 추천 카드(intelligence/mk_cards.db) 최근 5방송일 + 지금 시세. 2분 캐시."""
+    import time as _t
+    now = _t.time()
+    if _MKCARD_LIVE["data"] is None or now - _MKCARD_LIVE["t"] > 120:
+        import mk_cards
+        from kis_api import KisAPI
+        mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
+        picks = mk_cards.recent(5)
+        try:
+            codes = sorted({p["code"] for p in picks if p.get("code")})
+            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk) if codes else {}
+            data = {"rows": mkcard_rows(picks, q), "session": label, "at": datetime.datetime.now().strftime("%H:%M")}
+        except Exception as e:
+            data = {"rows": mkcard_rows(picks, {}), "session": label, "err": str(e)[:200]}
+        _MKCARD_LIVE.update(t=now, data=data)
+    r = jsonify(_MKCARD_LIVE["data"])
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 _LOWPBR_LIVE = {"t": 0.0, "data": None}
 
 

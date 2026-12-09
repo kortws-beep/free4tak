@@ -1,0 +1,59 @@
+"""★ 12-09 매경 일발장전 추천 카드 매일 수집 — 성과 카드 거르기·저장·최근 목록·정리·대시보드 행."""
+import datetime
+import os
+import sys
+import tempfile
+import unittest
+
+_B = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for d in ("intelligence", "core", "interface"):
+    sys.path.insert(0, os.path.join(_B, d))
+import mk_cards as M  # noqa: E402
+
+
+class T(unittest.TestCase):
+    def test_price_and_kind(self):
+        self.assertEqual(M.price("280,000원"), 280000)
+        self.assertIsNone(M.price("11/16 매수"))
+        self.assertIsNone(M.price("72,000원 달성"))
+        self.assertIsNone(M.price(None))
+        self.assertEqual(M.kind_of({"buy": "92,000원", "target": "118,000원", "stop": "78,000원"}), "추천")
+        self.assertEqual(M.kind_of({"buy": "11/19 매수", "target": "72,000원 달성"}), "성과")      # 12-09 RFHIC
+        self.assertEqual(M.kind_of({"buy": "11/16 매수", "target": "36,500원"}), "성과")           # 12-09 에스비비테크
+
+    def test_save_recent_message(self):
+        db = os.path.join(tempfile.mkdtemp(), "c.db")
+        rows = [{"stock": "GS", "buy": "92,000원", "target": "118,000원", "stop": "78,000원", "expert": "김태윤", "first": "08:46:49", "n": 2},
+                {"stock": "RFHIC", "buy": "11/19 매수", "target": "72,000원 달성", "first": "08:40:54", "n": 1}]
+        self.assertEqual(M.save("2026-12-09", rows, db=db), 1)
+        self.assertEqual(M.save("2026-12-09", rows, db=db), 1)                 # 같은 날 다시 → 덮어씀
+        r = M.recent(5, db=db)
+        self.assertEqual([x["stock"] for x in r], ["GS"])
+        self.assertEqual((r[0]["buy"], r[0]["target"], r[0]["stop"]), (92000, 118000, 78000))
+        msg = M.message("2026-12-09", rows, 0.11)
+        self.assertIn("GS", msg); self.assertIn("+28.3%", msg); self.assertIn("성과 카드 1장은 뺌: RFHIC", msg)
+        self.assertIn("안 잡혔어", M.message("2026-12-10", [], 0.1))
+
+    def test_cleanup(self):
+        d = tempfile.mkdtemp()
+        for n in ("20261201_MKeconomy_TV.mp4", "20261201_MKeconomy_TV.json", "20261201_MKeconomy_TV_report.txt",
+                  "20261208_MKeconomy_TV.mp4", "20261201_mtn.mp4"):
+            open(os.path.join(d, n), "w").close()
+        os.makedirs(os.path.join(d, "20261201_MKeconomy_TV_scan"))
+        gone = sorted(os.path.basename(p) for p in M.cleanup(datetime.date(2026, 12, 9), root=d))
+        self.assertEqual(gone, ["20261201_MKeconomy_TV.mp4", "20261201_MKeconomy_TV_scan"])   # json·보고서·최근·다른 채널은 남김
+
+    def test_dashboard_rows(self):
+        try:
+            import dashboard as D
+        except Exception as e:
+            self.skipTest(str(e))
+        p = [{"code": "1", "buy": 100, "target": 120, "stop": 90}, {"code": "2", "buy": 100, "target": 120, "stop": 90},
+             {"code": "3", "buy": 100, "target": 120, "stop": 90}]
+        r = D.mkcard_rows(p, {"1": {"price": 110}, "2": {"price": 125}, "3": {"price": 88}})
+        self.assertEqual((r[0]["vs_buy"], r[0]["to_target"], r[0]["hit"]), (10.0, 9.1, ""))
+        self.assertEqual(r[1]["hit"], "🎯 목표 도달"); self.assertEqual(r[2]["hit"], "🛑 손절선 아래")
+
+
+if __name__ == "__main__":
+    unittest.main()

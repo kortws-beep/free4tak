@@ -47,7 +47,8 @@ def _base(handle, day):
     return os.path.join(OUT, f"{day}_{handle}")
 
 
-def record(handle=HANDLE, start="0750", end="0850"):
+def record(handle=HANDLE, start="0750", end="0850", audio=True):
+    """audio=False면 영상만(★ 12-09 매경 카드 매일 수집 mk_cards — 카드는 화면만 읽어 소리 불필요)."""
     import mtn_morning_brief as mb
     day = _day()
     base = _base(handle, day)
@@ -74,15 +75,16 @@ def record(handle=HANDLE, start="0750", end="0850"):
         import live_record
         res[kind] = live_record.record(url, fmt, path, stop, log=lambda m: print(f"[{kind}] {m}", flush=True))
 
-    th = [threading.Thread(target=run, args=("video", VIDEO_FMT, base + ".mp4")),
-          threading.Thread(target=run, args=("audio", AUDIO_FMT, base + ".m4a"))]
+    th = [threading.Thread(target=run, args=("video", VIDEO_FMT, base + ".mp4"))]
+    if audio:
+        th.append(threading.Thread(target=run, args=("audio", AUDIO_FMT, base + ".m4a")))
     for t in th:
         t.start()
     for t in th:
         t.join()
     with open(base + ".json", "w", encoding="utf-8") as f:
         json.dump({"video_id": vid, "start": t0.isoformat(timespec="seconds"), "sec": sec}, f)
-    for k, p in (("video", base + ".mp4"), ("audio", base + ".m4a")):
+    for k, p in (("video", base + ".mp4"), ("audio", base + ".m4a"))[:2 if audio else 1]:
         print(f"{datetime.datetime.now():%H:%M:%S} {k} {'끝' if os.path.exists(p) else '실패 ' + str(res.get(k))}", flush=True)
 
 
@@ -234,6 +236,7 @@ def _expert_name(raw: str) -> str:
     return m.group(1) if m else s
 
 
+LAST_COST = {}            # ★ 12-09 mk_cards가 산야 메시지에 비용 적으려고
 CARD_STEP = 5            # 초 — 방송 전체를 이 간격으로 훑음
 CARD_DIFF = 4.0          # 화면 아래 1/3이 이만큼 안 바뀌면 같은 장면(안 읽음)
 
@@ -324,6 +327,7 @@ def scan_cards(handle=HANDLE, day=None, step=CARD_STEP):
                 break
     cost = tin / 1e6 * 0.10 + tout / 1e6 * 0.50
     print(f"사진 AI 토큰 입력 {tin:,}/출력 {tout:,} ≈ ${cost:.3f}")
+    LAST_COST.update(cost=cost, tin=tin, tout=tout)
     out = sorted(seen.values(), key=lambda r: r["first"])
     for r in out:
         print(f"  🎯 {r['first']}~{r['last']} {r['stock']} · 매수 {r.get('buy')} · 목표 {r.get('target')} · 손절 {r.get('stop')}"

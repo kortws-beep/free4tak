@@ -1891,6 +1891,29 @@ async def mtn_video_daily_loop():
         print(f"⚠️ [MTN 화면] 시작 실패: {e}")
 
 
+# ★ 12-09 대장 "유튜브 소스를 쓰니까 정확해야 — 진행" — 매경 '일발장전' 추천 카드 매일: 07:50에 따로 띄움
+#   (녹화 07:58~08:52 영상만 → 5초마다 사진 → 화면 아래 바뀐 장면만 하이쿠 → intelligence/mk_cards.db → 산야). 하루 약 $0.11.
+_MK_CARDS = {"date": ""}
+
+
+@tasks.loop(minutes=1)
+async def mk_cards_daily_loop():
+    kst_now = datetime.datetime.now(KST)
+    today = kst_now.date().isoformat()
+    if _MK_CARDS["date"] == today or not ("0750" <= kst_now.strftime("%H%M") <= "0757") or not _is_trading_day():
+        return
+    _MK_CARDS["date"] = today
+    try:
+        base = os.path.dirname(_INTEL_DIR)
+        os.makedirs(os.path.join(base, "logs", "yt_av_test"), exist_ok=True)
+        log = open(os.path.join(base, "logs", "yt_av_test", f"mk_cards_{today.replace('-', '')}.log"), "a")
+        subprocess.Popen([os.path.join(base, "venv", "bin", "python3"), os.path.join(_INTEL_DIR, "mk_cards.py"), "daily"],
+                         cwd=base, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        print("📺 [매경 카드] 오늘 녹화·카드 읽기 시작(따로 돌아감)")
+    except Exception as e:
+        print(f"⚠️ [매경 카드] 시작 실패: {e}")
+
+
 # ★ 12-06 한투 서버 연결 감시(core/kis_health) — 12-04 14:27~19:53 접속 시간초과를 아무도 몰랐음.
 #   거래일 07:50~20:10 1분마다 '접속만' 확인, 5분 넘게 안 되면 DM 한 번·돌아오면 복구 DM.
 _KIS_WATCH = {"w": None}
@@ -3558,6 +3581,8 @@ async def on_ready():
         # kis_health_loop.start()
         if not mtn_video_daily_loop.is_running():         # ★ 12-06 MTN 아침 화면 매일
             mtn_video_daily_loop.start()
+        if not mk_cards_daily_loop.is_running():          # ★ 12-09 매경 일발장전 추천 카드 매일
+            mk_cards_daily_loop.start()
         if not daily_momentum_am_report.is_running():
             daily_momentum_am_report.start()
         if not daily_momentum_pm_report.is_running():
