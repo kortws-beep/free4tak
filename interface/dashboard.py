@@ -383,10 +383,52 @@ def api_summary():
     return jsonify(get_today_summary())
 
 
+_POS_Q = {"t": 0.0, "q": {}}
+ACTIVE_BOTS = ("sbot", "daybot")
+
+
+def positions_rows(master_rows: list, daybot_state: dict, q: dict, sbot_state: dict = None) -> list:
+    """★ 12-09 대장 "보유 포지션 정리" — ① 은퇴 봇(nbot·sbo2·sbot2·cbot) 유령 줄 빼고 ② daybot은 상태 파일(30% 익절 뒤 수량)로
+    ③ 지금 시세(q)로 현재가·손익 다시 계산(daybot 줄은 산 날 값 그대로 멈춰 있었음)."""
+    det = ((sbot_state or {}).get("last_status") or {}).get("positions_detail") or {}
+    if det:                                # sbot도 자기 상태 파일 기준(평단이 추매 뒤 바뀌면 master_positions는 하루 늦음)
+        rows = [{"bot_type": "sbot", "code": c, "stock_name": p.get("name", c), "entry_price": p.get("entry_price"),
+                 "qty": p.get("qty"), "buy_tag": p.get("buy_tag", ""), "stage": 0, "current_price": p.get("current")}
+                for c, p in det.items()]
+    else:
+        rows = [dict(p) for p in master_rows if p.get("bot_type") == "sbot"]
+    names = (daybot_state or {}).get("code_name_map", {}) or {}
+    for code, p in ((daybot_state or {}).get("positions") or {}).items():
+        rows.append({"bot_type": "daybot", "code": code, "stock_name": names.get(code, code), "entry_price": p.get("entry_price"),
+                     "qty": p.get("qty"), "buy_tag": p.get("buy_tag", ""), "stage": p.get("stage") or 0,
+                     "current_price": p.get("entry_price"), "buy_time": p.get("buy_time", "")})
+    for r in rows:
+        px = (q.get(r["code"]) or {}).get("price")
+        if px:
+            r["current_price"] = px
+        ep, cp, qty = r.get("entry_price") or 0, r.get("current_price") or 0, r.get("qty") or 0
+        r["profit_rate"] = round((cp / ep - 1) * 100, 2) if ep and cp else None
+        r["profit_krw"] = round((cp - ep) * qty) if ep and cp else 0
+    return rows
+
+
 @app.route("/api/positions")
 def api_positions():
-    """보유중 포지션 전체"""
-    return jsonify(get_all_positions())
+    """보유중 포지션 — sbot(master_positions)·daybot(상태 파일) + 지금 시세(30초 캐시)."""
+    import time as _t
+    from common_utils import read_state
+    ds = read_state(os.path.join(_BASE, "daybot_state.json"), default={})
+    ss = read_state(os.path.join(_BASE, "sbot_state.json"), default={})
+    rows = positions_rows(get_all_positions(), ds, {}, ss)
+    now = _t.time()
+    if now - _POS_Q["t"] > 30 and rows:
+        try:
+            from kis_api import KisAPI
+            mk, _ = anchor_session(datetime.datetime.now().strftime("%H%M"))
+            _POS_Q.update(t=now, q=KisAPI.for_quotes().get_multi_price(sorted({r["code"] for r in rows}), pause=0.05, market=mk) or {})
+        except Exception:
+            _POS_Q["t"] = now
+    return jsonify(positions_rows(get_all_positions(), ds, _POS_Q["q"], ss))
 
 
 @app.route("/api/risk")

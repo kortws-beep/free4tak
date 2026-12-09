@@ -113,7 +113,7 @@ flowchart TB
 |---|---|---|---|---|
 | **메인** | `/` | GET | `dashboard.py` 인라인 `HTML` (5초 폴링) | 캐시 없음 · **`NAV` 없음** |
 | | `/api/summary` | GET | `master_db.get_today_summary()` | 없음 |
-| | `/api/positions` | GET | `master_db.get_all_positions()` | 없음 |
+| | `/api/positions` | GET | sbot·daybot 상태 파일(평단·수량) + 한투 지금 시세(12-09~, 은퇴 봇 유령 줄 정리) | 시세 30초 캐시 |
 | | `/api/risk` | GET | `unified_risk.get_status()` | 없음 |
 | | `/api/themes` | GET | `intelligence/sector_monitor.db` (`sector_flow` 최근 10분 상위 5) | 없음 |
 | | `/api/performance` | GET | `master_db.get_performance(days=30)` | 없음 *(현재 메인 JS 미호출)* |
