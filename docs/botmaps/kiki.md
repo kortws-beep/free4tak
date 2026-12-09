@@ -439,18 +439,18 @@ flowchart LR
    - **현상:** `core/kiwoom_api.py`에 `get_watchlist_groups_ws`가 이미 있는데 키키는 이를 import하지 않고 `kiki_cmd.py` 안에서 자체 WebSocket 로직을 따로 돌리고 있어요. 게다가 `_get_kiwoom_token_sync()`가 캐시 파일 없이 호출할 때마다 새 토큰을 발급받고, `_sync_watchlist_to_state()`는 은퇴한 `"sbo2"`에도 관심종목을 같이 쓰고 있어요.
    - **개선 제안:** `core/kiwoom_api.py` 공용 함수로 통일하고 동기화 대상에서 `sbo2`를 정리하면 중복·토큰 낭비를 줄일 수 있어요.
 
-2. **`AIAssistant.interpret()` 호출만 `ai_usage.db` 토큰 집계에서 빠짐 (`interface/kiki.py:679-717`)**
+2. ✅ **(12-09 고침 — `kiki:자연어 비서`로 기록)** **`AIAssistant.interpret()` 호출만 `ai_usage.db` 토큰 집계에서 빠짐 (`interface/kiki.py:679-717`)**
    - **현상:** `news_weather`, `weather_ai`, `kiki_monitor`, `kiki_cmd`, `kiki_briefing`은 모두 `extract_claude_text()` 또는 `ai_usage.record()`를 통해 `intelligence/ai_usage.db`에 기록되지만, `kiki.py`의 자연어 비서 `interpret()`만 직접 `res.content`를 꺼내 쓰기 때문에 기록이 누락돼요. 특히 웹검색 툴 호출 시 한 질문에 최대 4번(`max_rounds=3` + 최종답변) Sonnet 5를 부르는데 비용 대시보드에 잡히지 않아요.
    - **개선 제안:** `interpret()` 루프 각 응답마다 `ai_usage.record(res, "kiki_chat")`를 넣으면 토큰 집계가 정확해져요.
 
-3. **디스코드 재접속(`on_ready` 재호출) 시 루프 중복 기동 위험 (`interface/kiki.py:1157-1186`)**
+3. ✅ **(12-09 고침 — `_loops_started` 가드로 처음 한 번만)** **디스코드 재접속(`on_ready` 재호출) 시 루프 중복 기동 위험 (`interface/kiki.py:1157-1186`)**
    - **현상:** `money_weather_collector()`에는 `_money_weather_started` 가드가 달려 있고 주석에도 *"on_ready는 재접속 때 다시 불림 — 한 번만 띄움"*이라고 적혀 있는데, 정작 바로 위의 `status_listener()`, `auto_briefing()`, `hts_sync_task()`, `proactive_*` 4개 루프와 `kiki_system.start()`에는 이 가드가 없어요.
    - **영향 (추정):** 네트워크 끊김 등으로 디스코드가 재연결될 경우 알림·브리핑·1분 감시 루프가 2벌 이상 겹쳐 돌 가능성이 있어요.
 
 4. **키키 전용 워치독 없음 + 은퇴한 `nbot` 의존 잔존 + `heartbeat.sh` 크론 확인 필요 (`deploy/`)**
    - **현상:** `yeongam9-kiki.service`의 3번째 줄에 `After=yeongam9-nbot.service`가 아직 남아 있고, `sbot`/`daybot`과 달리 키키 무응답(hang)을 잡아내는 전용 워치독 타이머는 없어요. 또한 `deploy/heartbeat.sh`에는 키키 감시가 들어있지만 `deploy/crontab.txt`(11-06 스냅샷)에는 `heartbeat.sh` 줄이 등록돼 있지 않아요(→ 누리 확인: 실서버 crontab엔 등록돼 있음. 사본 파일만 옛것).
 
-5. **`!성과상세` 분기 중복 + `!sbo2재시작` 미등록 + `cmd_hold`·성과표에서 `daybot` 비대칭 (`interface/kiki.py`, `kiki_cmd.py`, `kiki_briefing.py`)**
+5. ✅ **(12-09 고침 — 중복 분기·`!sbo2재시작` 정리, 저녁 브리핑·`!전체성과`에 daybot, `!h` daybot은 '홀드 기능 없음' 안내. daybot 홀드 자체는 매매 기능이라 12-19 뒤 · `cmd_git` 미연결은 그대로)** **`!성과상세` 분기 중복 + `!sbo2재시작` 미등록 + `cmd_hold`·성과표에서 `daybot` 비대칭 (`interface/kiki.py`, `kiki_cmd.py`, `kiki_briefing.py`)**
    - **현상:**
      - `kiki.py:959-964`와 `975-978`에 `!성과상세` 조건문이 똑같이 두 번 들어가 있어요(앞쪽 분기가 항상 먼저 잡음).
      - `kiki.py:835`에 `!sbo2재시작` 라우터는 있는데 `kiki_cmd.py:75-91` `RESTART_SERVICES`에는 `"sbo2"`가 없어요.
@@ -458,9 +458,9 @@ flowchart LR
      - `!전체성과` (`kiki_cmd.py:1119`)와 `20:00` 저녁 브리핑 (`kiki_briefing.py:745-767`) 출력 목록에 `sbot`/`sbo2`/`cbot`만 있고 **`daybot` 개별 행이 빠져 있어요** (단, `cmd_performance`의 `get_today_realized_all()`에는 `daybot`이 포함됨).
      - `cmd_git` 계열 함수(`kiki_cmd.py:1311-1420`)는 구현돼 있지만 `kiki.py` 라우터에는 연결돼 있지 않아요.
 
-6. **`kiki_briefing.py` 모델 기본값 차이 & 사문화된 외국인 수급 경로 (`interface/kiki_briefing.py:107, 377-395`)**
+6. ✅ **(12-09 모델은 고침 — `.env`에 설정값이 없어 실제로 sonnet-4로 돌고 있었음 → sonnet-5. 외국인 수급 경로는 그대로)** **`kiki_briefing.py` 모델 기본값 차이 & 사문화된 외국인 수급 경로 (`interface/kiki_briefing.py:107, 377-395`)**
    - **현상:** `kiki.py`는 기본 모델을 `claude-sonnet-5`로 두는 반면 `kiki_briefing.py:107`은 fallback 기본값이 구형 `claude-sonnet-4-20250514`로 적혀 있어요(환경변수 `ANTHROPIC_MODEL`이 설정돼 있으면 덮어쓰여 문제없을 수 있으나 미설정 시 구모델 호출).
    - 또 `_get_foreign_flow_summary()`가 `interface/` 기준 상대경로(`interface/backtest/data/backtest_data.db`)와 중단된 `daily_flow` 테이블을 가리켜 사실상 빈 문자열을 반환해요.
 
-7. **대시보드 봇 지도·소개 & 리뷰 팩 동기화 필요 (`interface/bot_overview.py`, `bot_maps.py`, `scripts/make_review_packs.py`)**
+7. ✅ **(12-09 고침 — 이 지도 게시·키키 옛 기능 목록 지움·리뷰 팩에 kiki_system 추가)** **대시보드 봇 지도·소개 & 리뷰 팩 동기화 필요 (`interface/bot_overview.py`, `bot_maps.py`, `scripts/make_review_packs.py`)**
    - **현상:** 대시보드 `/bots`용 `bot_overview.py:121-126`의 키키 설명이 예전 상태(`!s/!daybot/!c`, 업비트 감시) 그대로이고, `bot_maps.py`·`docs/botmaps/kiki.md`에는 키키 지도가 아직 없어요. 또한 `scripts/make_review_packs.py:44-46`의 `AREAS["kiki"]` 목록에 `interface/kiki_system.py`가 빠져 있어요.
