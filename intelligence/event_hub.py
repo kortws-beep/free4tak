@@ -147,9 +147,103 @@ def _econ_rec(title):
     return "monthly"
 
 
+# ★ 12-10 대장 "세이브 PDF 32쪽 '이번 주 핵심 일정'에 CPI가 있는데 달력에 반영 안 됨" — 그 쪽은 '그림'이고 밑에 깔린 글자층만
+#   7월 내용 그대로라, 11-28 누리가 글자만 보고 "매일 7월 13일 고정 → 안 씀"으로 잘못 판단했었음 → 그 쪽을 그림으로 읽음
+#   (PDF당 그림 1장 하이쿠, 몇 원). 글자층의 'N월 N주 차 주요 일정' 문구로 쪽을 찾음.
+WEEKLY_PROMPT = """증권 리포트의 '이번 주 핵심 일정(WEEKLY HIGHLIGHTS)' 그림이야. 그림에 보이는 것만 옮겨(추측 금지).
+JSON 하나로만: {"start": "YYYY.MM.DD(그림의 기간 시작)", "end": "YYYY.MM.DD", "items": [
+ {"kind": "실적|금리|경제지표|이벤트", "title": "이름 그대로(나라 표시가 있으면 포함)", "date": "MM.DD 또는 null",
+  "dow": "요일 글자(월~금, '수~목'처럼 범위면 첫 요일) 또는 null", "time": "HH:MM 또는 null", "stars": 별 개수 0~3}]}"""
+WEEKLY_KIND = {"실적": "실적", "금리": "통화정책", "경제지표": "경제지표", "이벤트": "기타"}
+
+
+def weekly_page(path: str):
+    """글자층에 'N월 N주 차 주요 일정'이 있는 쪽 번호(그 쪽 그림이 진짜 이번 주 일정). 없으면 None."""
+    import subprocess
+    try:
+        n = int(re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout).group(1))
+    except Exception:
+        return None
+    for p in range(max(1, n - 8), n + 1):
+        t = subprocess.run(["pdftotext", "-f", str(p), "-l", str(p), path, "-"], capture_output=True, text=True).stdout
+        if re.search(r"\d+\s*월\s*\d+\s*주\s*차\s*주요\s*일정", t):
+            return p
+    return None
+
+
+def weekly_items(js: dict) -> list:
+    """그림 판독 JSON → [(date, time, kind, title, stars)] (요일만 있으면 기간 시작 주의 그 요일)."""
+    out = []
+    try:
+        start = datetime.datetime.strptime(js.get("start", ""), "%Y.%m.%d").date()
+    except ValueError:
+        return out
+    dows = "월화수목금토일"
+    for it in js.get("items") or []:
+        title = re.sub(r"\s*·\s*", "·", re.sub(r"\s+", " ", str(it.get("title") or ""))).strip()   # '3 · 10' = '3·10'
+        kind = WEEKLY_KIND.get(str(it.get("kind") or "").strip())
+        if not title or not kind:
+            continue
+        d = None
+        m = re.match(r"(\d{1,2})\.(\d{1,2})", str(it.get("date") or ""))
+        if m:
+            d = datetime.date(start.year + (1 if int(m.group(1)) < start.month else 0), int(m.group(1)), int(m.group(2)))
+        elif it.get("dow") and str(it["dow"])[0] in dows:
+            d = start + datetime.timedelta(days=(dows.index(str(it["dow"])[0]) - start.weekday()) % 7)
+        if not d:
+            continue
+        if kind == "통화정책" and not re.search(r"금리|FOMC|통화", title):
+            title += " 기준금리 결정"            # 그림엔 '캐나다'만 적혀 있음
+        tm = str(it.get("time") or "")
+        out.append((d.isoformat(), tm if re.fullmatch(r"\d{2}:\d{2}", tm) else "", kind, title, int(it.get("stars") or 0)))
+    return out
+
+
+def ingest_weekly(path: str, read=None) -> int:
+    """PDF 하나의 '이번 주 핵심 일정' 그림 → 달력. read(png경로) → JSON dict (기본: 하이쿠)."""
+    import subprocess
+    import tempfile
+    p = weekly_page(path)
+    if not p:
+        return 0
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(["pdftoppm", "-f", str(p), "-l", str(p), "-r", "110", "-png", path, os.path.join(td, "w")], check=False)
+        pngs = glob.glob(os.path.join(td, "w*.png"))
+        if not pngs:
+            return 0
+        js = (read or _read_weekly_png)(pngs[0])
+    n = 0
+    src = f"세이브티커 {os.path.basename(path)} 이번 주 핵심 일정(그림)"
+    for date, tm, kind, title, stars in weekly_items(js or {}):
+        n += add(date, kind, title, src, origin="세이브티커 주간", time_kst=tm,
+                 impact="높음" if stars >= 3 else ("중간" if stars == 2 else ""), detail=f"별 {stars}개" if stars else "")
+    return n
+
+
+def _read_weekly_png(png: str) -> dict:
+    import base64
+    import anthropic
+    from common_utils import extract_claude_text
+    b64 = base64.standard_b64encode(open(png, "rb").read()).decode()
+    res = anthropic.Anthropic().messages.create(
+        model="claude-haiku-5-5", max_tokens=8000, output_config={"effort": "low"},
+        messages=[{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},
+                                               {"type": "text", "text": WEEKLY_PROMPT}]}])
+    txt = extract_claude_text(res)
+    try:
+        return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+    except ValueError:
+        return {}
+
+
 def ingest_saveticker(pdf_dir=PDF_DIR) -> int:
     st = _state()
     done = set(st.get("pdf", []))
+    wdone = set(st.get("weekly", []))
+    if "weekly" not in st:                 # ★ 12-10 처음 켤 때는 최근 7일 PDF만 그림 읽기(옛 주는 지나간 일정이라 안 읽음)
+        cut = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
+        wdone = {os.path.basename(p) for p in glob.glob(os.path.join(pdf_dir, "*년*월*일*.pdf"))
+                 if (_pdf_date(p) or datetime.date.min).isoformat() < cut}
     n = 0
     import saveticker_files
     paths = sorted(glob.glob(os.path.join(pdf_dir, "*년*월*일*.pdf")))
@@ -157,6 +251,12 @@ def ingest_saveticker(pdf_dir=PDF_DIR) -> int:
     for path in paths:
         base = os.path.basename(path)
         day = _pdf_date(path) or saveticker_files.date_in_name(path)
+        if base.endswith(".pdf") and base not in wdone and "마감" not in base:
+            try:
+                n += ingest_weekly(path)
+            except Exception as e:
+                print(f"⚠️ [이벤트 허브] 이번 주 핵심 일정 그림 읽기 실패 {base}: {e}")
+            wdone.add(base)
         if not day or base in done:
             continue
         if "마감" in base:
@@ -171,6 +271,7 @@ def ingest_saveticker(pdf_dir=PDF_DIR) -> int:
                      detail=detail, time_kst=tm, impact="높음" if stars >= 3 else "중간")
         done.add(base)
     st["pdf"] = sorted(done)
+    st["weekly"] = sorted(wdone)
     _save_state(st)
     return n
 
