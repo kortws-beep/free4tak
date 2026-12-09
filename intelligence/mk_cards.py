@@ -43,6 +43,12 @@ PRICE_WORDS = ("목표가", "손절가", "매수가", "진입가", "매수 가�
 WIN_PRE, WIN_POST, WIN_STEP = 45, 75, 5                     # 가격 낱말 앞 45초 ~ 뒤 75초, 5초마다 사진(12-09 60/90 → 비용 20%↓)
 DAILY_BUDGET = float(os.getenv("YT_CARD_BUDGET", "1.0"))     # ★ 12-09 대장 "하루 1달러만 안 넘으면" — 카드 판독(아침+종일) 합계
 CARD_FEATURE = "yt_av_test:매경 카드 판독"                    # core/ai_usage 기록 이름(아침·종일 같이)
+# ★ 12-09 대장 "추천하는 방송 시간대가 있고 분석만 하는 시간대가 있지 — 내일은 매경, 모레는 MTN 체크해서 그 시간만, 개편하면 수정"
+#   SURVEY 날 = 그 채널만 종일 읽어 추천 코너 시간대 찾기(다른 채널 카드는 쉼) · SLOTS = 찾은 시간대(채널별 "HHMM"~"HHMM")
+#   SLOTS가 비어 있고 SURVEY 날도 아니면 종일 읽음(하루 상한 $1은 늘 걸림). 시간대 정리: `mk_cards.py slots 채널 날짜`
+SURVEY = {"2026-12-10": "매경", "2026-12-11": "MTN"}
+SLOTS = {}                                                   # 예: {"매경": [("0800", "0852"), ("1300", "1400")]}
+SLOT_PAD_MIN = 5
 
 
 def price(v):
@@ -232,6 +238,39 @@ def scan_windows(video: str, t0: datetime.datetime, times: list, work: str, step
     return sorted(seen.values(), key=lambda r: r["first"]), tin / 1e6 * 0.10 + tout / 1e6 * 0.50
 
 
+def plan_times(ch: str, day: str, times_clock: list) -> list:
+    """가격 낱말 시각(datetime) 중 오늘 읽을 것만 — SURVEY·SLOTS 규칙. → 남길 datetime 목록."""
+    sv = SURVEY.get(day)
+    if sv:
+        return list(times_clock) if sv == ch else []
+    slots = SLOTS.get(ch)
+    if not slots:
+        return list(times_clock)
+    pad = datetime.timedelta(minutes=SLOT_PAD_MIN)
+    out = []
+    for t in times_clock:
+        for a, b in slots:
+            lo = t.replace(hour=int(a[:2]), minute=int(a[2:]), second=0, microsecond=0) - pad
+            hi = t.replace(hour=int(b[:2]), minute=int(b[2:]), second=0, microsecond=0) + pad
+            if lo <= t <= hi:
+                out.append(t)
+                break
+    return out
+
+
+def slot_report(ch: str, day: str, db=None) -> str:
+    """SURVEY 날 결과 → 추천 카드가 뜬 시각(시간대 정하기 재료)."""
+    c = _conn(db)
+    rows = c.execute("SELECT first_seen, stock, expert, kind FROM cards WHERE date=? AND channel=? ORDER BY first_seen",
+                     (day, ch)).fetchall()
+    c.close()
+    hours = {}
+    for fs, st, ex, k in rows:
+        if k == "추천" and fs:
+            hours.setdefault(fs[:2], []).append(f"{fs[:5]} {st}({ex or '?'})")
+    return f"📺 {ch} {day} 추천 카드 시각\n" + "\n".join(f"  {h}시: {len(v)}개 — {', '.join(v)}" for h, v in sorted(hours.items()))
+
+
 def spent_today(day: str = None, db: str = None) -> float:
     """오늘 카드 판독에 쓴 돈($) — core/ai_usage 계량기에서."""
     try:
@@ -261,6 +300,11 @@ def live_job(handle: str, video: str, vt0: datetime.datetime, audio_t0: datetime
         if not times:
             print(f"   📺 [{ch} 카드] 가격 낱말 없음 — 안 읽음", flush=True)
             return []
+        keep = plan_times(ch, vt0.date().isoformat(), [vt0 + datetime.timedelta(seconds=t) for t in times])
+        if not keep:
+            print(f"   📺 [{ch} 카드] 오늘 이 채널·시간대는 안 읽음(SURVEY/SLOTS) — 가격 구간 {len(windows(times))}개 건너뜀", flush=True)
+            return []
+        times = [(t - vt0).total_seconds() for t in keep]
         day0 = vt0.date().isoformat()
         spent = spent_today(day0)
         if spent >= DAILY_BUDGET:
@@ -331,6 +375,8 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "show"
     if what == "daily":
         daily()
+    elif what == "slots":
+        print(slot_report(sys.argv[2], sys.argv[3]))
     else:
         for r in recent(10):
             print(r)

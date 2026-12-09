@@ -82,6 +82,20 @@ class T(unittest.TestCase):
         self.assertEqual((g["buy"], g["n"], g["first"], g["last"]), ("92,000원", 3, "08:00:00", "08:00:10"))
         self.assertEqual(g["expert"], "김태윤")                       # 카드엔 없고 카드 끝 +10초 전체 화면에서
 
+    def test_plan_times(self):
+        """★ 12-09 대장 — 조사하는 날은 그 채널만 종일, 그 뒤엔 찾은 시간대만."""
+        T = [datetime.datetime(2026, 12, 10, h, m) for h, m in ((8, 30), (11, 0), (13, 20))]
+        self.assertEqual(M.plan_times("매경", "2026-12-10", T), T)
+        self.assertEqual(M.plan_times("MTN", "2026-12-10", T), [])                      # 12-10은 매경만
+        old = dict(M.SLOTS)
+        try:
+            M.SLOTS.clear(); M.SLOTS["매경"] = [("0800", "0852"), ("1300", "1315")]
+            T2 = [t.replace(day=14) for t in T]
+            self.assertEqual(M.plan_times("매경", "2026-12-14", T2), [T2[0], T2[2]])    # 13:20은 끝 13:15+5분 안
+            self.assertEqual(M.plan_times("MTN", "2026-12-14", T2), T2)                # 시간대 없으면 종일
+        finally:
+            M.SLOTS.clear(); M.SLOTS.update(old)
+
     def test_budget(self):
         """★ 12-09 대장 '하루 1달러만 안 넘으면' — 오늘 카드 판독 비용 합계."""
         import sqlite3
