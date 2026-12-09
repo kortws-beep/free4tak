@@ -619,7 +619,6 @@ class AIAssistant:
 
 [재시작] (systemd 서비스 자체를 완전히 새로 켬 — 시작/정지와 다름)
 "스윙/스윙봇 재시작해줘/다시 켜줘(정지 안 된 상태에서)" → CMD:!s재시작
-"sbo2/스윙2 재시작해줘" → CMD:!sbo2재시작
 "daybot/단타봇 재시작해줘" → CMD:!daybot재시작
 "코인봇/cbot 재시작해줘" → CMD:!c재시작
 "섹터/섹터모니터 재시작해줘" → CMD:!섹터재시작
@@ -680,6 +679,7 @@ class AIAssistant:
                 model=self.model, max_tokens=1024,
                 system=system, tools=tools, messages=messages,
             )
+            _usage(res)
         except Exception as e:
             return f"AI 응답 오류: {e}"
 
@@ -711,6 +711,7 @@ class AIAssistant:
                     model=self.model, max_tokens=1024,
                     system=system, tools=tools, messages=messages,
                 )
+                _usage(res)
             except Exception as e:
                 return f"AI 응답 오류(도구 후): {e}"
 
@@ -831,8 +832,8 @@ async def execute_command(ctx, cmd: str):
         await cmd_pause(ctx, True, "sbo2")
     elif cmd == "!sbo2시작":
         await cmd_pause(ctx, False, "sbo2")
-    elif cmd == "!sbo2재시작":
-        await cmd_restart(ctx, "sbo2")
+    elif cmd == "!sbo2재시작":                # ★ 12-09 sbo2 은퇴 — 재시작 대상 목록에 없어 늘 실패하던 분기 → 안내만
+        await ctx.send("ℹ️ sbo2는 은퇴했어요(서비스 없음). sbot은 `!재시작`")
     # ── daybot (단타봇) ──────────────────────────────────────
     elif cmd in ("!daybot상태", "!상태 daybot"):
         await cmd_status(ctx, "daybot")
@@ -972,10 +973,6 @@ async def execute_command(ctx, cmd: str):
             await ctx.send("❌ 사용법: !관심 005930")
     elif cmd == "!도움말":
         await cmd_help(ctx)
-    elif cmd == "!성과상세" or cmd.startswith("!성과상세 "):
-        parts = cmd.split()
-        days  = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 30
-        await cmd_performance_detail(ctx, days=days)
     elif cmd.startswith(LINA_COMMANDS):
         # ★ 2026-10-06: 리나 명령(검색식·섹터)은 리나가 답함 — 같은 채널에서 쳐도 키키는 조용히
         return
@@ -996,6 +993,16 @@ async def execute_command(ctx, cmd: str):
 # ★ 2026-11-17 대장 "자금시장 자체의 날씨판 — 키키가 관제탑" 1단계: 글로벌 자금 지표(미국 지수·SOX·VIX·금리·달러·금·유가·
 #   구리·비트코인·원달러·아시아) 매일 07:10 저장(미국장 마감 뒤, 최근 10일 덮어써 임시값 확정). intelligence/money_weather.py
 _money_weather_started = False
+_loops_started = False            # ★ 12-09 on_ready 재호출 때 루프 중복 방지
+
+
+def _usage(res):
+    """★ 12-09 아라 키키 지도 메모 2: 자연어 비서(interpret)만 AI 비용 계량기(core/ai_usage)에서 빠져 있었음."""
+    try:
+        import ai_usage
+        ai_usage.record(res, "kiki:자연어 비서")
+    except Exception:
+        pass
 MONEY_WEATHER_HHMM = "0710"
 MIDDAY_CHECK_HHMM = "1150"      # ★ 11-17 대장 2차 점검(미국 야간선물 반영) — 기록·표시만
 FINAL_WEATHER_HHMM = "0855"     # ★ 12-02 대장 "봇들은 본장에서 매수하니 08:55에 한 번 더 판정해 최종으로" (세이브 마감 07:36처럼 늦는 날)
@@ -1154,6 +1161,13 @@ async def on_ready():
     #   09-03 수정이 실제로는 무효였음 — 주입하지 않는다.
     _kc.execute_command = execute_command
     _kc.DEFAULT_MODEL  = DEFAULT_MODEL
+    # ★ 12-09 아라 키키 지도 메모 3: on_ready는 디스코드 재접속 때 다시 불림 — 날씨판만 가드가 있고 나머지 루프 7개는
+    #   재접속마다 한 벌씩 더 떠서 알림·브리핑이 두 번씩 갈 수 있었음(리나 09-04과 같은 문제) → 처음 한 번만
+    global _loops_started
+    if _loops_started:
+        print("ℹ️ [키키] 디스코드 재접속 — 루프는 이미 돌고 있어 다시 안 띄움")
+        return
+    _loops_started = True
     asyncio.ensure_future(status_listener())
     asyncio.ensure_future(auto_briefing())
     asyncio.ensure_future(hts_sync_task())

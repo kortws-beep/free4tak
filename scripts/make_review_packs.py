@@ -43,7 +43,7 @@ AREAS = {
               "lina_bot/backfill_investor.py", "intelligence/market_flow.py"], ["리나"]),
     "kiki": ("키키 — AI 비서 디스코드 봇, 봇 명령 IPC(pending_cmd), 브리핑·모니터·대시보드",
              ["interface/kiki.py", "interface/kiki_cmd.py", "interface/kiki_briefing.py", "interface/kiki_monitor.py",
-              "interface/kiki_data.py", "interface/dashboard.py"], ["키키", "대시보드"]),
+              "interface/kiki_data.py", "interface/kiki_system.py", "interface/dashboard.py"], ["키키", "대시보드"]),
 }
 MAX_DEPTH = 2        # 시작 파일 → 직접 import → 그 import 까지(공용 모듈 포함, 너무 멀리 번지지 않게)
 

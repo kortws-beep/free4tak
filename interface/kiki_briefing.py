@@ -104,7 +104,7 @@ def _get_ai():
 
 ai = None
 
-DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")
+DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5")   # ★ 12-09 아라 지도 메모 6: 설정값이 없어 구형 sonnet-4로 돌고 있었음(키키 본체와 통일)
 
 def _get_finnhub_events(days_ahead: int = 3) -> dict:
     """
@@ -741,30 +741,24 @@ def _build_evening_briefing_msg() -> str:
         msg += f"{label}: {first}\n"
     msg += "━━━━━━━━━━━━━━━━━━━━\n"
 
-    # ★ 모든 봇의 오늘 실현손익 합산 (단타+스윙+종가+코인)
+    # ★ 모든 봇의 오늘 실현손익 — ★ 12-09 아라 키키 지도 메모 5: daybot이 빠져 있고 은퇴한 sbo2·cbot만 있었음 → sbot·daybot
     realized = get_today_realized_all()
     sbot_p = realized.get("sbot", 0)
-    sbo2_p = realized.get("sbo2", 0)
-    cbot_p = realized.get("cbot", 0)
+    day_p = realized.get("daybot", 0)
     if sbot_p:
-        msg += f"📊 스윙봇: {int(sbot_p):+,}원\n"
-    if sbo2_p:
-        msg += f"📊 스윙봇2: {int(sbo2_p):+,}원\n"
-    if cbot_p:
-        msg += f"🪙 코인봇: {int(cbot_p):+,}원\n"
-    total = sbot_p + sbo2_p + cbot_p
-    if total or any([sbot_p, sbo2_p, cbot_p]):
+        msg += f"📊 스윙봇(sbot): {int(sbot_p):+,}원\n"
+    if day_p:
+        msg += f"⚡ 단기 스윙(daybot): {int(day_p):+,}원\n"
+    total = sbot_p + day_p
+    if sbot_p or day_p:
         msg += f"━━━━━━━━━━━━━━━━━━━━\n"
         msg += f"💰 **오늘 합계: {int(total):+,}원**\n"
     else:
         # 평가손익 표시 (실현 매매가 없을 때)
-        sbot_state3  = read_state("sbot")
-        sbot_status3 = sbot_state3.get("last_status", {})
-        sbo2_state3  = read_state("sbo2")
-        sbo2_status3 = sbo2_state3.get("last_status", {})
-        msg += f"📊 스윙봇 평가: {sbot_status3.get('total_profit', 0):+,}원\n"
-        msg += f"📊 스윙봇2 평가: {sbo2_status3.get('total_profit', 0):+,}원\n"
-        pass                                    # ★ 12-06 cbot 접음 — 코인봇 평가 줄 뺌
+        for _bn, _lab in (("sbot", "📊 스윙봇"), ("daybot", "⚡ 단기 스윙")):
+            _st = (read_state(_bn) or {}).get("last_status", {}) or {}
+            if "total_profit" in _st:
+                msg += f"{_lab} 평가: {_st.get('total_profit', 0):+,}원\n"
 
     msg += "📌 내일도 좋은 장 되세요! 🌙"
     return msg

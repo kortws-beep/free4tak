@@ -357,7 +357,8 @@ async def cmd_hold(ctx, target: str, hold_val: bool = True):
     """종목 홀드 설정/해제 (2026-08-25 신설, 09-05 cbot 추가) — 손절체크
     (cbot은 급락감지 포함)만 제외, 트레일링/목표달성 로직은 그대로 적용.
     봇 지정 없이 종목명/코드/코인티커만 주면 sbot→sbo2→cbot 순서로
-    보유 중인 쪽을 찾아 적용."""
+    보유 중인 쪽을 찾아 적용.
+    ★ 12-09 daybot은 홀드 기능 자체가 없음(봇 쪽 미구현 — 매매 기능이라 12-19 동결 뒤) → 못 찾으면 그렇게 안내."""
     for bot_name in ("sbot", "sbo2", "cbot"):
         code = _find_held_code(bot_name, target)
         if not code:
@@ -381,7 +382,10 @@ async def cmd_hold(ctx, target: str, hold_val: bool = True):
             await ctx.send("⚠️ 응답 없음 — 봇 실행 중인지 확인하세요")
         return
 
-    await ctx.send(f"❌ '{target}' — sbot/sbo2 어디에도 보유 중이 아니에요")
+    if _find_held_code("daybot", target):
+        await ctx.send(f"ℹ️ '{target}'은 daybot 보유인데, daybot엔 홀드 기능이 아직 없어요(손절 -15%·트레일링 그대로). 팔려면 `!daybot매도`")
+        return
+    await ctx.send(f"❌ '{target}' — sbot 보유 종목이 아니에요")
 
 
 async def cmd_analyze(ctx, code: str):
@@ -1116,9 +1120,8 @@ async def cmd_total_performance(ctx, days: int = 30):
 
         today_sum = get_today_summary()
         perf      = get_performance(days=days)
-        perf_o    = get_performance(days=days, bot_type="sbo2")
         perf_s    = get_performance(days=days, bot_type="sbot")
-        perf_c    = get_performance(days=days, bot_type="cbot")
+        perf_d    = get_performance(days=days, bot_type="daybot")   # ★ 12-09 daybot 빠져 있었음(아라 키키 지도 메모 5)
 
         today_total = sum(v["pnl"] for v in today_sum.values())
         today_lines = []
@@ -1142,9 +1145,9 @@ async def cmd_total_performance(ctx, days: int = 30):
             "  평균:" + "{:+.2f}".format(perf["avg_rate"]) + "% | 최고:" + "{:+.2f}".format(perf["best"]) + "% | 최저:" + "{:+.2f}".format(perf["worst"]) + "%",
             sep,
             "봇별 성과",
-            "  스윙2: " + str(perf_o["total"]) + "건 | 승률:" + str(perf_o["win_rate"]) + "% | " + "{:+,}".format(perf_o["total_krw"]) + "원",
-            "  스윙: " + str(perf_s["total"]) + "건 | 승률:" + str(perf_s["win_rate"]) + "% | " + "{:+,}".format(perf_s["total_krw"]) + "원",
-            "  코인: " + str(perf_c["total"]) + "건 | 승률:" + str(perf_c["win_rate"]) + "% | " + "{:+,}".format(perf_c["total_krw"]) + "원",
+            "  스윙(sbot): " + str(perf_s["total"]) + "건 | 승률:" + str(perf_s["win_rate"]) + "% | " + "{:+,}".format(perf_s["total_krw"]) + "원",
+            "  단기 스윙(daybot): " + str(perf_d["total"]) + "건 | 승률:" + str(perf_d["win_rate"]) + "% | " + "{:+,}".format(perf_d["total_krw"]) + "원",
+            "  (전체 누적엔 접은 sbo2·cbot·nbot 기록도 포함)",
         ]
         msg = chr(10).join(parts_msg)
         await send_long(ctx, msg)
