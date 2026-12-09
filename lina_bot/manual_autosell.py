@@ -116,6 +116,10 @@ def step(w: dict, price: float):
     if w.get("peak_price") is None:
         if rate >= START_PCT:
             w["peak_price"], w["stage"] = price, 1
+            # ★ 12-09 GST: 등록 직후 첫 가격이 이미 +5.1%(51,800)였는데 '추적 시작'만 하고 돌아가 30% 익절을 놓침
+            #   (다음 분엔 +5% 아래) → 처음 볼 때 이미 +5% 넘었으면 바로 30% 익절
+            if rate >= TP1_PCT:
+                return {"type": "partial", "reason": f"1차익절30%({rate:+.2f}%, 추적 시작과 동시)"}
             return {"type": "start", "reason": f"+{rate:.2f}% 도달 — 추적 시작"}
         return None
     w.setdefault("stage", stage)

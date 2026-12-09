@@ -37,6 +37,14 @@ class Step(unittest.TestCase):
         self.assertEqual(A.part_qty(100), 30); self.assertEqual(A.part_qty(2), 1)
         self.assertEqual(A.part_qty(1), 0); self.assertEqual(A.part_qty(None), 0)
 
+    def test_first_price_already_over_tp1(self):
+        """★ 12-09 GST: 등록 뒤 처음 본 가격이 이미 +5.1% → 추적 시작만 하고 30% 익절 놓쳤음 → 바로 30% 익절."""
+        x = w()
+        a = A.step(x, 10512)
+        self.assertEqual(a["type"], "partial")
+        self.assertEqual((x["peak_price"], x["stage"]), (10512, 1))
+        self.assertEqual(A.step(w(), 10400)["type"], "start")          # +4%면 예전처럼 추적 시작만
+
     def test_legacy_watch_without_stage(self):
         x = {"entry_price": 10000, "peak_price": 10400}            # 예전 등록(단계 없음, 이미 추적 중)
         self.assertEqual(A.step(x, 9980)["type"], "final")
