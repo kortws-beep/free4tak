@@ -110,9 +110,11 @@ function draw(){const el=document.getElementById('map');el.innerHTML='';if(!D)re
  let secs=view==='all'?D.sectors:[...D.sectors,...D.watch].filter(s=>s.group===view);
  if(view!=='all'&&secs.length){tiles(el,secs[0].members,0,0,W,H);return}
  const items=secs.map(s=>({...s,w:size==='eq'?s.n:s.members.reduce((a,m)=>a+wOf(m),0)}));
- // ★ 11-24 대장 "너무 커": 한 분야(S7 대형주 등)가 지도의 20%를 넘지 않게 — 넘치는 칸은 20%로 깎음
- {const tot=items.reduce((a,b)=>a+b.w,0),cap=tot*0.2;const big=items.filter(i=>i.w>cap);
-  if(big.length){const rest=tot-big.reduce((a,b)=>a+b.w,0);const lim=rest*0.2/(1-0.2*big.length||1);big.forEach(i=>i.w=Math.max(lim,0)||i.w)}}
+ // ★ 11-24 대장 "너무 커": 한 분야가 지도의 20%를 넘지 않게 · ★ 12-11 대장 "S7이 너무 커 — 대장인 건 알겠는데": S7 대형주는 10%까지
+ {const CAP=g=>g==='S7 대형주'?0.10:0.20;
+  for(let k=0;k<3;k++){const tot=items.reduce((a,b)=>a+b.w,0);let changed=false;
+   for(const i of items){const lim=tot*CAP(i.group);if(i.w>lim*1.001){i.w=lim;changed=true}}
+   if(!changed)break}}
  // ★ 11-26 대장 "화면 가운데를 기준으로 왼쪽 반도체 등 AI 관련, 오른쪽 그 외(딱 반이 아니어도)": 무게 비율대로 가르되 30~70% 안에서
  const AIG=new Set(D.ai_groups||[]),L=items.filter(i=>AIG.has(i.group)),R=items.filter(i=>!AIG.has(i.group));
  const sw=a=>a.reduce((x,y)=>x+y.w,0),tot=sw(items)||1;
