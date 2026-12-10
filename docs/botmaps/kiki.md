@@ -306,6 +306,7 @@ flowchart TB
 | **07:10** | 매일 1회 | `money_weather_collector` | 1층(글로벌)+2층(국내)+3층(뉴스)+AI검토 → 태세 적용 + 분야날씨 | **봇 태세·정지 적용** |
 | **07:30** | 평일 1회 | `kiki.auto_briefing` | 모닝 브리핑 (국장·미장·일정·환율·날씨·감성·봇 현황) | 알림만 |
 | **07:50 ~ 20:10** | 평일 1분 | `kiki_system.kis_once` | `openapi.koreainvestment.com:9443` 5분 불통/복구 DM | 알림만 |
+| **08:48** | 거래일 1회 | `kiki_system.save_remind_once` | 어젯밤 미국 장 세이브 마감 리포트가 ~/다운로드에 없으면 "저장해 주세요" 알림(12-10~, 있으면 조용) | 알림만 |
 | **08:55 ~ 10:00** | 평일 1회 | `money_weather_collector` | 늦게 온 세이브 마감·최신 뉴스 반영 최종 재판정(`!날씨해제` 보호) | **변동 시 재적용** |
 | **09:00 / 11:00 / 14:00** | 평일 | `kiki.hts_sync_task` | 키움 WS `업종/테마/new` → `sbot_state` 관심종목 30일 동기화 | **관심종목 갱신** |
 | **09:00 ~ 15:20** | 개장일 1분 | `kiki_system.us_watch_once` | `QQQ/SMH/NQ=F/아시아/국내ETF` 기록, `-1%`/`-2%` DM 경보 | 관찰 DM만 |

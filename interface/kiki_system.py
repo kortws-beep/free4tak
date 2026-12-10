@@ -208,6 +208,35 @@ async def us_watch_once():
         await _send(m)
 
 
+# ── ⑥ 08:48 세이브 마감 리포트 챙기기 ─────────────────────────
+#   ★ 12-10 대장 "08:50쯤 최종 판정 전에 메시지 하나 — 잊어먹고 있다가 오늘도 마감 리포트 늦게 저장했어"
+#   → 거래일 08:48, 어젯밤 미국 장 마감 리포트(~/다운로드 'YYYYMMDD마감.odt')가 아직 없으면 한 번 알림(있으면 조용히)
+SAVE_REMIND_HHMM = "0848"
+_SRM = {"date": ""}
+
+
+def save_remind_text(now: datetime.datetime, pdf_dir: str = None):
+    """마감 리포트가 없으면 알림 문구, 있으면 None."""
+    import saveticker_files as S
+    kw = {"pdf_dir": pdf_dir} if pdf_dir else {}
+    if S.latest_close(now.date(), **kw):
+        return None
+    us = S.prev_us_day(now.date())
+    return (f"📝 대장, **세이브 마감 리포트(미국 {us.month}/{us.day} 장)**가 아직 없어요 — 08:55 최종 날씨 판정 전에 "
+            f"~/다운로드에 `{us.strftime('%Y%m%d')}마감.odt`로 저장해 주세요(미국 휴장이었으면 무시)")
+
+
+async def save_remind_once():
+    now = _now()
+    d = now.strftime("%Y-%m-%d")
+    if now.strftime("%H%M") != SAVE_REMIND_HHMM or _SRM["date"] == d or not is_trading_day(now):
+        return
+    _SRM["date"] = d
+    msg = await asyncio.to_thread(save_remind_text, now)
+    if msg:
+        await _send(msg)
+
+
 def start(bot, channel_id: int, send_long_fn):
     """키키 on_ready에서 한 번(재접속 때 또 불려도 한 번만)."""
     if _ctx["started"]:
@@ -215,6 +244,6 @@ def start(bot, channel_id: int, send_long_fn):
     _ctx.update(bot=bot, ch=channel_id, send=send_long_fn, started=True)
     for fn, name in ((log_watch_once, "봇 로그 감시"), (risk_once, "합산 손실 한도"),
                      (kis_once, "한투 연결"), (evening_once, "봇 성적표"),
-                     (us_watch_once, "장중 미국 감시")):
+                     (us_watch_once, "장중 미국 감시"), (save_remind_once, "세이브 마감 리포트 챙기기")):
         asyncio.ensure_future(_every_minute(fn, name))
-    print("🦊 [키키 시스템] 봇 로그 감시·합산 손실 한도·한투 연결·16:00 봇 성적표·장중 미국 감시 시작")
+    print("🦊 [키키 시스템] 봇 로그 감시·합산 손실 한도·한투 연결·16:00 봇 성적표·장중 미국 감시·08:48 세이브 마감 리포트 챙기기 시작")
