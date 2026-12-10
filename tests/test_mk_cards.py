@@ -69,6 +69,22 @@ class T(unittest.TestCase):
         self.assertEqual(a["buy"], 100000)                                               # 손절 없는 카드(성과 의심)는 기준 아님
         self.assertEqual(len(a["picks"]), 3)
 
+    def test_same_day_repeat_kept(self):
+        """★ 12-10 같은 날 같은 종목이 다른 시각·다른 전문가로 또 나와도 앞 기록을 덮어쓰지 않음."""
+        db = os.path.join(tempfile.mkdtemp(), "c.db")
+        c1 = {"stock": "현대모비스", "buy": "378,000원", "target": "415,000원", "stop": "300,000원", "expert": "박병주", "first": "07:28:45"}
+        c2 = {"stock": "현대모비스", "buy": "현재가", "target": "430,000원", "stop": "330,000원", "expert": "문서진", "first": "14:15:29"}
+        c3 = {"stock": "에스비비테크", "buy": "46,800원", "target": "59,000원", "stop": "40,000원", "expert": "최원범", "first": "10:54:03"}
+        c4 = {"stock": "에스비비테크", "buy": "11/16 매수", "target": "36,500원", "first": "14:53:07"}
+        M.save("2026-12-10", [c1, c3], db=db); M.save("2026-12-10", [c2, c4], db=db)
+        r = M.recent(5, db=db)
+        self.assertEqual(sorted((x["stock"], x["first_seen"]) for x in r),
+                         [("에스비비테크", "10:54:03"), ("현대모비스", "07:28:45"), ("현대모비스", "14:15:29")])
+        rep = {x["stock"]: x["n"] for x in M.repeated(10, 2, db=db)}
+        self.assertEqual(rep, {"현대모비스": 2})                                        # 다른 전문가 두 번 = 2회
+        M.save("2026-12-10", [dict(c1, first="07:29:10")], db=db)                      # 같은 카드를 아침 통째 읽기가 또 잡아도
+        self.assertEqual({x["stock"]: x["n"] for x in M.repeated(10, 2, db=db)}, {"현대모비스": 2})
+
     def test_windows(self):
         self.assertEqual(M.windows([100, 130, 400], 60, 90), [(40, 220), (340, 490)])        # 겹치면 합침
         self.assertEqual(M.windows([10], 60, 90, end=50), [(0, 50)])

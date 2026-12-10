@@ -88,11 +88,22 @@ def _codes() -> dict:
         return {}
 
 
+_COLS = ("date TEXT, channel TEXT, stock TEXT, code TEXT, kind TEXT, buy INTEGER, target INTEGER, stop INTEGER, expert TEXT, "
+         "first_seen TEXT, last_seen TEXT, frames INTEGER, raw TEXT, created_at TEXT")
+
+
 def _conn(db=None):
+    """★ 12-10 PK에 first_seen 추가: 전엔 (날짜·채널·종목)이라 같은 날 같은 종목이 다른 시각·다른 전문가로 또 나오면 앞 기록을 덮어씀
+    (현대모비스 07:28 박병주 → 14:15 문서진, 에스비비테크 10:54 추천이 뒤 성과 카드에 덮여 사라짐) → 카드가 뜬 시각마다 한 줄."""
     c = sqlite3.connect(db or DB, timeout=10)
-    c.execute("CREATE TABLE IF NOT EXISTS cards (date TEXT, channel TEXT, stock TEXT, code TEXT, kind TEXT, "
-              "buy INTEGER, target INTEGER, stop INTEGER, expert TEXT, first_seen TEXT, last_seen TEXT, frames INTEGER, "
-              "raw TEXT, created_at TEXT, PRIMARY KEY(date, channel, stock))")
+    c.execute(f"CREATE TABLE IF NOT EXISTS cards ({_COLS}, PRIMARY KEY(date, channel, stock, first_seen))")
+    sql = (c.execute("SELECT sql FROM sqlite_master WHERE name='cards'").fetchone() or [""])[0]
+    if "PRIMARY KEY(date, channel, stock)" in sql:
+        c.execute(f"CREATE TABLE cards_new ({_COLS}, PRIMARY KEY(date, channel, stock, first_seen))")
+        c.execute("INSERT INTO cards_new SELECT * FROM cards")
+        c.execute("DROP TABLE cards")
+        c.execute("ALTER TABLE cards_new RENAME TO cards")
+        c.commit()
     return c
 
 
@@ -169,8 +180,13 @@ def repeated(days: int = REPEAT_DAYS, min_n: int = REPEAT_MIN, db=None) -> list:
     """최근 days 방송일 화면 추천 카드 중 min_n번 이상 추천된 종목만(같은 전문가가 2일 안에 다른 방송 = 1번, core/youtube_count).
     종목당 한 줄 — 가격은 매수가·손절가가 다 있는 가장 최근 카드, 없으면 가장 최근 카드. 추천 많은 순 → 최근 순."""
     import youtube_count
-    by = {}
+    by, seen = {}, set()
     for r in recent(days, db):
+        # 같은 날·같은 방송·같은 전문가(모르면 같은 시간대) = 한 번(아침 통째 읽기와 종일 구간 읽기가 같은 카드를 두 번 잡음)
+        k = (r["date"], r["channel"], r["stock"], youtube_count.norm_expert(r.get("expert")) or (r.get("first_seen") or "")[:2])
+        if k in seen:
+            continue
+        seen.add(k)
         by.setdefault(r["stock"], []).append(r)
     out = []
     for st, rs in by.items():
