@@ -19,19 +19,22 @@ HTML = """<!DOCTYPE html>
   border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer}.bar button.on{color:var(--tx);border-color:var(--tx);font-weight:700}
  .idx{display:flex;gap:6px;margin:6px 0}.idx div{flex:1;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:6px;text-align:center;font-size:12px}
  .idx b{display:block;font-size:15px}.p{color:var(--g)}.m{color:var(--r)}
- #map{position:relative;width:100%;height:420px;background:#11131a;border-radius:10px;overflow:hidden}
- .sec{position:absolute;border:1px solid #0f1117;overflow:hidden}
- .sh{position:absolute;left:0;right:0;top:0;height:16px;font-size:11px;line-height:16px;padding:0 4px;background:rgba(15,17,23,.75);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:2}
+ #map{position:relative;width:100%;height:420px;background:#0b0c10;border-radius:10px;overflow:hidden}
+ /* ★ 12-11 대장 "finviz 지도처럼 시인성" — 분야 사이 굵은 틈·진한 머리줄·큰 굵은 글씨·부드러운 색 단계 */
+ .sec{position:absolute;border:2px solid #0b0c10;overflow:hidden;background:#0b0c10}
+ .sh{position:absolute;left:0;right:0;top:0;height:19px;font-size:12px;font-weight:700;line-height:19px;padding:0 5px;background:#1c1f27;color:#e5e7eb;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:2;letter-spacing:-.2px}
+ .sh b{font-weight:800}
  .wx{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;margin:4px 0 6px}.wx .chip{background:var(--card);border:1px solid #facc15;
   border-radius:8px;padding:3px 8px;cursor:pointer}.wx .lab{color:var(--sub)}.sec.pick{outline:2px solid #facc15;outline-offset:-2px;z-index:1}
- .tile{position:absolute;border:1px solid rgba(15,17,23,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;
-  text-align:center;overflow:hidden;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);line-height:1.15}
+ .tile{position:absolute;border:1px solid #0b0c10;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;overflow:hidden;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55);line-height:1.08}
+ .tile .pc{font-weight:600;opacity:.95}
  body.tv .nav,body.tv .idx,body.tv .bar,body.tv table,body.tv .small.foot,body.tv h1{display:none}
  body.tv{padding:4px 8px}body.tv .sub{font-size:14px}body.tv .wx,body.tv .mine-row{font-size:15px}
  .tile.mine{box-shadow:inset 0 0 0 3px #facc15}.mine-row{font-size:12px;margin:2px 0 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
  .mine-row .c{background:var(--card);border:1px solid #facc15;border-radius:8px;padding:2px 7px}
- .tile .n{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 2px}
+ .tile .n{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 3px;letter-spacing:-.3px}
  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;color:var(--sub);margin:6px 0}.legend .sw{width:26px;height:10px;display:inline-block;border-radius:2px}
  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left}
  th{color:var(--sub);font-weight:500;font-size:11px}td.r,th.r{text-align:right}.small{font-size:11px;color:var(--sub)}
@@ -52,9 +55,9 @@ HTML = """<!DOCTYPE html>
 <div class="bar"><span class="small" style="align-self:center">칸 크기</span>
  <button data-s="value" class="on">거래대금</button><button data-s="cap">시가총액</button><button data-s="eq">균등</button></div>
 <div id="map"></div><div id="pop"></div>
-<div class="legend"><span class="sw" style="background:rgb(220,38,38)"></span>-5%↓<span class="sw" style="background:rgba(220,38,38,.5)"></span>-3~-5
- <span class="sw" style="background:rgba(220,38,38,.3)"></span>~-3<span class="sw" style="background:#52525b"></span>0
- <span class="sw" style="background:#38bdf8"></span>~+5<span class="sw" style="background:#22c55e"></span>+5%↑</div>
+<div class="legend"><span class="sw" style="background:rgb(246,53,56)"></span>-5%↓<span class="sw" style="background:rgb(191,64,69)"></span>-3
+ <span class="sw" style="background:rgb(139,68,78)"></span>-1<span class="sw" style="background:rgb(65,69,84)"></span>0
+ <span class="sw" style="background:rgb(53,118,78)"></span>+1<span class="sw" style="background:rgb(47,158,79)"></span>+3<span class="sw" style="background:rgb(48,204,90)"></span>+5%↑</div>
 <div class="sub" id="br"></div>
 <table id="tbl"></table>
 <div class="small foot" style="margin-top:8px">분야 = 대장 한투 관심그룹 · 등락은 시총 가중(괄호 안 단순 평균) · 시세 네이버(30초) · 그룹 구성 30분마다 다시 읽음</div>
@@ -62,10 +65,13 @@ HTML = """<!DOCTYPE html>
 let D=null,view='all',size='value';
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const sg=v=>v>0?'+':'';
-// ★ 11-24 대장 색: 0%=회색 · +0.1~5%=하늘색 · +5%↑=초록 · -0.1~-3%=빨강 30% · -3~-5%=빨강 50% · -5%↓=빨강
-function color(c){if(c==null||Math.abs(c)<0.05)return '#52525b';
- if(c>0)return c<5?'#38bdf8':'#22c55e';
- return c>-3?'rgba(220,38,38,.3)':c>-5?'rgba(220,38,38,.5)':'rgb(220,38,38)'}
+// ★ 12-11 대장 "finviz처럼" — 0% 회색에서 오를수록 진한 초록, 내릴수록 진한 빨강으로 부드럽게(±1·±3·±5% 단계 사이를 섞음)
+//   (예전 11-24: 하늘색 +0~5% · 초록 +5%↑ · 빨강 3단계 → 하늘색은 없앰, 오름=초록·내림=빨강은 그대로)
+const CSTOP=[[-5,[246,53,56]],[-3,[191,64,69]],[-1,[139,68,78]],[0,[65,69,84]],[1,[53,118,78]],[3,[47,158,79]],[5,[48,204,90]]];
+function color(c){if(c==null)return '#414554';c=Math.max(-5,Math.min(5,c));
+ for(let i=1;i<CSTOP.length;i++){const[a,ca]=CSTOP[i-1],[b,cb]=CSTOP[i];if(c<=b){const t=(c-a)/(b-a);
+  return 'rgb('+ca.map((v,k)=>Math.round(v+(cb[k]-v)*t)).join(',')+')'}}
+ return 'rgb(48,204,90)'}
 // squarified treemap: items [{w,...}] into rect → [{x,y,w,h,item}]
 function squarify(items,x,y,w,h){const out=[];const tot=items.reduce((a,b)=>a+b.w,0);if(!tot||w<=0||h<=0)return out;
  const scale=w*h/tot;let rest=items.map(i=>({...i,a:i.w*scale})).filter(i=>i.a>0);
@@ -86,11 +92,14 @@ const wRaw=m=>size==='cap'||(size==='value'&&!valueOK)?(m.cap||1):size==='eq'?1:
 const wOf=m=>size==='eq'?1:Math.pow(Math.max(wRaw(m),1),SHRINK);
 function tiles(el,mem,x,y,w,h){const mx=Math.max(...mem.map(wOf));   // ★ 11-25 대장 지정 대장주(👑)는 그 분야 가장 큰 칸 이상
  for(const r of squarify(mem.map(m=>({...m,w:m.leader?Math.max(wOf(m),mx*0.8):wOf(m)})).sort((a,b)=>b.w-a.w),x,y,w,h)){
-  const big=document.body.classList.contains('tv');const m=r.item,fs=Math.max(big?11:9,Math.min(big?24:16,Math.sqrt(r.w*r.h)/(big?5:6)));const t=document.createElement('div');
+  const big=document.body.classList.contains('tv');const m=r.item,fs=Math.max(big?11:9,Math.min(big?44:34,Math.sqrt(r.w*r.h)/(big?4.2:4.6)));const t=document.createElement('div');
   const my=(D.mine||{})[m.code];t.className='tile'+(my?' mine':'');
   Object.assign(t.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px',background:color(m.chg),fontSize:fs+'px'});
   t.title=`${my?'🟡 내 종목('+my.where.join('·')+(my.avg?` 평단 ${Math.round(my.avg).toLocaleString()} → ${sg(m.price/my.avg*100-100)}${(m.price/my.avg*100-100).toFixed(1)}%`:'')+') · ':''}${m.leader?'👑 '+m.leader+' · ':''}${m.tag?'🔗 '+m.tag+' · ':''}${m.name} ${sg(m.chg)}${m.chg}% · 시총 ${(m.cap/1e12).toFixed(2)}조 · 거래대금 ${Math.round(m.value/1e8)}억`;
-  if(r.w>34&&r.h>22)t.innerHTML=`<div class="n">${my?'🟡':''}${m.leader?'👑':''}${esc(m.name)}</div>`+(r.h>34?`<div>${sg(m.chg)}${m.chg.toFixed(2)}%</div>`:'');
+  // 글씨가 칸에 들어갈 때만(작은 칸은 색만 — finviz처럼 깔끔하게) · 한글 이름은 길어서 이름 길이에 맞춰 줄임(잘림 '…' 줄이기)
+  const lab=(my?'🟡':'')+(m.leader?'👑':'')+m.name,nfs=Math.max(9,Math.min(fs,(r.w-6)/Math.max(2,lab.length*0.98))),pfs=Math.max(9,Math.min(fs*0.82,(r.w-6)/4.4));
+  t.style.fontSize=nfs+'px';
+  if(r.w>26&&r.h>nfs*1.25)t.innerHTML=`<div class="n">${my?'🟡':''}${m.leader?'👑':''}${esc(m.name)}</div>`+(r.h>nfs*1.2+pfs*1.15?`<div class="pc" style="font-size:${pfs}px">${sg(m.chg)}${m.chg.toFixed(2)}%</div>`:'');
   el.appendChild(t)}}
 const TV=new URLSearchParams(location.search).has('tv');if(TV)document.body.classList.add('tv');
 // ★ 11-26 27인치 전광판 '큰 화면 모드' — 주소 끝에 ?tv=1 (메뉴·지수판·순위표 숨김, 지도가 화면 아래까지, 글씨 크게) · 키보드 t로 켜고 끄기
@@ -116,7 +125,7 @@ function draw(){const el=document.getElementById('map');el.innerHTML='';if(!D)re
   hd.innerHTML=`${(window.__picks||[]).includes(s.group)?'🎯 ':''}${um}${esc(s.group)} <b class="${s.chg_w>0?'p':'m'}">${sg(s.chg_w)}${s.chg_w}%</b>`;
   hd.onclick=e=>{e.stopPropagation();hidePop();setView(s.group)};box.appendChild(hd);
   box.onmousemove=e=>showPop(s,e.clientX,e.clientY);box.onmouseleave=hidePop;
-  box.onclick=e=>{if(e.target!==hd)showPop(s,e.clientX,e.clientY)};tiles(box,s.members,0,16,r.w,Math.max(0,r.h-16));el.appendChild(box)}}
+  box.onclick=e=>{if(e.target!==hd)showPop(s,e.clientX,e.clientY)};tiles(box,s.members,0,19,r.w-4,Math.max(0,r.h-23));el.appendChild(box)}}
 // ★ 11-24 대장: 분야에 마우스 올리면 요약 카드(등락·상승/보합/하락 막대·시총 상위 5). 폰은 칸을 누르면 뜨고 다른 곳 누르면 닫힘
 const won=v=>v>=1e12?(v/1e12).toFixed(1)+'조':Math.round(v/1e8).toLocaleString()+'억';
 function popHtml(s){const n=s.n||s.members.length,up=s.up,dn=s.down,fl=s.flat??(n-up-dn);
