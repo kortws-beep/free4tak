@@ -89,6 +89,7 @@ flowchart TB
 ### B-2. DB & 디스크 보관
 - **`intelligence/youtube_picks.db`** (`WAL`): `youtube_picks`(`UNIQUE(video_id, stock_name)`), `youtube_picks_archive`(25일 경과 이관), `telegram_buzz`. (소비처: `sbot` `candidate_pool`, 산야)
 - **관련 화면 카드 DB:** `intelligence/mk_cards.db`, `intelligence/mtn_screen.db` (상세는 리나+산야 / 대시보드 지도 참조)
+- **카드 판독 시간대(★12-12 대장 결정):** `mk_cards.SLOTS` 매경 07:00~15:00 · MTN 08:30~15:00(앞뒤 5분 여유) — "3시 이후는 종가·애프터장용, 장중 출연자가 각 방송 주력". 매경 아침 통째 읽기(07:58~08:52, 리나)는 별개. 하루 상한 $1 그대로.
 - **디스크 보관:** `logs/youtube_live/` 전사본 **60일** 보관, `logs/yt_av_test/` 매경 파일 **3일** 보관(`mk_cards.cleanup()`), `/tmp/youtube_live_monitor` 처리 후 즉시 삭제.
 
 ---
