@@ -2558,6 +2558,25 @@ async def before_feature_news_loop():
     await client.wait_until_ready()
 
 
+# ★ 2026-12-12 대장 — 한투 '뉴스 제목'(키움 영웅문 뉴스 창과 같은 인포스탁 증시요약·종목별 특징 기사·언론사·거래소 공시)을
+#   종목 코드와 함께 빠짐없이 쌓음(대장 3년 전 엑셀 '종목 찾으면 이력' 자동화, 매매 안 함). 한투가 최근 2,000건만 보여 줘서
+#   주말·밤 가리지 않고 10분마다 — 이미 받은 기사가 나오면 바로 멈춰 평소엔 1~2번 호출. intelligence/news_ledger.py
+@tasks.loop(minutes=10)
+async def kis_news_loop():
+    try:
+        import news_ledger
+        n = await asyncio.to_thread(news_ledger.collect_kis)
+        if n >= 300:
+            print(f"✅ [한투뉴스] 새로 {n}건")
+    except Exception as e:
+        print(f"⚠️ [한투뉴스] 수집 오류: {e}")
+
+
+@kis_news_loop.before_loop
+async def before_kis_news_loop():
+    await client.wait_until_ready()
+
+
 # ★ 2026-10-30 대장 결정 — 데이봇 매수 마감 09:40→15:20 + 하락장 슬롯 '그 시각 주도 섹터' 관문(core/sector_gate.py) →
 #   본장 테마 순위를 10:00~15:15 15분마다 남김(09:15·09:30·09:45는 크론이 이미 함). intelligence/theme_open_obs.run()
 THEME_OBS_TIMES = {f"{h:02d}{m:02d}" for h in range(10, 16) for m in (0, 15, 30, 45)} - {"1530", "1545"}
@@ -3719,6 +3738,12 @@ async def on_ready():
             feature_news_loop.start()
         print("✅ [시스템] [특징주] 뉴스·한경 컨센서스·KIND 공시 수집 (거래일 08:00~18:30, 30분마다) 가동 성공!")
     except Exception as e: print(f"⚠️ [에러] 특징주 뉴스 수집: {e}")
+
+    try:
+        if not kis_news_loop.is_running():
+            kis_news_loop.start()
+        print("✅ [시스템] 한투 뉴스 제목 장부 (매일 24시간, 10분마다) 가동 성공!")
+    except Exception as e: print(f"⚠️ [에러] 한투 뉴스 장부: {e}")
 
 def _fetch_sbo2_status_sync(api, positions: dict):
     """!상태 — 보유종목 기준 주문가능금액+시세 조회 (동기, to_thread로 실행)."""

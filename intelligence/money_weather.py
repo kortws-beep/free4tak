@@ -169,6 +169,36 @@ if __name__ == "__main__":
         print(f"✅ 최근 갱신: {collect():,}줄")
 
 
+# ── ★ 12-12 아침 스냅샷(아라 제안 · 대장 "자료 수집은 빠짐없이") ─────────────────────
+# 미국 정규장이 06:00에 닫힌 뒤 07:10·08:55 판정 사이 선물·원달러가 더 무너지거나 돌아서는 걸 남김(외부 5분봉은 60일 뒤 사라짐).
+# 장중 미국 감시(us_intraday)는 09:00부터라 아침 이 구간이 비어 있었음. 기록만 — 판정에 안 씀.
+def morning_snapshot(tag: str, now=None) -> dict:
+    import yfinance as yf
+    import pandas as pd
+    now = now or datetime.datetime.now()
+    t0 = pd.Timestamp(datetime.datetime.combine(now.date(), datetime.time(6, 0)), tz="Asia/Seoul")
+    out = {"date": now.date().isoformat(), "tag": tag, "time": now.strftime("%H:%M")}
+    for sym, key in (("NQ=F", "nq"), ("ES=F", "es"), ("KRW=X", "krw")):
+        try:
+            h = yf.Ticker(sym).history(period="5d", interval="5m").tz_convert("Asia/Seoul")["Close"].dropna()
+            a = h[h.index <= t0]
+            out[key] = float(h.iloc[-1]) if len(h) else None
+            out[key + "_chg"] = (float(h.iloc[-1]) / float(a.iloc[-1]) - 1) * 100 if len(a) and len(h) else None
+            out[key + "_at"] = h.index[-1].strftime("%m-%d %H:%M") if len(h) else None
+        except Exception as e:
+            print(f"⚠️ [아침 스냅샷] {sym} 실패: {e}")
+    c = _conn()
+    c.execute("CREATE TABLE IF NOT EXISTS morning_snap (date TEXT, tag TEXT, time TEXT, nq REAL, nq_chg REAL, es REAL, es_chg REAL, "
+              "krw REAL, krw_chg REAL, quote_at TEXT, provider TEXT, PRIMARY KEY(date, tag))")
+    c.execute("INSERT OR REPLACE INTO morning_snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+              (out["date"], tag, out["time"], out.get("nq"), out.get("nq_chg"), out.get("es"), out.get("es_chg"),
+               out.get("krw"), out.get("krw_chg"), f"NQ {out.get('nq_at')} · KRW {out.get('krw_at')}",
+               "yfinance 5분봉 · 변화율은 당일 06:00 대비"))
+    c.commit()
+    c.close()
+    return out
+
+
 # ── ★ 11-17 2차 점검(11:50, 대장 "미국 야간선물 반영") ─────────────────────────
 # 44일 검증(야간선물 06:00→11:50 · 코스피 오전 → 오후 11:50→종가): 선물 -0.5%↓ & 오전 -1%↓인 날 오후 오히려 +0.65%(8일 중 5일 상승),
 # 선물 +0.5%↑ 날 오후 -0.23% — 표본이 4~10일이라 규칙 못 정함 → 매일 기록·표시만, 오후 태세 자동 변경은 기록 쌓인 뒤 대장 OK로.

@@ -31,16 +31,24 @@ FEATURE_DB = os.path.join(_HERE, "feature_news.db")
 MTN_DB = os.path.join(_HERE, "mtn_morning.db")
 MODEL = os.getenv("NEWS_WEATHER_MODEL", "claude-haiku-5-5")
 KST = datetime.timezone(datetime.timedelta(hours=9))   # 모든 창·시각은 한국시간(대장: "가끔 미국 기준으로 넣어 문제")
+# ★ 12-12 아라 발견: 하루 600~670건을 모으는데 앞에서 220건만 AI에 넣어, 키워드 순서상 뒤쪽(엔비디아·반도체·관세·전쟁…)과
+#   맨 끝에 붙는 [특징주]가 거의 매일 잘렸음 → 시각순으로 섞어 정렬하고 상한을 900건으로(하이쿠 5.5라 1회 1센트 미만).
+MAX_ITEMS = 900
 KEYWORDS = ["증시", "코스피", "코스닥", "뉴욕증시", "나스닥", "연준", "금리", "환율", "유가", "외국인 순매도", "외국인 순매수",
             "엔비디아", "반도체", "관세", "전쟁", "중국 경기", "비트코인", "공매도", "금융위", "IPO"]
 
 
 def window(phase: int, now: datetime.datetime = None) -> tuple:
-    """1차: 전일 12:00 ~ 당일 07:00 · 2차: 당일 07:00 ~ 11:30 (대장 지정)."""
+    """1차: 전일 12:00 ~ 당일 07:00 · 2차: 당일 07:00 ~ 11:30 (대장 지정).
+    ★ 12-12 아라: 월요일 아침이 일요일 12:00부터라 금요일 오후·토요일 새벽(금요일 미국장 결과) 뉴스가 빠짐
+      → 1차 시작 = 직전 평일 12:00(월요일이면 금요일 — saveticker_files.prev_us_day와 같은 셈법)."""
     now = now or datetime.datetime.now()
     d = now.date()
     if phase == 1:
-        return datetime.datetime.combine(d - datetime.timedelta(days=1), datetime.time(12, 0)), \
+        p = d - datetime.timedelta(days=1)
+        while p.weekday() >= 5:
+            p -= datetime.timedelta(days=1)
+        return datetime.datetime.combine(p, datetime.time(12, 0)), \
             datetime.datetime.combine(d, datetime.time(7, 0))
     return datetime.datetime.combine(d, datetime.time(7, 0)), datetime.datetime.combine(d, datetime.time(11, 30))
 
@@ -103,7 +111,7 @@ def judge(items: list, mtn: str, phase: int, start, end, save: str = "") -> dict
     """Claude Haiku로 영향 판단 → dict. 실패하면 {"score": 0, "error": ...}."""
     if not items and not mtn and not save:
         return {"score": 0, "summary": "창 안 뉴스 없음", "events": [], "hot": [], "cold": []}
-    lines = "\n".join(f"- [{t}] {title}" + (f" — {d}" if d else "") + f" ({src})" for t, title, d, src in items[:220])
+    lines = "\n".join(f"- [{t}] {title}" + (f" — {d}" if d else "") + f" ({src})" for t, title, d, src in items[:MAX_ITEMS])
     today = datetime.date.today()
     prompt = f"""오늘은 {today.isoformat()}({'월화수목금토일'[today.weekday()]})이야. 한국 주식 자동매매 봇의 '시장 날씨' 판단을 돕는 중이야.
 아래는 {start:%m-%d %H:%M} ~ {end:%m-%d %H:%M} 사이 뉴스 제목(출처 포함){'와 MTN 아침 방송 요약' if mtn else ''}{'와 세이브티커 장전·마감 리포트' if save else ''}이야.
@@ -143,7 +151,7 @@ def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> di
     start, end = window(phase, now)
     if upto_now and now > end:
         end = now
-    items = naver_news(start, end) + feature_news(start, end)
+    items = sort_items(naver_news(start, end) + feature_news(start, end), start)
     mtn = mtn_summary(now.date().isoformat()) if phase == 1 else ""
     save = ""
     if phase == 1:
@@ -151,6 +159,7 @@ def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> di
             import saveticker_files
             save = saveticker_files.morning_material(now.date())
             saveticker_files.archive_close()
+            saveticker_files.archive_preopen()
         except Exception as e:
             print(f"⚠️ 세이브티커 자료 읽기 실패(빼고 진행): {e}")
     d = judge(items, mtn, phase, start, end, save)
@@ -169,7 +178,24 @@ def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> di
         c.close()
     except Exception as e:
         print(f"⚠️ [뉴스층] 기록 실패: {e}")
+    try:                                 # ★ 12-12 대장 "자료 수집은 빠짐없이" — 읽은 기사 목록도 장부에(전엔 점수만 남기고 버림)
+        import news_ledger
+        news_ledger.save_weather_items(now.date().isoformat(), phase, items, min(len(items), MAX_ITEMS))
+    except Exception as e:
+        print(f"⚠️ [뉴스층] 뉴스 장부 저장 실패: {e}")
     return d
+
+
+def sort_items(items: list, start: datetime.datetime) -> list:
+    """[(‘MM-DD HH:MM’, 제목, 요약, 출처)] → 시각순(연말·연초 넘어가도 맞게 start 연도 기준)."""
+    def key(it):
+        try:
+            m = int(it[0][:2])
+            y = start.year + (1 if m < start.month else 0)
+            return f"{y}-{it[0]}"
+        except (ValueError, TypeError):
+            return ""
+    return sorted(items, key=key)
 
 
 def today_score(day: str, phase: int = 1):

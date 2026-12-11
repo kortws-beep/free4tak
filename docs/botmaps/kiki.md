@@ -1,6 +1,6 @@
 # 영암9 봇 마스터 지도 #3: 키키 (`kiki`) 완전 해부
 
-> **기준일:** 2026-12-09 (코드·DB·인프라 전수 확인 기준)  
+> **기준일:** 2026-12-09 (12-12 뉴스 장부 반영 · 코드·DB·인프라 전수 확인 기준)  
 > **작성:** 아라 (읽기 전용 분석가) · **검수:** 누리 12-09 (코드 대조 — 큰 틀린 곳 없음, 손님 화면 접속 방식·heartbeat 크론 보충)  
 > **대상 서비스:** `yeongam9-kiki.service` (`interface/kiki.py` + `interface/kiki_system.py` 외 직속 모듈 5종)  
 > **한 줄 비유:** 키키는 매매 봇들(`sbot`, `daybot`)의 **사령관 겸 관제탑**이에요. 아침엔 자금시장 날씨를 3층으로 재서 봇들이 오늘 우산을 쓸지 말지 정해 주고, 낮엔 1분마다 한투 서버·미국 장·다른 봇 로그·합산 손실 한도를 감시하며, 대장이 디스코드에 건네는 `!명령어`와 자연어 지시를 직접 실행하거나 각 봇에 전달해요.
@@ -149,7 +149,7 @@ flowchart TB
 |---|---|---|
 | [money_weather.py](file:///home/free4tak/k-bot/stock_bot/intelligence/money_weather.py) | **글로벌 1층 지표 & 점심 점검** | 야후 파이낸스에서 해외 지수·금리·VIX·원자재·미국 섹터 ETF 33종을 수집해 `money_weather.db`에 저장. `macro_calendar.db` 일정을 `events`로 복사하고, 평일 11:50에 선물·국장 저점 반등(`midday_check`)을 기록. |
 | [weather_board.py](file:///home/free4tak/k-bot/stock_bot/intelligence/weather_board.py) | **날씨판 1·2층 규칙 판정기** | 1층 글로벌 7개 지표(6종목) + 2층 한국(국면·외인현물·외인선물·코스피 20일 고점) + 3층 뉴스 점수를 합쳐 태세(`공격/보통/방어/쉼`) 결정. 2층이나 뉴스가 `-2` 이하면 1층 기준에서 1칸씩 **하향만** 허용(상향 불가). |
-| [news_weather.py](file:///home/free4tak/k-bot/stock_bot/intelligence/news_weather.py) | **날씨판 3층 뉴스판** | 네이버 뉴스 20개 키워드 + `feature_news.db` + (`phase=1` 한정) `mtn_morning.db`·세이브티커 파일을 수집해 `claude-haiku-5-5`로 `-2 ~ +2` 점수와 호재/악재 요약 생성. |
+| [news_weather.py](file:///home/free4tak/k-bot/stock_bot/intelligence/news_weather.py) | **날씨판 3층 뉴스판** | 네이버 뉴스 20개 키워드 + `feature_news.db` + (`phase=1` 한정) `mtn_morning.db`·세이브티커 파일을 수집해 `claude-haiku-5-5`로 `-2 ~ +2` 점수와 호재/악재 요약 생성. ★12-12: 시각순 정렬·**900건까지**(예전 앞 220건만 → 뒤 키워드·특징주 잘림, 아라 발견) · 1차 창 시작 = **직전 평일 12:00**(월요일=금요일) · 읽은 기사 전부 `news_ledger.db:weather_news` · 장전 PDF 글자 `logs/saveticker_preopen/` 보관. 키키 `_weather_pipeline`이 `money_weather.morning_snapshot`(07:10·08:55 선물·원달러 → `morning_snap`, 기록만)도 부름. |
 | [saveticker_files.py](file:///home/free4tak/k-bot/stock_bot/intelligence/saveticker_files.py) | **세이브티커 파일 판독기** | `~/다운로드` 폴더에서 어젯밤 발행 장전 `.pdf`(전 거래일 날짜, 12-10 고침 — 전엔 오늘 날짜를 찾아 늘 빠짐)와 직전 미 거래일 마감 `.odt/.odf/.txt/.pdf`를 읽어 텍스트(각 3,500자)를 뽑고, 마감 파일은 `logs/saveticker_close/YYYY-MM-DD.txt`에 보관. |
 | [weather_ai.py](file:///home/free4tak/k-bot/stock_bot/intelligence/weather_ai.py) | **날씨판 AI 최종 검토자** | `claude-sonnet-5`가 1·2·3층 점수, 향후 7일 일정, 현재 봇 보유종목을 보고 규칙 판정을 검토. **"동의"** 또는 **"한 칸 더 조심"**만 가능하며 절대 풀어줄 수 없음(1차만 적용, 2차는 의견만). |
 | [sector_weather.py](file:///home/free4tak/k-bot/stock_bot/intelligence/sector_weather.py) | **3단계 분야별 날씨** | 리나가 쌓은 `three_month_leader_log.db:sector_obs`를 어제까지 기준으로 읽어 관심그룹별 5개 항목을 채점하고 `money_weather.db:sector_board`에 저장. 현재는 **관찰·보고 전용**(봇 미연동). |

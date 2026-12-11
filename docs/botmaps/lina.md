@@ -1,6 +1,6 @@
 # 영암9 봇 마스터 지도 #4: 리나 (`lina_bot`) + 산야 (`Sanya`) 완전 해부
 
-> **기준일:** 2026-12-09 (코드·DB·크론·인프라 전수 확인 기준)  
+> **기준일:** 2026-12-09 (12-12 뉴스 장부 반영 · 코드·DB·크론·인프라 전수 확인 기준)  
 > **작성:** 아라 (읽기 전용 분석가) · **검수:** 누리 12-09 (코드 대조 — 큰 틀린 곳 없음, 메모 1·2·5·9 고침, 3·4는 대장 결정이라 의도대로, 6은 실서버 크론 확인)  
 > **대상:** `yeongam9-lina.service` (`lina_bot/lina_bot.py` 4,533줄 + 위성 모듈 30여 종 + 야간·새벽 크론 + `yeongam9-youtube-live` / `yeongam9-sector`) 및 **산야 전달 채널(`Notifier route='scan'` / `LINA_SCAN_CHANNEL_ID`)**  
 > **한 줄 비유:**  
@@ -154,6 +154,7 @@ flowchart TB
 | **장부 · 공시 · 세이브 · 달력** | [sector_engine.py](file:///home/free4tak/k-bot/stock_bot/intelligence/sector_engine.py) · [infostock_themes.py](file:///home/free4tak/k-bot/stock_bot/intelligence/infostock_themes.py) | 종목→섹터·위치 장부(`sector_engine.db`). 자동 5개 출처 + 인포스탁(`ka10106/ka10107`) + `!분류`/`!정리표` 엑셀 수동 반영. |
 | | [event_hub.py](file:///home/free4tak/k-bot/stock_bot/intelligence/event_hub.py) · [save_alerts.py](file:///home/free4tak/k-bot/stock_bot/intelligence/save_alerts.py) | `06~23시` 30분마다 세이브티커 PDF/MTN/규칙 달력을 `money_weather.db:events`에 적재; 24시간 D-Bus 세이브 알림 엿듣기→네이버/구글뉴스 역추적(`save_alerts.db`). |
 | | [feature_news.py](file:///home/free4tak/k-bot/stock_bot/intelligence/feature_news.py) · [hk_consensus.py](file:///home/free4tak/k-bot/stock_bot/intelligence/hk_consensus.py) · [kind_disclosure.py](file:///home/free4tak/k-bot/stock_bot/intelligence/kind_disclosure.py) | `08:00~18:30` 30분마다 네이버 특징주, 한경 컨센서스, KIND 공시(자사주 등) 동시 수집. |
+| | [news_ledger.py](file:///home/free4tak/k-bot/stock_bot/intelligence/news_ledger.py) ★12-12 | `kis_news_loop` **매일 24시간 10분마다** 한투 '뉴스 제목'(FHKST01011800 — 인포스탁 증시요약·종목별 특징 기사·언론·공시, 기사마다 종목 코드) → `news_ledger.db:kis_news`. 한투가 최근 2,000건만 보여 줘서 자주, 이미 받은 기사 만나면 멈춤. 대장 수기 특징주 엑셀(2019~2025)도 `manual_feature`에. 매매 안 함. |
 | | [ai_momentum_db.py](file:///home/free4tak/k-bot/stock_bot/intelligence/ai_momentum_db.py) · [sector_monitor.py](file:///home/free4tak/k-bot/stock_bot/intelligence/sector_monitor.py) | `08:55`/`14:35` AI 모멘텀 픽 저장 DB & 상시 서비스 `yeongam9-sector`(키움 테마+체결강도 → `sector_monitor.db`). |
 
 ### 3.4 공용 뼈대 · 인프라 · 소비자 · 이관 잔재

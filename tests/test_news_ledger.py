@@ -1,0 +1,72 @@
+"""12-12 뉴스 장부(한투 뉴스 제목·날씨판 뉴스 보관) + 날씨판 뉴스 층 잘림·월요일 창·시각순 정렬."""
+import datetime
+import sqlite3
+import unittest
+
+from _helpers import use_temp_cwd
+
+_tmp = use_temp_cwd()
+import news_ledger as L  # noqa: E402
+import news_weather as W  # noqa: E402
+
+
+def item(srno, dt, tm, title="t", code="005930", name="삼성전자"):
+    return {"cntt_usiq_srno": srno, "data_dt": dt, "data_tm": tm, "dorg": "인포스탁", "news_ofer_entp_code": "7",
+            "news_lrdv_code": "", "hts_pbnt_titl_cntt": title, "iscd1": code, "kor_isnm1": name}
+
+
+class FakeKis:
+    """최신순으로 (dt, tm) 이하 40건씩 주는 가짜 한투."""
+    def __init__(self, rows):
+        self.rows = sorted(rows, key=lambda o: (o["data_dt"], o["data_tm"], o["cntt_usiq_srno"]), reverse=True)
+        self.calls = 0
+
+    def __call__(self, dt, tm):
+        self.calls += 1
+        return [o for o in self.rows if (o["data_dt"], o["data_tm"]) <= (dt, tm)][:40]
+
+
+class KisNews(unittest.TestCase):
+    def test_paging_and_stop_at_seen(self):
+        rows = [item(f"s{i:04d}", "20261211" if i >= 50 else "20261210", f"{10 + i // 10:02d}{i % 60:02d}00") for i in range(100)]
+        fake = FakeKis(rows)
+        now = datetime.datetime(2026, 12, 12, 0, 30)
+        self.assertEqual(L.collect_kis(fetch=fake, now=now, db="k.db"), 100)      # 날짜 넘어가며 끝까지
+        c = sqlite3.connect("k.db")
+        self.assertEqual(c.execute("SELECT codes, names FROM kis_news WHERE srno='s0001'").fetchone(), ("005930", "삼성전자"))
+        rows.append(item("s9999", "20261212", "002000", "새 기사"))
+        fake2 = FakeKis(rows)
+        self.assertEqual(L.collect_kis(fetch=fake2, now=now, db="k.db"), 1)       # 새 것만, 이미 받은 것 만나면 멈춤
+        self.assertEqual(fake2.calls, 1)
+        self.assertEqual(L.stock_history("005930", 3, db="k.db")[0][3], "새 기사")
+
+    def test_empty(self):
+        self.assertEqual(L.collect_kis(fetch=lambda dt, tm: [], db="e.db"), 0)
+
+
+class WeatherNews(unittest.TestCase):
+    def test_save_weather_items(self):
+        items = [("12-11 06:00", "a", "", "네이버뉴스(증시)"), ("12-11 06:01", "b", "", "[특징주](feature_news)")]
+        self.assertEqual(L.save_weather_items("2026-12-11", 1, items, 1, db="w.db"), 2)
+        self.assertEqual(L.save_weather_items("2026-12-11", 1, items, 1, db="w.db"), 0)      # 08:55 다시 돌아도 중복 없음
+        self.assertEqual(sqlite3.connect("w.db").execute("SELECT title, used FROM weather_news ORDER BY ts").fetchall(),
+                         [("a", 1), ("b", 0)])
+
+    def test_monday_window_starts_friday(self):
+        s, e = W.window(1, datetime.datetime(2026, 12, 14, 7, 10))          # 월요일
+        self.assertEqual((s, e), (datetime.datetime(2026, 12, 11, 12, 0), datetime.datetime(2026, 12, 14, 7, 0)))
+        s, _ = W.window(1, datetime.datetime(2026, 12, 15, 7, 10))          # 화요일은 그대로 전날
+        self.assertEqual(s, datetime.datetime(2026, 12, 14, 12, 0))
+
+    def test_sort_mixes_sources_and_year_wrap(self):
+        start = datetime.datetime(2026, 12, 31, 12, 0)
+        items = [("01-01 06:00", "새해", "", "네이버뉴스(증시)"), ("12-31 13:00", "특징", "", "[특징주](feature_news)"),
+                 ("12-31 12:30", "증시", "", "네이버뉴스(증시)")]
+        self.assertEqual([t for _, t, _, _ in W.sort_items(items, start)], ["증시", "특징", "새해"])
+
+    def test_cap_large_enough(self):
+        self.assertGreaterEqual(W.MAX_ITEMS, 700)          # 하루 600~670건이 다 들어가게
+
+
+if __name__ == "__main__":
+    unittest.main()

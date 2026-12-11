@@ -1034,6 +1034,10 @@ async def _weather_pipeline(day: str, final: bool = False):
     import money_weather
     n = await asyncio.to_thread(money_weather.collect)
     print(f"🌦️ [자금날씨] 글로벌 지표 {n}줄 갱신" + (" (08:55 최종)" if final else ""))
+    try:                                 # ★ 12-12 아침 선물·원달러 스냅샷(기록만, 아라 제안)
+        await asyncio.to_thread(money_weather.morning_snapshot, "0855" if final else "0710")
+    except Exception as e:
+        print(f"⚠️ [자금날씨] 아침 스냅샷 실패(판정엔 영향 없음): {e}")
     # ★ 11-17 대장 "뉴스도 반영" — 1차 뉴스 층(전일 12:00~07:00, 최종 판정은 지금까지)을 먼저 판단해 날씨판에 넣음
     import news_weather
     nw = await asyncio.to_thread(news_weather.run, 1, None, final)

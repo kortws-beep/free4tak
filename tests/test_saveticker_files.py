@@ -49,6 +49,10 @@ class Save(unittest.TestCase):
         S.ARCHIVE = os.path.join(d, "arch")
         self.assertEqual(S.archive_close(d), 2)
         self.assertEqual(S.archive_close(d), 0)
+        # ★ 12-12 장전 PDF 글자도 보관(마감 파일은 건너뜀)
+        self.assertEqual(S.archive_preopen(d, os.path.join(d, "pre")), 1)
+        self.assertEqual(S.archive_preopen(d, os.path.join(d, "pre")), 0)
+        self.assertEqual(os.listdir(os.path.join(d, "pre")), ["2026-11-27.txt"])
 
 
 if __name__ == "__main__":

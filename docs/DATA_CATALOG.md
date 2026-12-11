@@ -80,6 +80,9 @@
 |---|---|---|---|
 | `intelligence/kind_disclosure.db` · disc / detail | 거래소 KIND 공시(수주·실적·자사주·증자), 자사주 상세 | 리나 30분마다(08:00~18:30) | 🔁(KIND) |
 | `intelligence/feature_news.db` · news | [특징주] 뉴스(시각 포함) | 리나 30분마다 | 🔒(검색 노출이 바뀜) |
+| `intelligence/news_ledger.db` · kis_news | ★ 12-12 한투 '뉴스 제목'(키움 영웅문 뉴스 창과 같은 인포스탁 '증시요약(1~10)'·종목별 특징 기사·연합 등 언론 10여 곳·거래소/코스닥 공시) — 기사마다 관련 종목 코드(codes)·이름. 제목만(본문 X). `news_ledger.stock_history(코드)` = 종목별 이력 | 리나 매일 24시간 10분마다(한투가 최근 2,000건만 보여 줌) | 🔒(지나면 못 받음) |
+| `intelligence/news_ledger.db` · weather_news | ★ 12-12 날씨판 뉴스 층(07:10·08:55·11:50)이 읽은 기사 전부 + AI에 들어갔나(used) — 예전엔 점수만 남기고 버림 | 키키 날씨판 | 🔒 |
+| `intelligence/news_ledger.db` · manual_feature | ★ 12-12 대장 수기 특징주 엑셀(2019-08~2025-02, 15,265건 · 코드 12,622건 매칭, 이름 바뀐·상폐 종목은 코드 없음) — 날짜·정규장/시간외/장마감공시·등락률·거래대금·이유. 원본 `intelligence/manual_archive/`(git 제외, 백업 포함) | `news_ledger.py manual <xlsm>` 한 번 | 🔒 |
 | `intelligence/hk_consensus.db` · reports | 한경 컨센서스 리포트(목표가·의견) | 리나 30분마다 | 🔁 |
 | `intelligence/news_sentiment.db` + 루트 `news_YYYYMMDD.csv` | 키워드 뉴스·감성 분석 | cron 07:50 `news_crawler.py` | 🔒 |
 | `~/다운로드` 세이브티커 장전 PDF·**마감 리포트 ODT**(11-29~) + `logs/saveticker_close/날짜.txt` | 대장이 새벽 5~6시 받아 둠 — 07:10 날씨판 1차 뉴스 층 재료(`intelligence/saveticker_files.py`), [경제지표]는 이벤트 허브로, 마감 리포트는 날짜별 텍스트 보관 | 대장 수동 다운로드 · news_weather·event_hub | 파일 이름 | 🔁 |
@@ -122,6 +125,7 @@
 
 | 표 | 내용 | 쓰는 곳 / 언제 | 출처 칸 | 보존 |
 |---|---|---|---|---|
+| morning_snap | ★ 12-12 07:10·08:55 판정 때 나스닥·S&P 선물·원달러 값과 당일 06:00(미국 마감) 대비 변화 — 아침 구간 기록(장중 감시는 09:00부터, 외부 5분봉은 60일 뒤 사라짐). 기록만 | 키키 날씨판 | provider | 🔒 |
 | global_daily | 해외 지표 일봉 14종: 나스닥·S&P·SOX·VIX·미국 10년/3개월 금리·달러 인덱스·원달러·금·WTI·구리·비트코인·닛케이·대만. 2021-11부터 백필 | 키키 매일 07:10(최근 10일 덮어써 임시값 확정), `money_weather.py --backfill` | provider | 🔁 |
 | events | 시장 흔드는 일정(실적·IPO·FOMC·금통위·전쟁…) — **출처 없으면 저장 안 됨**. ★ 11-28 칸 추가: recurrence(yearly·quarterly·monthly·weekly·oneoff=돌발)·sectors·origin(규칙·세이브티커·MTN·매크로 일정)·detail(실제/예상/이전 등) → 대시보드 📅 달력 | `money_weather.add_event`(사람·누리), `intelligence/event_hub.py`(리나 30분마다: 세이브티커 ~/다운로드 PDF [경제지표]·MTN 받아쓰기 AI 추출·event_calendar 규칙), FOMC·금통위는 macro_calendar | source | 🔁 |
 

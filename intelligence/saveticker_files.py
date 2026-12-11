@@ -18,6 +18,7 @@ import zipfile
 
 PDF_DIR = os.path.expanduser("~/다운로드")
 ARCHIVE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "saveticker_close")
+ARCHIVE_PRE = os.path.join(os.path.dirname(ARCHIVE), "saveticker_preopen")   # ★ 12-12 장전 PDF 글자도 보관(아라 제안)
 
 
 def date_in_name(name: str):
@@ -97,6 +98,29 @@ def archive_close(pdf_dir: str = PDF_DIR) -> int:
     n = 0
     for d, p in close_files(pdf_dir):
         dst = os.path.join(ARCHIVE, f"{d.isoformat()}.txt")
+        if os.path.exists(dst):
+            continue
+        t = text_of(p)
+        if t:
+            with open(dst, "w", encoding="utf-8") as f:
+                f.write(f"[출처 파일] {os.path.basename(p)}\n{t}")
+            n += 1
+    return n
+
+
+def archive_preopen(pdf_dir: str = PDF_DIR, archive: str = None) -> int:
+    """★ 12-12 장전 리포트 PDF 글자를 logs/saveticker_preopen/날짜.txt로 보관(이미 있으면 건너뜀) — 대장이 다운로드 폴더를
+    정리해도 나중에 다시 채점·검증할 수 있게. 그림 페이지(주간 일정 등)는 글자가 없어 event_hub가 따로 읽음."""
+    archive = archive or ARCHIVE_PRE
+    os.makedirs(archive, exist_ok=True)
+    n = 0
+    for p in glob.glob(os.path.join(pdf_dir, "*.pdf")):
+        if "마감" in os.path.basename(p):
+            continue
+        d = date_in_name(p)
+        if not d:
+            continue
+        dst = os.path.join(archive, f"{d.isoformat()}.txt")
         if os.path.exists(dst):
             continue
         t = text_of(p)
