@@ -359,7 +359,9 @@ async def cmd_hold(ctx, target: str, hold_val: bool = True):
     봇 지정 없이 종목명/코드/코인티커만 주면 sbot→sbo2→cbot 순서로
     보유 중인 쪽을 찾아 적용.
     ★ 12-09 daybot은 홀드 기능 자체가 없음(봇 쪽 미구현 — 매매 기능이라 12-19 동결 뒤) → 못 찾으면 그렇게 안내."""
-    for bot_name in ("sbot", "sbo2", "cbot"):
+    # ★ 12-12 은퇴 2단계: sbo2·cbot은 은퇴 — sbo2 상태 파일에 옛 보유 6종목이 남아 있어 sbot에 없는 종목(예: 리나 등록만 한 것)을
+    #   !h 하면 죽은 sbo2에 명령을 걸고 응답 없이 끝날 수 있었음 → sbot만 찾음.
+    for bot_name in ("sbot",):
         code = _find_held_code(bot_name, target)
         if not code:
             continue
@@ -960,7 +962,7 @@ def _sync_watchlist_to_state(codes: list) -> dict:
     expire_date = (now_kst() + datetime.timedelta(days=30)).strftime("%Y-%m-%d")
     summary     = {"added": 0, "removed": 0, "total": len(hts_codes), "codes": hts_codes}
 
-    for bot_name in ("sbo2", "sbot"):
+    for bot_name in ("sbot",):          # ★ 12-12 은퇴한 sbo2에는 더 안 씀(추가 건수가 두 배로 세지던 것도 같이 바로잡힘)
         state     = read_state(bot_name)
         watchlist = state.get("watchlist", [])
         wl_expire = state.get("watchlist_expire", {})
@@ -1444,9 +1446,8 @@ async def cmd_help(ctx):
 
 ━━━ ⌨️ 명령어 직접 입력 ━━━
 **📈 sbot**   `!상태`(=`!s상태`) `!정지`(=`!s정지`) `!시작`(=`!s시작`) `!재시작`(=`!s재시작`) `!s매도 코드` `!점수기준 숫자` `!s관심 [코드]`
-**📊 sbo2**   `!sbo2상태` `!sbo2매도 코드` `!sbo2정지` `!sbo2시작` `!sbo2재시작`
 **⚡ daybot**  `!daybot상태` `!daybot매도 코드` `!daybot정지` `!daybot시작` `!daybot재시작`
-**🪙 코인봇** `!c상태` `!c정지` `!c시작` `!c재시작` `!c매도 BTC` `!c전체매도` `!c성과`
+**🗄️ 은퇴(12-06)** sbo2·cbot — 코인은 `!c성과`(지난 성적)만
 **📡 섹터모니터** `!섹터재시작`
 **🔎 공통 매도** `!매도 종목명/코드` — daybot/sbot 중 보유한 봇 자동판별
 
@@ -1463,7 +1464,7 @@ async def cmd_help(ctx):
   `!테마`  `!뉴스`
   `!관심 [코드]`  `!관심HTS`
   `!리스크`  `!리스크중단`  `!리스크재개`
-  `!h 종목명/코드` — 홀드(손절체크만 제외, sbot/sbo2/cbot 자동판별, 재시작해도 유지)
+  `!h 종목명/코드` — sbot 홀드(손절체크만 제외, 재시작해도 유지 · daybot은 홀드 기능 없음)
   `!r 종목명/코드` — 홀드 해제
 
 ━━━ 🌟 Tip ━━━

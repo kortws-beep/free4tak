@@ -40,7 +40,7 @@
 ## 5. 열린 과제 (알고 있음 — 새로 찾은 근거 없으면 다시 보고 안 해도 됨)
 
 - **12-19로 미룸(매매·점수):** 위 12번 묶음 · candidate_pool 빈 풀 연쇄 · sbot 하락장 1슬롯 최소현금·2차 취소 재확인 · 모멘텀 스캐너 옛 쏠림 데이터 · daybot 홀드 기능·키키 daybot 손익 알림
-- **12-13으로 미룸(은퇴 정리):** bot.sh watchdog·RESTORE.md·sudoers·서비스 파일의 sbo2·cbot·nbot 잔재 · 키키 키움 관심종목 동기화 중복·sbo2 기록 · sbot 'buy' pending_cmd 잔재
+- **은퇴 정리(12-12 끝):** 저장소 쪽 완료 · /etc 유닛 삭제는 대장 sudo · 키키 키움 WebSocket 중복·토큰 재발급만 남음(급하지 않음)
 - **그대로 둠:** GPU Whisper 동시 로드 · 녹화 파일 mpegts 확장자 · 산야 폴백 채널(설정 있어 무해) · 090930 타점(다시 켤 때 분리)
 - **지도 메모 처리 현황:** 각 지도 7번(또는 맨 끝) 메모에 ✅(날짜 고침) / ℹ️(의도) / ⏳(미룸) 표시
 
@@ -49,4 +49,4 @@
 - 봇 지도: `docs/botmaps/` — `daybot.md` · `sbot.md` · `kiki.md` · `lina.md`(산야 포함) · `dashboard.md` · `etc.md`(섹터·유튜브·core·크론·백업) — 대시보드 `/bots` 🧭 지도 탭
 - 변경 이력: `docs/CHANGELOG_KO.md`(한 줄 = 한 변경, 최신 위)
 - 데이터 지도: `docs/DATA_CATALOG.md` · 점검: `scripts/data_check.py`
-- 은퇴 목록: `docs/RETIRED.md`(12-13 만들 예정)
+- 은퇴 목록: `docs/RETIRED.md`(12-12 — 은퇴 봇·엔진·되살리는 법)

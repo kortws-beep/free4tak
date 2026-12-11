@@ -24,7 +24,7 @@
 #   그건 수동실행 잔재 프로세스 청소용이라 무해(systemctl 쪽은 이름이
 #   정확히 yeongam9-youtube-live라 정상 동작).
 BOTS="sbot daybot kiki sector dashboard lina youtube-live"   # ★ 12-06 cbot 접음
-KNOWN="$BOTS sbo2"     # 개별 지정만 되는 서비스(전체 목록엔 없음)
+KNOWN="$BOTS"          # ★ 12-12 은퇴 2단계: sbo2 개별 지정도 뺌(서비스는 대장이 disable)
 
 # start/stop/restart 대상: 이름 없음·all → 전체($BOTS), 아는 이름 → 그 봇만, 그 외 → 에러로 종료
 pick_targets() {
@@ -159,30 +159,22 @@ case "$1" in
       start)
         echo "🐕 watchdog 시작..."
         sudo systemctl daemon-reload
-        sudo systemctl start yeongam9-watchdog-sbo2.timer
-        sudo systemctl enable yeongam9-watchdog-sbo2.timer
         sudo systemctl start yeongam9-watchdog-sbot.timer
         sudo systemctl enable yeongam9-watchdog-sbot.timer
         sudo systemctl start yeongam9-watchdog-daybot.timer
         sudo systemctl enable yeongam9-watchdog-daybot.timer
-        sudo systemctl start yeongam9-watchdog-cbot.timer
-        sudo systemctl enable yeongam9-watchdog-cbot.timer
-        echo "  ✅ sbo2 + sbot + daybot + cbot watchdog 시작 (30초 간격, 5분 무응답 시 재시작)"
+        echo "  ✅ sbot + daybot watchdog 시작 (30초 간격, 5분 무응답 시 재시작 — 12-12 은퇴 sbo2·cbot 뺌)"
         ;;
       stop)
         echo "🐕 watchdog 정지..."
-        sudo systemctl stop yeongam9-watchdog-sbo2.timer
         sudo systemctl stop yeongam9-watchdog-sbot.timer
         sudo systemctl stop yeongam9-watchdog-daybot.timer
-        sudo systemctl stop yeongam9-watchdog-cbot.timer
-        echo "  ⏹  sbo2 + sbot + daybot + cbot watchdog 정지"
+        echo "  ⏹  sbot + daybot watchdog 정지"
         ;;
       status)
         echo "🐕 watchdog 상태"
-        systemctl status yeongam9-watchdog-sbo2.timer --no-pager
         systemctl status yeongam9-watchdog-sbot.timer --no-pager
         systemctl status yeongam9-watchdog-daybot.timer --no-pager
-        systemctl status yeongam9-watchdog-cbot.timer --no-pager
         ;;
       *)
         echo "사용법: $0 watchdog {start|stop|status}"
@@ -197,7 +189,7 @@ case "$1" in
     echo "  restart [bot] — 봇 재시작 (이름 없거나 all이면 전체)"
     echo "                  봇: $KNOWN"
     echo "  status        — 봇별 실행 상태"
-    echo "  log [bot]     — 실시간 로그 (all/sbot/sbo2/cbot/daybot/kiki/lina)"
+    echo "  log [bot]     — 실시간 로그 (all/sbot/daybot/kiki/lina)"
     echo "  today [bot]   — 오늘 로그"
     echo "  enable        — 부팅 자동시작 등록"
     echo "  disable       — 부팅 자동시작 해제"

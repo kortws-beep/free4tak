@@ -198,7 +198,7 @@ flowchart TB
    - `kis_api.py:202` `_tdat` 토큰 파일 저장은 `os.replace` 원자적 쓰기가 아닌 직접 `open("wb")`이고, `core/consensus.py`는 HTTP 캐시가 없어 종목 재조회마다 `timeout=8` 외부 호출을 해요.
    - `core/kis_websocket.py:21` 주석은 `wss://`라 적혀 있으나 실제 URL은 `ws://ops.koreainvestment.com:21000`이고, 재연결 시 `_approval_key` 재발급은 없어요.
 
-4. ✅/⏳ **(12-09 — crontab 사본 갱신, data_check 코인 2줄 '의도적 중단'으로, 리뷰 팩 설명 6개 분야로. `bot.sh watchdog`·RESTORE.md·서비스 파일 nbot/cbot 잔재는 12-13 은퇴 2단계 정리 때)** **운영·복구 스크립트 vs 12-06~12-09 현행 상태 불일치 6건 (`deploy/`, `bot.sh`, `scripts/`)**
+4. ✅ **(12-09 — crontab 사본 갱신, data_check 코인 2줄 '의도적 중단'으로, 리뷰 팩 설명 6개 분야로. 12-12 은퇴 2단계 — `bot.sh watchdog`·RESTORE.md·sudoers·키키 서비스 사본·open-bot-logs 정리, /etc 유닛 삭제는 대장 sudo, 기록은 `docs/RETIRED.md`)** **운영·복구 스크립트 vs 12-06~12-09 현행 상태 불일치 6건 (`deploy/`, `bot.sh`, `scripts/`)**
    - **`deploy/crontab.txt`:** `11-06` 스냅샷이라 실서버의 `deploy/heartbeat.sh` (5분 주기)가 빠져 있고, 삭제/중단된 `mbngold_crawler.py`, `market_concentration.py`, 코인 크론 2종(`update_coin_data.py`, `coin_global.py`)은 아직 활성 줄로 남아 있어요.
    - **`bot.sh:162-186` & `restore.sh:72`:** `bot.sh watchdog`이 이미 지워진 `yeongam9-watchdog-sbo2.timer`, `yeongam9-watchdog-cbot.timer`를 호출해 복구 실행 시 없는 유닛 에러가 날 수 있어요.
    - **`deploy/RESTORE.md`:** `11-09` 기준이며 이미 지워진 `install_systemd.sh`·`yeongam9.target`과 은퇴한 `cbot` 업비트 IP 안내가 남아 있어요.

@@ -4,8 +4,8 @@ StartLimitBurst=5
 Description=영암9 AI 비서 키키 (kiki)
 After=network-online.target
 Wants=network-online.target
-# nbot보다 늦게 시작 (상태파일 생성 후 읽어야 함)
-After=yeongam9-nbot.service
+# 매매 봇보다 늦게 시작 (상태파일 생성 후 읽어야 함) — ★ 12-12 은퇴한 nbot 대신 sbot·daybot
+After=yeongam9-sbot.service yeongam9-daybot.service
 
 [Service]
 Type=simple

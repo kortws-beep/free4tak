@@ -16,6 +16,14 @@ class T(unittest.TestCase):
         body = s[s.index("async def on_ready"):]
         self.assertLess(body.index("if _loops_started:"), body.index("ensure_future(status_listener())"))
 
+    def test_retired_bots_not_touched(self):           # ★ 12-12 은퇴 2단계: 홀드·관심 동기화가 sbo2(옛 보유 남음)를 안 건드림
+        s = src("interface/kiki_cmd.py")
+        hold = s[s.index("async def cmd_hold"):s.index("async def cmd_hold") + 1500]
+        self.assertIn('for bot_name in ("sbot",):', hold)
+        sync = s[s.index("def _sync_watchlist_to_state"):s.index("def _sync_watchlist_to_state") + 1500]
+        self.assertNotIn('"sbo2"', sync)
+        self.assertNotIn("!sbo2상태", s)
+
     def test_briefing_model(self):
         self.assertNotIn("claude-sonnet-4-20250514", src("interface/kiki_briefing.py"))
 

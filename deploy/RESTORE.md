@@ -1,6 +1,6 @@
 # 영암9 새 PC 복구 안내
 
-2026-11-09 새 PC로 옮기면서 겪은 문제를 바탕으로 만든 안내서입니다.
+2026-11-09 새 PC로 옮기면서 겪은 문제를 바탕으로 만든 안내서입니다. (★ 12-12 은퇴 2단계 반영: 매매 봇은 sbot·daybot만 — sbo2·cbot·nbot은 `docs/RETIRED.md`)
 
 ## 백업 (평소에)
 
@@ -29,10 +29,9 @@ bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz
 
 - **데이터 점검**: `venv/bin/python scripts/data_check.py` — 수집 표마다 마지막 기록 날짜(✅/⚠️/❌). 무엇이 어디서 쌓이는지는 `docs/DATA_CATALOG.md`.
 
-1. **업비트 허용 IP**: 공인 IP가 바뀌면 cbot의 잔고 조회와 매도가 전부 실패합니다
-   (`unregistered IP address`). 업비트 → Open API 관리 → 허용 IP에 새 IP를 등록하세요.
-2. **키움 REST API 허용 IP**: 마찬가지로 새 IP를 등록해야 합니다. daybot이 키움으로 종목을 스크리닝합니다.
-   (한투(KIS)는 IP 등록이 없습니다. IP를 등록해야 하는 곳은 업비트와 키움 두 곳뿐입니다.)
+1. ~~업비트 허용 IP~~ — cbot 12-06 은퇴로 필요 없음(cbot을 되살릴 때만 `docs/RETIRED.md` 참고).
+2. **키움 REST API 허용 IP**: 공인 IP가 바뀌면 새 IP를 등록해야 합니다. daybot·리나·키키가 키움으로 종목·관심그룹을 봅니다.
+   (한투(KIS)는 IP 등록이 없습니다. 지금 IP를 등록해야 하는 곳은 키움 한 곳뿐입니다.)
 3. **시간대**: `timedatectl`이 `Asia/Seoul`이어야 합니다.
    다르면 `sudo timedatectl set-timezone Asia/Seoul`로 바꾸세요.
 4. **놓친 cron**: 복구하는 동안 지나간 작업(예: 20:10 `collect_daily_data.py`)은 수동으로 한 번 실행하세요.
@@ -59,7 +58,6 @@ bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz
 | 리나 무한 재시작 | venv에 yfinance 등 12개 누락 | requirements.txt를 pip freeze로 고정 |
 | sbot/daybot `websocket-client 없음` | 위와 같음 | 위와 같음 |
 | youtube-live 시작 실패 | ffmpeg(apt), yt-dlp 없음 | restore.sh가 apt로 설치, yt-dlp는 requirements에 포함 |
-| cbot 매도 실패 | 업비트 허용 IP 미등록 | 수동 확인 1번 |
 | 재부팅하면 봇이 안 켜짐 | 서비스가 전부 disabled | restore.sh가 enable과 watchdog 등록 |
 | systemd 경고 `StartLimitIntervalSec` | `[Service]` 섹션에 있었음 | deploy/systemd 사본에서는 `[Unit]`으로 옮김 |
 
@@ -96,4 +94,4 @@ bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz
   유닛이나 cron을 바꾸면 이 사본도 같이 갱신하세요.
   (`backup.sh`는 백업할 때마다 그 시점의 실제 설정을 따로 저장합니다.)
 - 패키지를 새로 설치했다면 `venv/bin/pip freeze > requirements.txt`로 목록을 갱신하세요.
-- `install_systemd.sh`와 `yeongam9.target`은 예전 구성(nbot/ebot)이라 쓰지 않습니다.
+- `yeongam9.target`(설치돼 있다면)은 예전 구성(nbot/ebot/cbot)이라 쓰지 않습니다. 은퇴 봇 서비스(sbo2·cbot)·워치독은 12-12에 지웠습니다.

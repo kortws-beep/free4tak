@@ -334,5 +334,5 @@ flowchart TD
    - `core/sbot_analyzer.py`: 기본 모델(`haiku-4-5` 및 공용 `ANTHROPIC_MODEL` 공유), `15:30~18:00` DB 캐시 공백, `volume_ratio` 미전달(항상 `0.0%`), `new` +7점 프롬프트·코드 이중 가산.
    - `bots/sbot.py`: 하락장 1슬롯(`DOWN_SLOTS=1`) 날 `is_last_slot=True`로 최소 현금 20만 완화(`1707-1713행`), 2차/보충매수 취소 시 실잔고 재확인 미수행(`2600-2606행`), `candidate_pool` 빈 풀 연쇄 스킵(`candidate_pool.py:540, 589`).
 3. **키키·문서 연결 작은 어긋남:**
-   - `kiki.py`에는 `!매수`/`!s매수` 라우터가 없지만 `sbot.py:1148`엔 `pending_cmd` `"buy"` 처리가 남아 있어요.
+   - ℹ️ **(12-12 의도적으로 둠 — 3호 봇 때 재사용 검토, `docs/RETIRED.md` 3번)** `kiki.py`에는 `!매수`/`!s매수` 라우터가 없지만 `sbot.py:1148`엔 `pending_cmd` `"buy"` 처리가 남아 있어요.
    - `intraday_guard.py` 실제 파일 경로는 루트 `intraday_guard.json`인데 `bot_maps.py:316`에는 `core/intraday_guard.json`으로 표기돼 있어요.

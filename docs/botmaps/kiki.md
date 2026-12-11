@@ -436,7 +436,7 @@ flowchart LR
 
 > 아라가 코드를 전수 대조하며 찾은 **실제 불일치·연결 누락·정리 후보**들이에요. (추정이 섞인 항목은 "추정"이라고 표시했어요.)
 
-1. **키움 WebSocket 코드 중복 & 토큰 매번 재발급 + `sbo2` 잔존 기록 (`interface/kiki_cmd.py:811-959`)**
+1. ✅/⏳ **(12-12 — sbo2 기록 끊음: 관심 HTS 동기화·`!h`가 sbot만(sbo2 상태 파일에 옛 보유 6종목이 남아 `!h`가 죽은 sbo2로 갈 수 있었음), 도움말 정리. 키움 WebSocket 중복·토큰 재발급은 그대로 — 하루 3번이라 급하지 않음, 키움 작업 때 같이)** **키움 WebSocket 코드 중복 & 토큰 매번 재발급 + `sbo2` 잔존 기록 (`interface/kiki_cmd.py:811-959`)**
    - **현상:** `core/kiwoom_api.py`에 `get_watchlist_groups_ws`가 이미 있는데 키키는 이를 import하지 않고 `kiki_cmd.py` 안에서 자체 WebSocket 로직을 따로 돌리고 있어요. 게다가 `_get_kiwoom_token_sync()`가 캐시 파일 없이 호출할 때마다 새 토큰을 발급받고, `_sync_watchlist_to_state()`는 은퇴한 `"sbo2"`에도 관심종목을 같이 쓰고 있어요.
    - **개선 제안:** `core/kiwoom_api.py` 공용 함수로 통일하고 동기화 대상에서 `sbo2`를 정리하면 중복·토큰 낭비를 줄일 수 있어요.
 
