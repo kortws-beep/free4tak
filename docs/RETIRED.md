@@ -43,5 +43,5 @@
 ## 3. 은퇴 2단계 정리 기록 (12-12)
 
 - 저장소: `bot.sh` 워치독·KNOWN에서 sbo2·cbot 뺌 · `deploy/RESTORE.md` 업비트 IP·cbot 줄 정리 · `deploy/sudoers-yeongam9` cbot 줄 뺌 · 키키 서비스 사본 `After=` nbot → sbot·daybot · 키키 `!h`·관심 HTS 동기화가 sbo2를 안 건드림 · 도움말 sbo2·코인 줄 정리.
-- 대장 sudo(12-12 안내): sbo2·cbot 서비스·워치독 타이머·`yeongam9.target` 지우기 · sudoers·키키 서비스 사본 설치. 그 뒤 누리가 `watchdog_sbo2.sh`·`watchdog_cbot.sh`를 보관 폴더로.
+- ✅ 대장 sudo(12-12 완료·확인): /etc의 sbo2·cbot 서비스·워치독 타이머·`yeongam9.target` 삭제 · sudoers(cbot 줄 없음)·키키 서비스 사본 설치 · `watchdog_sbo2.sh`·`watchdog_cbot.sh` → `~/k-bot/archive_retired_bots_20261206/root_scripts/`.
 - 일부러 남긴 것: `lina_bot/sbo2_state.json`·`sbo2_trades.db`·`cbot_state.json`·`cbot_trade_history.db`(지난 성적 조회 `!c성과`·`!전체성과` 누적용) · `weather_board` 1층의 비트코인 5일 지표(판정 점수가 바뀌어 12-19 평가 뒤 결정 — 아라 12-12 지적) · sbot `pending_cmd` `"buy"` 처리(키키 라우터 없음, 3호 봇 때 재사용 검토).
