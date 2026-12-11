@@ -46,3 +46,4 @@ data/news_csv/
 
 # 손님 화면 허용 IP(개인 정보 — git에 안 올림)
 guest_ips.txt
+intelligence/manual_archive/
