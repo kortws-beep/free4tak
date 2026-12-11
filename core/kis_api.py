@@ -46,7 +46,9 @@ def _throttle():
 #   실패해도(파일 문제 등) 조용히 그냥 보냄 — 매매가 막히는 일은 없게.
 _SHARED_DIR = "/dev/shm" if os.path.isdir("/dev/shm") else tempfile.gettempdir()
 KEY_MIN_INTERVAL = float(os.getenv("KIS_KEY_MIN_INTERVAL", "0.07"))    # 같은 앱키 — 초당 약 14건(한투 한도 20)
-LEDGER_MIN_INTERVAL = float(os.getenv("KIS_LEDGER_MIN_INTERVAL", "0.35"))  # 같은 계좌 원장 조회(잔고·주문가능·체결) — 초당 약 3건
+# ★ 12-12 0.35→1.0: 12-09 순번표 뒤에도 잔고조회 '초당 거래건수 초과'가 그대로(daybot 12·14 / sbot 25·31건, 1초 뒤 재시도도 거절)
+#   → 한투 원장 한도가 생각보다 빡빡하다고 보고 같은 계좌 원장 조회를 1초 간격으로(대장 OK). 다음 주 건수 보고 다시 판단.
+LEDGER_MIN_INTERVAL = float(os.getenv("KIS_LEDGER_MIN_INTERVAL", "1.0"))  # 같은 계좌 원장 조회(잔고·주문가능·체결) — 초당 1건
 
 
 def _shared_wait(tag: str, interval: float) -> float:

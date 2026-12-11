@@ -17,7 +17,7 @@ flowchart TB
     end
 
     subgraph CORE["🧱 공용 코어 인프라 (core/)"]
-        KIS["kis_api.py (/dev/shm 0.07s·0.35s 락)<br/>kis_websocket.py (H0STCNI0/H0STCNT0)"]
+        KIS["kis_api.py (/dev/shm 0.07s·1.0s 락)<br/>kis_websocket.py (H0STCNI0/H0STCNT0)"]
         KW["kiwoom_api.py (토큰공유·WS·kt00018/10007)"]
         UTIL["common_utils.py (FileLock·os.replace·extract_claude)<br/>ai_usage.py (ai_usage.db)"]
         RULES["market_hours.py (수능·특별장) · seed_ladder.py<br/>trade_accounts.py (K/D/S) · consensus.py<br/>master_db.py · account_ledger.py · whisper_loader.py"]
@@ -97,7 +97,7 @@ flowchart TB
 
 | 모듈 | 역할 & 핵심 규칙 (기준일: 2026-12-09) | 주요 호출자 |
 |---|---|---|
-| [kis_api.py](file:///home/free4tak/k-bot/stock_bot/core/kis_api.py) | **한투 REST 통신 & `/dev/shm` 프로세스 공유 순번표**<br>- 프로세스 내 `0.08s` 락 + **(12-09 신설)** `/dev/shm/yeongam9_kis_*.ts` `fcntl.flock` 기반 **앱키별 `0.07s`** / **계좌 원장(`GET /trading/`) `0.35s`** 프로세스 간 공유 락.<br>- `KisAPI.for_quotes()`(`KIS_QUOTE_APPKEY`, `token_quote.dat`)로 계좌 토큰 파일(`token_{cano}.dat`) 덮어쓰기 방지.<br>- `get_current_positions()` 3회 재시도 + 60초 캐시 폴백, KRX 신/구 TR 및 `cancel_order` KRX↔NXT 1회 재시도. | 전체 봇 · 대시보드 · 키키 · 리나 · 섹터모니터 |
+| [kis_api.py](file:///home/free4tak/k-bot/stock_bot/core/kis_api.py) | **한투 REST 통신 & `/dev/shm` 프로세스 공유 순번표**<br>- 프로세스 내 `0.08s` 락 + **(12-09 신설)** `/dev/shm/yeongam9_kis_*.ts` `fcntl.flock` 기반 **앱키별 `0.07s`** / **계좌 원장(`GET /trading/`) `1.0s`** 프로세스 간 공유 락(★12-12 0.35→1.0: 순번표 뒤에도 잔고조회 초과 그대로라).<br>- `KisAPI.for_quotes()`(`KIS_QUOTE_APPKEY`, `token_quote.dat`)로 계좌 토큰 파일(`token_{cano}.dat`) 덮어쓰기 방지.<br>- `get_current_positions()` 3회 재시도 + 60초 캐시 폴백, KRX 신/구 TR 및 `cancel_order` KRX↔NXT 1회 재시도. | 전체 봇 · 대시보드 · 키키 · 리나 · 섹터모니터 |
 | [kis_websocket.py](file:///home/free4tak/k-bot/stock_bot/core/kis_websocket.py) | **한투 실시간 체결통보 · 시세 WS**<br>- `ws://ops.koreainvestment.com:21000`(`:31000` 모의), `POST /oauth2/Approval`.<br>- `H0STCNI0`/`H0STCNI9` 체결통보 + opt-in `H0STCNT0` 실시간가. `ping_interval=30`, 끊김 시 `5초` 재연결, `is_healthy()` `300초` 타임아웃. | `sbot`, `daybot` |
 | [kiwoom_api.py](file:///home/free4tak/k-bot/stock_bot/core/kiwoom_api.py) | **키움 REST · WS 통합 창구**<br>- `_SHARED_TOKEN` 프로세스 공유(12-07), WS 조건검색(`CNSRLST`/`CNSRREQ`) & 관심그룹(`INTSLST`/`INTSTKL`).<br>- `kt00018` 잔고(최대 10장 연속조회, `1.1s` 스로틀), `kt10001` 현금(KRX→SOR) / `kt10007` 융자 시장가 매도, `ka90001/90002` 테마, `ka10008` 투자자. | `daybot`, `lina_bot`, `manual_autosell`, `sector_monitor`, `infostock_themes`, `intraday_flow` *(키키는 미사용)* |
 | [master_db.py](file:///home/free4tak/k-bot/stock_bot/core/master_db.py) | **통합 거래 · 포지션 · 리스크 DB (`master_trades.db`)**<br>- `master_trades`, `master_positions`, `master_risk`, `risk_resume` 테이블 관리. | `sbot`, `daybot`, `kiki`, `dashboard`, `unified_risk`, `evening_report` |
