@@ -5,6 +5,8 @@ calendar_view.py — 대시보드 '📅 달력' 탭: 1년치 이벤트 + 미리 
 미리 선점." 데이터 = intelligence/event_hub.calendar_data() (/api/calendar). 읽기 전용.
   · 맨 위: 다가오는 '미리 사기 창'(✅ 검증 통과 · 🟡 참고 · ❌ 피할 것) + 앞으로 30일 이벤트
   · 아래: 월 달력(앞뒤 이동) — 날짜 칸에 이벤트 점(색 = 주기), 누르면 그날 이벤트·출처
+  · ★ 12-12 달력 위 '이달의 단골 테마'(intelligence/season_themes.SEASON_2026 — 대장 그림 + 특징주 기록 + 아라 2026판):
+    보고 있는 달을 따라 바뀜. 🔥 주력 · 🌤️ 계절 순환 · ⚡ 뉴스 터질 때만. 방향타(참조용).
 """
 
 HTML = """<!DOCTYPE html>
@@ -28,6 +30,7 @@ HTML = """<!DOCTYPE html>
  .legend span{margin-right:10px}#detail .row{display:block}
  @media(max-width:640px){.day{min-height:52px}.ev{display:none}.day .dots{display:block}}
  .dots{display:none;font-size:10px;line-height:1}
+ .th{padding:7px 0;border-top:1px solid var(--bd);font-size:13px}.th b{font-size:14px}.chip{display:inline-block;font-size:11px;color:var(--b);border:1px solid var(--bd);border-radius:6px;padding:0 5px;margin:2px 3px 0 0}
 </style></head><body>
 <h1>📅 이벤트 달력</h1>
 <div class="sub" id="sub">불러오는 중…</div>
@@ -35,6 +38,7 @@ HTML = """<!DOCTYPE html>
  <div class="card"><h2>🎯 미리 사기 창 <span class="small">(이벤트 2~4주 전 매수 → 셀온 전 · 이벤트 뒤 셀온 피하기·재매수 · 섹터 ETF 10년 검증)</span></h2><div id="wins"></div></div>
  <div class="card"><h2>⏳ 앞으로 30일</h2><div id="next"></div></div>
 </div>
+<div class="card" id="season" style="margin-bottom:10px"></div>
 <div class="card">
  <div class="mhead"><button id="prev">◀</button><b id="mtitle"></b><button id="nextm">▶</button></div>
  <div class="legend small"><span style="color:var(--y)">★ 지난 이벤트 섹터 반응(평소 출렁임의 1.2·1.8·2.5배↑)</span> <span class="yearly">● 매년</span><span class="quarterly">● 매분기</span><span class="monthly">● 매월</span><span class="weekly">● 매주</span><span class="oneoff">● 돌발</span><span style="color:var(--g)">▁ 미리 사기 창</span></div>
@@ -48,8 +52,14 @@ const V={ok:['✅','ok','검증 통과'],maybe:['🟡','maybe','참고(몇 해 �
 const md=s=>s.slice(5).replace('-','/');const ST=n=>(n==null||n==='')?'':(+n>0?`<span style="color:var(--y)">${'★'.repeat(+n)}</span> `:'<span class="small">☆</span> ');let D=null,cur=null,sel=null;
 const byDay={};
 function inWin(d){return (D.windows||[]).filter(w=>w.verdict==='ok'&&d>=w.buy&&d<=w.sell)}
+function season(m){const s=(D.season||{})[m];const el=document.getElementById('season');
+ if(!s||!s.themes){el.style.display='none';return}el.style.display='';
+ el.innerHTML=`<h2>🗓️ ${m}월 단골 테마 <span class="small">(${esc(s.season)} · 방향타 — 매매 신호 아님 · 🔥 주력 · 🌤️ 계절 순환 · ⚡ 뉴스 터질 때만)</span></h2>
+  <div class="small" style="margin-bottom:4px">📌 ${esc(s.events)}</div>`+
+  s.themes.map(t=>`<div class="th">${t.icon} <b>${esc(t.theme)}</b> <span class="small">— ${esc(t.note)}</span><div>${t.stocks.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}${t.groups.length?` <span class="small">관심그룹: ${t.groups.map(esc).join(' · ')}</span>`:''}</div></div>`).join('')+
+  `<div class="small" style="margin-top:6px">근거: 대장 월별 테마 그림(기준판) · 대장 수기 특징주 15,265건(2019~2021) · 아라 2026판(웹 검색) — 매월 말 점검·대장 OK로 갱신</div>`}
 function render(){
- const y=cur.getFullYear(),m=cur.getMonth();document.getElementById('mtitle').textContent=`${y}년 ${m+1}월`;
+ const y=cur.getFullYear(),m=cur.getMonth();document.getElementById('mtitle').textContent=`${y}년 ${m+1}월`;season(m+1);
  const first=new Date(y,m,1),start=new Date(first);start.setDate(1-first.getDay());
  let h=['일','월','화','수','목','금','토'].map(x=>`<div class="dow">${x}</div>`).join('');
  for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);

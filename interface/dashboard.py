@@ -844,7 +844,14 @@ def calendar_page():
 @app.route("/api/calendar")
 def api_calendar():
     import event_hub
-    r = jsonify(event_hub.calendar_data())
+    d = event_hub.calendar_data()
+    try:                                     # ★ 12-12 월별 단골 테마 2026판(방향타 — 매매 신호 아님)
+        import season_themes
+        d["season"] = {m: season_themes.month_2026(m) for m in range(1, 13)}
+    except Exception as e:
+        d["season"] = {}
+        print(f"⚠️ [달력] 월별 테마 실패: {e}")
+    r = jsonify(d)
     r.headers["Cache-Control"] = "no-store"
     return r
 
