@@ -82,6 +82,8 @@
 | `intelligence/feature_news.db` · news | [특징주] 뉴스(시각 포함) | 리나 30분마다 | 🔒(검색 노출이 바뀜) |
 | `intelligence/news_ledger.db` · kis_news | ★ 12-12 한투 '뉴스 제목'(키움 영웅문 뉴스 창과 같은 인포스탁 '증시요약(1~10)'·종목별 특징 기사·연합 등 언론 10여 곳·거래소/코스닥 공시) — 기사마다 관련 종목 코드(codes)·이름. 제목만(본문 X). `news_ledger.stock_history(코드)` = 종목별 이력 | 리나 매일 24시간 10분마다(한투가 최근 2,000건만 보여 줌) | 🔒(지나면 못 받음) |
 | `intelligence/news_ledger.db` · weather_news | ★ 12-12 날씨판 뉴스 층(07:10·08:55·11:50)이 읽은 기사 전부 + AI에 들어갔나(used) — 예전엔 점수만 남기고 버림 | 키키 날씨판 | 🔒 |
+| `intelligence/news_ledger.db` · manual_theme | ★ 12-12 manual_feature '이유'에 하이쿠가 붙인 테마(theme·theme2) — 월별 단골 테마 비교용 | `feature_theme_tag.py` 한 번(이어서 돌리면 빈 줄만) | 🔒 |
+| `backtest/data/feature_hist.db` · ohlcv | ★ 12-12 대장 수기 특징주 종목 2,042개 일봉(2019-07~2022-03, 2024-12~2025-04, FinanceDataReader) — 특징주 백테스트용 | 한 번 받음 | 🔁 |
 | `intelligence/news_ledger.db` · manual_feature | ★ 12-12 대장 수기 특징주 엑셀(2019-08~2025-02, 15,265건 · 코드 12,622건 매칭, 이름 바뀐·상폐 종목은 코드 없음) — 날짜·정규장/시간외/장마감공시·등락률·거래대금·이유. 원본 `intelligence/manual_archive/`(git 제외, 백업 포함) | `news_ledger.py manual <xlsm>` 한 번 | 🔒 |
 | `intelligence/hk_consensus.db` · reports | 한경 컨센서스 리포트(목표가·의견) | 리나 30분마다 | 🔁 |
 | `intelligence/news_sentiment.db` + 루트 `news_YYYYMMDD.csv` | 키워드 뉴스·감성 분석 | cron 07:50 `news_crawler.py` | 🔒 |
