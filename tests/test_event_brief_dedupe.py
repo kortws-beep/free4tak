@@ -35,5 +35,17 @@ class T(unittest.TestCase):
         self.assertEqual(weather_control.RELEASE_WORDS["전체"], weather_control.STOCK_BOTS)
 
 
+
+class OverrideLog(unittest.TestCase):           # ★ 12-12 대장 해제 기록(해제한 날 vs 안 한 날 성적 비교용)
+    def test_log(self):
+        import os
+        import sqlite3
+        import tempfile
+        db = os.path.join(tempfile.mkdtemp(), "ov.db")
+        weather_control.log_override("2026-12-14", "보통", ["sbot", "daybot"], (-4, "🔴 쉼"), db=db)
+        r = sqlite3.connect(db).execute("SELECT state, items FROM board_daily WHERE date='2026-12-14' AND layer='override'").fetchone()
+        self.assertEqual(r[0], "보통")
+        self.assertIn('"daybot"', r[1]); self.assertIn("쉼", r[1])
+
 if __name__ == "__main__":
     unittest.main()

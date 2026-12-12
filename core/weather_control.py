@@ -91,7 +91,31 @@ def apply(board: dict, override: str = None, bots=None) -> list:
             did = f"날씨판 정지 해제 → {did}"
         ok = update_state(path, **kw)
         out.append((bot, word, did if ok is not False else "⚠️ 상태 파일 저장 실패"))
+    if override and out:
+        log_override(day, override, [b for b, *_ in out], board.get("stock_total"))
     return out
+
+
+MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")
+
+
+def log_override(day: str, word: str, bots: list, stock_total=None, db: str = None) -> None:
+    """★ 12-12 대장 해제 기록 — 해제한 날 vs 안 한 날 봇 성적을 비교하려는데(12-04 숙제) 해제가 상태 파일에 그날 것만 남아
+    과거 기록이 없었음 → money_weather.db board_daily에 layer='override'로(시각·대상 봇·원래 태세). 실패해도 해제는 그대로."""
+    try:
+        import json
+        import sqlite3
+        c = sqlite3.connect(db or MW_DB, timeout=10)
+        c.execute("CREATE TABLE IF NOT EXISTS board_daily (date TEXT, layer TEXT, score INTEGER, state TEXT, items TEXT, "
+                  "created_at TEXT, PRIMARY KEY(date, layer))")
+        now = datetime.datetime.now()
+        info = {"at": now.strftime("%H:%M"), "bots": bots, "from": list(stock_total) if stock_total else None}
+        c.execute("INSERT OR REPLACE INTO board_daily VALUES (?,?,?,?,?,?)",
+                  (day, "override", 0, word, json.dumps(info, ensure_ascii=False), now.isoformat(timespec="seconds")))
+        c.commit()
+        c.close()
+    except Exception as e:
+        print(f"⚠️ [날씨해제] 기록 실패(해제는 적용됨): {e}")
 
 
 def format_actions(rows: list) -> str:
