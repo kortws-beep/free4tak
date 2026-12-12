@@ -7,11 +7,11 @@
     "search_file_content",
     "google_web_search",
     "web_fetch",
-    "write_file"
+    "write_file",
+    "run_shell_command(sqlite3 -safe -readonly)"
   ],
   "excludeTools": [
     "replace",
-    "run_shell_command",
     "save_memory"
   ]
 }
