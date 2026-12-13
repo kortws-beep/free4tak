@@ -26,6 +26,14 @@ class T(unittest.TestCase):
         r = D.positions_rows(master, st, {"000100": {"price": 81253}}, ss)
         self.assertEqual((r[0]["entry_price"], r[0]["qty"], r[0]["profit_krw"]), (81253, 13, 0))      # sbot은 자기 상태 파일 평단
 
+    def test_picks_codes(self):            # ★ 12-13 고무공·반도체·반작용 카드 지금 등락 대상 종목
+        try:
+            import dashboard as D
+        except Exception as e:
+            self.skipTest(str(e))
+        d = {"rubber": [{"code": "425420"}], "semi": {"good": [{"code": "084370"}], "swap": [{"code": "457370"}], "watch": []},
+             "counter": {"good": [{"code": "084370"}, {"code": ""}]}}
+        self.assertEqual(D.picks_codes(d), ["425420", "084370", "457370"])
 
 if __name__ == "__main__":
     unittest.main()

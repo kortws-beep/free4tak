@@ -140,6 +140,7 @@ flowchart TB
 | | `/api/anchor_live` | GET | `us_pairs.anchor_codes()` + 한투 `for_quotes()` (`NX`/`J`) | **60초 캐시** + `no-store` |
 | | `/api/mk_cards` | GET | `mk_cards.repeated()`(최근 10방송일 2번 이상, 12-09~) + 한투 `for_quotes()` (`NX`/`J`) | **120초 캐시** + `no-store` |
 | | `/api/lowpbr_live` | GET | `low_pbr_watch` + 김태성(`semi_pick`) + 5일전 종가 + 한투 `for_quotes()` | **120초 캐시** + `no-store` |
+| **후보 지금 등락** ★12-13 | `/api/picks_live` | GET | 고무공·반도체·반작용 카드 종목(`picks_codes`) `get_multi_price` — 세션별 NXT/KRX, 60초 캐시 | `Cache-Control: no-store` |
 | **종목 뉴스 이력** | `/stocknews` · `/api/stocknews/<stock|keyword|movers>?q=` | GET | `stocknews_view.HTML` + `NAV` / `news_ledger.resolve·history·keyword·movers` | `Cache-Control: no-store` |
 | **이벤트 달력** | `/calendar` | GET | `calendar_view.HTML` + `NAV` | `Cache-Control: no-store` |
 | | `/api/calendar` | GET | `event_hub.calendar_data()` (`money_weather.db:events`) | `Cache-Control: no-store` |

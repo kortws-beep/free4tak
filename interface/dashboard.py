@@ -641,6 +641,42 @@ def api_anchor_live():
     return r
 
 
+_PICKS_LIVE = {"t": 0.0, "data": None}
+
+
+def picks_codes(d: dict) -> list:
+    """🎯 후보 고무공·반도체·반작용 카드에 나온 종목 코드(좋은 목록·교체·지켜보기)."""
+    out = [r.get("code") for r in (d.get("rubber") or [])]
+    for k in ("semi", "counter"):
+        s = d.get(k) or {}
+        for part in ("good", "swap", "watch"):
+            out += [r.get("code") for r in (s.get(part) or [])]
+    return list(dict.fromkeys(c for c in out if c))
+
+
+@app.route("/api/picks_live")
+def api_picks_live():
+    """★ 12-13 대장 '고무공·반도체·반작용만 현재가가 빠져 괴리감' — 세 카드 종목 지금 등락(닻 카드와 같은 방식: 프리장·애프터는 NXT,
+    60초 캐시, 시세 전용 키). 카드 숫자(고점 대비·1개월 등)는 새벽 계산 그대로, 이름 옆 색 숫자만 지금 값."""
+    import time as _t
+    now = _t.time()
+    if _PICKS_LIVE["data"] is None or now - _PICKS_LIVE["t"] > 60:
+        import morning_picks
+        from kis_api import KisAPI
+        mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
+        try:
+            codes = picks_codes(morning_picks.load())
+            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.2, market=mk) if codes else {}
+            data = {"session": label, "at": datetime.datetime.now().strftime("%H:%M"),
+                    "q": {c: {"chg": v.get("chg"), "price": v.get("price")} for c, v in q.items() if v.get("price")}}
+        except Exception as e:
+            data = {"session": label, "err": str(e)[:200], "q": {}}
+        _PICKS_LIVE.update(t=now, data=data)
+    r = jsonify(_PICKS_LIVE["data"])
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 _MKCARD_LIVE = {"t": 0.0, "data": None}
 
 
