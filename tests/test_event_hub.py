@@ -101,5 +101,20 @@ class Hub(unittest.TestCase):
         self.assertEqual((rebuy["buy"], rebuy["sell"], rebuy["after"]), ("2027-11-12", "2027-11-17", True))
 
 
+class SameEvent(unittest.TestCase):       # ★ 12-14 대장 '있는 건 스킵, 없는 건 추가' — 제목 달라도 같은 날 같은 일정은 하나로
+    def test_skip_similar(self):
+        self.assertTrue(event_hub.add("2030-12-15", "경제지표", "美 11월 PPI(생산자물가)", "세이브 주간", time_kst="22:30"))
+        self.assertFalse(event_hub.add("2030-12-15", "경제지표", "11월 PPI 상승률", "세이브 장전", time_kst="22:30"))
+        self.assertTrue(event_hub.add("2030-12-15", "경제지표", "美 11월 소매판매", "세이브 주간", time_kst="22:30"))   # 다른 지표
+        self.assertTrue(event_hub.add("2030-12-18", "통화정책", "일본 기준금리 결정(BOJ)", "세이브 주간", time_kst="12:00"))
+        self.assertFalse(event_hub.add("2030-12-18", "통화정책", "일본은행 금리 결정", "MTN"))
+        self.assertTrue(event_hub.add("2030-12-16", "통화정책", "연준 보우먼 부의장 발언", "세이브 주간", time_kst="00:00"))
+        self.assertTrue(event_hub.add("2030-12-16", "통화정책", "연준 보우먼 부의장 발언(3)", "세이브 주간", time_kst="23:00"))  # 같은 날 두 번
+        self.assertTrue(event_hub.add("2030-12-17", "실적", "마이크론 실적", "MTN"))
+        self.assertFalse(event_hub.add("2030-12-17", "실적", "마이크론 실적 발표", "세이브 장전", time_kst="06:00", sectors="메모리"))
+        import sqlite3
+        r = sqlite3.connect(money_weather.DB_PATH).execute("SELECT time_kst, sectors FROM events WHERE date='2030-12-17'").fetchall()
+        self.assertEqual(r, [("06:00", "메모리")])                     # 있는 일정은 빈 칸만 채움
+
 if __name__ == "__main__":
     unittest.main()

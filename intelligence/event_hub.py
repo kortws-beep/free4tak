@@ -80,6 +80,15 @@ def add(date, kind, title, source, recurrence="", sectors="", origin="", detail=
         return False
     c = _conn()
     try:
+        # ★ 12-14 대장 "월요일엔 대장 주간 캡처, 화요일부터 세이브 장전·MTN 07시 — 있는 건 스킵, 없는 건 추가":
+        #   제목 글자가 달라도(예: '美 11월 PPI(생산자물가)'·'11월 PPI 상승률') 같은 날 같은 일정이면 새로 안 넣고 빈 칸(시각·분야·설명)만 채움
+        same = _find_same(c, date, title, time_kst)
+        if same:
+            c.execute("UPDATE events SET time_kst=COALESCE(NULLIF(time_kst,''),?), recurrence=COALESCE(NULLIF(recurrence,''),?), "
+                      "sectors=COALESCE(NULLIF(sectors,''),?), detail=COALESCE(NULLIF(detail,''),?), impact=COALESCE(NULLIF(impact,''),?) "
+                      "WHERE rowid=?", (time_kst, recurrence, sectors, detail, impact, same))
+            c.commit()
+            return False
         cur = c.execute("INSERT OR IGNORE INTO events (date, time_kst, kind, title, scope, impact, source, created_at, recurrence, "
                         "sectors, origin, detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (date, time_kst, kind, title, sectors, impact, source,
@@ -528,7 +537,27 @@ ORIGIN_RANK = {"매크로 일정": 0, "규칙": 1, "세이브티커": 2, "MTN": 
 
 def _tokens(title: str) -> set:
     t = title.replace("미국", "美").replace("젠슨 황", "젠슨황").replace("·", " ").replace("(", " ").replace(")", " ")
+    t = t.replace("일본은행", "BOJ 일본").replace("기준금리", "금리").replace("금리결정", "금리")     # ★ 12-14 같은 일정 다른 이름
     return {w for w in re.split(r"[\s,/]+", t) if len(w) >= 2 and w not in STOP}
+
+
+def _find_same(c, date: str, title: str, time_kst: str = ""):
+    """같은 날 이미 있는 비슷한 일정의 rowid(없으면 None). 둘 다 시각이 있고 1시간 넘게 다르면 다른 일정(예: 보우먼 발언 하루 두 번)."""
+    def mins(t):
+        try:
+            h, m = (t or "").split(":")[:2]
+            return int(h) * 60 + int(m)
+        except ValueError:
+            return None
+    for rid, ti, tm in c.execute("SELECT rowid, title, time_kst FROM events WHERE date=?", (date,)):
+        if ti == title:
+            return rid
+        a, b = mins(time_kst), mins(tm)
+        if a is not None and b is not None and abs(a - b) > 60:
+            continue
+        if _same({"title": title}, {"title": ti}):
+            return rid
+    return None
 
 
 def _same(a: dict, b: dict) -> bool:
