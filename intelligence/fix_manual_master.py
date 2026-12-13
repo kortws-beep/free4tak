@@ -22,8 +22,7 @@ MASTER_DB = os.path.join(_BASE, "master_trades.db")
 WINDOW_SEC = 120
 # 봇: (DB 파일, 종목 컬럼, 이름 컬럼 또는 None)
 BOT_DBS = {"daybot": ("daybot_trade_history.db", "code", "stock_name"),
-           "sbot": ("sbot_trade_history.db", "code", "stock_name"),
-           "cbot": ("cbot_trade_history.db", "market", None)}
+           "sbot": ("sbot_trade_history.db", "code", "stock_name")}      # ★ 12-13 은퇴 cbot 뺌(기록 보관 폴더)
 
 
 def _find(name: str) -> str:

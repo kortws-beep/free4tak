@@ -238,7 +238,7 @@ flowchart TB
 | `intelligence/news_sentiment.db` | `news_sentiment(id, date, keyword, title, description, link, pub_date, sentiment, nouns, created_at)` | **R** | `kiki_briefing`(07:30 감성 요약) 및 `!뉴스` 명령 조회. |
 | `intelligence/ai_usage.db` | `calls(ts, feature, model, tin, tout)` | **W** | `common_utils.extract_claude_text()` 및 `news_weather`, `weather_ai`가 기록. *(단, `kiki.AIAssistant.interpret()`는 누락)* |
 | `account_ledger.db` | `fills`, `orders` | **R** | `evening_report.build()`가 16:00 실체결 기준 월간 손익 집계에 사용. |
-| `cbot_trade_history.db`, `lina_bot/sbo2_trades.db` | `trades` | **R (레거시)** | `!c성과` 및 과거 호환 분기(`kiki_data`, `kiki_cmd`). |
+| `cbot_trade_history.db`, `sbo2_trades.db` (★12-13 보관 폴더 — `core/retired.hist()`) | `trades` | **R (지난 성적만)** | `!c성과` 및 과거 호환 분기(`kiki_data`, `kiki_cmd`). |
 | `backtest/data/backtest_data.db` | `daily_flow` | **R (오류/사문화)** | `kiki_briefing._get_foreign_flow_summary()`가 잘못된 경로(`interface/backtest/...`)와 중단된 테이블 참조. |
 
 ### 4.4 JSON · 텍스트 · 설정 · 로그 · 토큰 파일
@@ -255,7 +255,7 @@ flowchart TB
 | `logs/kis_health.log` | **W** | `kis_health.Watch` 장애 시작·5분 경보·복구 이력 기록. |
 | `logs/kiki.log`, `logs/notify_failed.log` | **W** | `kiki.py` 표준 출력(`systemd` append) 및 `Notifier` 최종 전송 실패 백업. |
 | `token_{cano}.dat`, `token_quote.dat` | **R / W** | `KisAPI`를 거칠 때(`cmd_sell`, `is_trading_day`, `kiki_briefing`, `us_intraday_watch`) 토큰 파일 공유. |
-| `cbot_state.json`, `lina_bot/sbo2_state.json` | **R / W (레거시)** | `kiki_cmd`, `kiki_data`, `weather_board.layer_coin`, `_sync_watchlist_to_state` 잔존 참조. |
+| ~~`cbot_state.json`, `lina_bot/sbo2_state.json`~~ (★12-13 보관 폴더로 — 키키는 더 안 읽음, 날씨판 공포탐욕은 alternative.me 직접) | **없음** | `kiki_cmd`, `kiki_data`, `weather_board.layer_coin`, `_sync_watchlist_to_state` 잔존 참조. |
 
 ---
 

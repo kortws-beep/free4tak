@@ -15,8 +15,11 @@ import sqlite3
 import datetime
 
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import sys as _sys
+if os.path.join(_BASE, "core") not in _sys.path:
+    _sys.path.insert(0, os.path.join(_BASE, "core"))
 DBS = {"sbot": os.path.join(_BASE, "sbot_trade_history.db"), "daybot": os.path.join(_BASE, "daybot_trade_history.db"),
-       "cbot": os.path.join(_BASE, "cbot_trade_history.db"),
+       "cbot": __import__("retired").hist("cbot_trade_history.db"),       # ★ 12-13 은퇴 — 보관 폴더(지난 성적)
        "lina": os.path.join(_BASE, "lina_bot", "three_month_leader_log.db")}
 BOTS = {"sbot": "🤖 sbot", "daybot": "⚡ daybot", "cbot": "🪙 cbot", "lina": "🌸 리나"}
 SBOT_TAGS = {"expert": "NEW 관심그룹", "sub": "SUB 고정석", "s7": "S7 대형주 급락", "trend": "추세(예전 소스)", "수동": "대장 수동"}

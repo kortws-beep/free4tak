@@ -21,7 +21,7 @@ import buy_feature_analysis as bfa  # noqa: E402
 
 BASE = bfa.BASE
 DAY_DB = os.path.join(BASE, "daybot_trade_history.db")
-SBO2_DB = os.path.join(BASE, "lina_bot", "sbo2_trades.db")
+SBO2_DB = bfa.SOURCES["sbo2"][0]          # ★ 12-13 보관 폴더(core/retired.hist)
 MASTER = os.path.join(BASE, "lina_bot", "kr_theme_finance.db")
 # daybot이 이미 거르는 이유(이 종목들은 봇 규칙상 어차피 안 삼) — 필터 효과는 '봇이 살 수 있었던' 후보 안에서 봐야 함
 DAY_QUALITY_SKIPS = ("등락률범위밖", "호가비율미달", "시총미달", "섹터밖", "자사주:")

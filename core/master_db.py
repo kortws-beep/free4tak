@@ -330,8 +330,7 @@ def sync_positions_from_state(db_path: str = MASTER_DB):
         from common_utils import read_state
 
         bot_state_map = {
-            "sbot": ("sbot_state.json", "positions_detail"),
-            "cbot": ("cbot_state.json", "positions_detail"),
+            "sbot": ("sbot_state.json", "positions_detail"),     # ★ 12-13 은퇴 cbot 뺌(상태 파일 보관)
         }
         synced = 0
         for bot_type, (fname, pos_key) in bot_state_map.items():

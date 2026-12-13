@@ -8,13 +8,11 @@ evening_report.py — 저녁 봇 성적표 (2026-10-12)
   · 시장 국면(내일 매수가 절반인지)
   · 봇별 오늘 매도 건수·승패·손절 수·실현손익, 지금 보유 수, 이번 달 누적
     (master_trades.db — 세 봇이 매도할 때마다 기록, cbot은 오늘 0시부터)
-  · cbot 눌림목 주머니(보유·오늘 청산)
   · 일손실 한도 대비 오늘 손익, 세 봇 합산 자동중단 상태, 이상 징후(멈춤 등)
 실행:  python intelligence/evening_report.py [YYYY-MM-DD]
 """
 import os
 import sys
-import json
 import sqlite3
 import datetime
 
@@ -98,47 +96,7 @@ def open_positions(db: str = MASTER_DB) -> dict:
     return out
 
 
-def dip_status(date: str) -> dict:
-    """cbot 눌림목 주머니 — 보유(상태파일), 오늘 청산(dip_trades)."""
-    held = []
-    sp = _find("cbot_state.json")
-    if sp:
-        try:
-            with open(sp, encoding="utf-8") as f:
-                dip = (json.load(f) or {}).get("dip") or {}
-            held = [m.replace("KRW-", "") for m, st in dip.items() if isinstance(st, dict) and st.get("held")]
-        except (OSError, ValueError):
-            pass
-    closed = _q(_find("cbot_trade_history.db"),
-                "SELECT market, profit_rate, profit_krw, sell_reason FROM dip_trades WHERE date(sell_time)=?", date)
-    return {"held": held, "closed": closed}
-
-
-def dip_month(date: str) -> tuple:
-    """★ 2026-10-29 대장 — 눌림목 주머니 청산(10-29 ETH·XRP·SOL 기한청산 -5.2만)이 이달 성과에 안 들어갔음 → (이달 합계, 건수)."""
-    rows = _q(_find("cbot_trade_history.db"), "SELECT SUM(profit_krw), COUNT(*) FROM dip_trades "
-              "WHERE date(sell_time) BETWEEN ? AND ?", date[:8] + "01", date)
-    s, n = rows[0] if rows else (0, 0)
-    return (s or 0.0, n or 0)
-
-
-def cbot_paused(date: str = None) -> str:
-    """cbot 멈춤 상태 한 줄. ★ 10-13: cbot은 한도에 걸리면 멈췄다가 4시간 시장점검 뒤 재개할 수
-    있어(그 뒤엔 한도 절반만 더) — 재개됐으면 그렇다고 알려줌(예전엔 '오늘 멈춤'으로 오해)."""
-    date = date or datetime.date.today().isoformat()
-    sp = _find("cbot_state.json")
-    if not sp:
-        return ""
-    try:
-        with open(sp, encoding="utf-8") as f:
-            st = json.load(f) or {}
-    except (OSError, ValueError):
-        return ""
-    if not st.get("paused"):
-        if st.get("loss_base_date") == date and st.get("loss_base"):
-            return "일손실 한도로 멈췄다가 시장점검 뒤 재개(오늘 한도 절반 더 잃으면 다시 멈춤)"
-        return ""
-    return "일손실 한도로 멈춤(4시간 점검 중)" if st.get("pause_reason") == "loss_limit" else "수동 일시중단 중"
+# ★ 12-13 은퇴 2단계 — cbot 눌림목 주머니(dip_status·dip_month)·멈춤 한 줄(cbot_paused) 뺌: 12-06 cbot 접은 뒤 아무도 안 부름(git 기록에 있음)
 
 
 def _won(x: float) -> str:

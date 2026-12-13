@@ -585,10 +585,10 @@ class MultiPerformanceAnalyzer:
     #   os.path.exists 체크로 자동 스킵되고 있었지만 정리 차원에서 함께 제거.
     DB_MAP = {
         "sbot": "sbot_trade_history.db",
-        "cbot": "cbot_trade_history.db",
+        "cbot": __import__("retired").hist("cbot_trade_history.db"),        # ★ 12-13 은퇴 — 보관 폴더(지난 성적)
         # ★ 2026-08-30: sbo2가 통째로 빠져 있었음 — 현재 가장 활발히
         #   거래하는 봇인데도 !성과상세에 집계가 안 되고 있었음.
-        "sbo2": "lina_bot/sbo2_trades.db",
+        "sbo2": __import__("retired").hist("lina_bot/sbo2_trades.db"),      # ★ 12-13 은퇴 — 보관 폴더
         # ★ 2026-10-06: daybot(현역 단타봇)이 빠져있어 !성과상세에 안 나왔음
         "daybot": "daybot_trade_history.db",
     }

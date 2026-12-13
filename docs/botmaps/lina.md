@@ -202,7 +202,7 @@ flowchart TB
 | `lina_bot/lina_archive.db` | `messages`(리나 채널 전송 이력), `quotes_1m`(`isee5` 1분봉) | **W:** `lina_bot` |
 | `lina_bot/finance.db` | `finance_ledger(id, date, type, item, amount)` | **R/W:** `lina_bot` 개인 가계부 |
 | `lina_bot/us_kr_mapping.db` | `us_kr_mapping(id, us_ticker, us_name, kr_name, reason, is_static, updated_at)` | **R/W:** `lina_bot` (`!맵핑`, `quant_analyzer`) |
-| `lina_bot/sbo2_trades.db` | `sbo2_candidates` (09-28 중단, 보관용) | **R:** `data_check.py` |
+| ~~`lina_bot/sbo2_trades.db`~~ → 보관 폴더(12-13) | `sbo2_candidates` (09-28 중단, 보관용) | **R:** `backtest/buy_feature_analysis`(`core/retired.hist`) |
 | `intelligence/morning_picks_history.db` | `picks(date PK, rubber_n, semi_good, ..., shield_avg, ai_avg, data)` | **W:** `morning_picks` / **R:** `morning_picks.mark_new` |
 | `intelligence/low_pbr_watch.db` | `picks(week, code, name, pbr, mcap_eok, op)`, `daily(date, code, close, pbr)`, `returns(acptno PK, ...)` | **W:** `low_pbr_watch` (`16:40`) / **R:** `dashboard:/api/lowpbr_live`, `!저PBR` |
 | `intelligence/mk_cards.db` | `cards(date, channel, stock, code, kind, buy, target, stop, expert, first_seen, last_seen, frames, raw, created_at)` | **W:** `mk_cards` (`07:50`+종일) / **R:** `/picks`, `/api/mk_cards`, `guest_dashboard` |

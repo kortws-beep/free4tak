@@ -28,14 +28,12 @@ from common_utils import now_kst, extract_claude_text
 try:
     from kiki_data import get_today_realized_all
 except Exception:
-    def get_today_realized_all(): return {'sbot':0,'sbo2':0,'cbot':0}
+    def get_today_realized_all(): return {'sbot':0,'daybot':0}
 # ★ read_state/write_state — 봇 이름 기반 래퍼
 # kiki.py on_ready에서 주입받거나 자체 구현 사용
 import os as _os2
 _BOT_STATE_FILES = {
-    "sbot":   "sbot_state.json",
-    "sbo2":   "lina_bot/sbo2_state.json",
-    "cbot":   "cbot_state.json",
+    "sbot":   "sbot_state.json",          # ★ 12-13 은퇴 sbo2·cbot 상태 파일은 보관 폴더로
     # ★ 2026-10-03 — daybot이 빠져있어서 !daybot매도의 pending_cmd가
     #   어디에도 안 써지고 조용히 사라지던 버그(kiki.py의 별도
     #   BOT_STATE_FILES엔 daybot이 있었지만, read_state/write_state/
@@ -77,8 +75,7 @@ def update_state(bot: str = "sbot", **kwargs):
 _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOT_STATE_FILES = {
     "sbot": os.path.join(_base, "sbot_state.json"),
-    "sbo2": os.path.join(_base, "lina_bot", "sbo2_state.json"),
-    "cbot": os.path.join(_base, "cbot_state.json"),
+    "daybot": os.path.join(_base, "daybot_state.json"),
 }
 
 # kiki.py에서 주입받는 전역 변수
@@ -399,8 +396,6 @@ def _get_foreign_flow_summary() -> str:
 def _build_briefing_msg() -> str:
     """모닝 브리핑 메시지 생성"""
     now    = now_kst()
-    cbot_state  = read_state("cbot")
-    cbot_status = cbot_state.get("last_status", {})
 
     # ★ 날짜 명시로 최신 데이터 강제
     today_date = now.strftime("%Y-%m-%d")
@@ -551,14 +546,7 @@ def _build_briefing_msg() -> str:
     sbot_paused2 = "⏸️" if sbot_state2.get("paused") else "▶️"
     msg += (f"\n📊 스윙봇: {sbot_paused2} | 포지션:{sbot_pos2}개"
             f"{f' | 평가손익:{sbot_profit2:+,}원' if sbot_profit2 else ''}\n")
-    # ★ sbo2 추가
-    sbo2_state  = read_state("sbo2")
-    sbo2_status = sbo2_state.get("last_status", {})
-    sbo2_pos    = sbo2_status.get("positions", 0)
-    sbo2_profit = sbo2_status.get("total_profit", 0)
-    sbo2_paused = "⏸️" if sbo2_state.get("paused") else "▶️"
-    msg += (f"\n📊 스윙봇2: {sbo2_paused} | 포지션:{sbo2_pos}개"
-            f"{f' | 평가손익:{sbo2_profit:+,}원' if sbo2_profit else ''}\n")
+    # ★ 12-13 은퇴 sbo2 줄 뺌(09-29 sbot에 통합 — 옛 상태 파일이 포지션 6개를 계속 보여 주고 있었음)
     # ★ 12-06 cbot 접음 — 코인봇 줄 뺌
 
 
@@ -663,8 +651,6 @@ def _build_briefing_msg() -> str:
 def _build_evening_briefing_msg() -> str:
     """저녁 브리핑 메시지 생성"""
     now    = now_kst()
-    cbot_state  = read_state("cbot")
-    cbot_status = cbot_state.get("last_status", {})
 
     today_date = now.strftime("%Y-%m-%d")
     searches = [

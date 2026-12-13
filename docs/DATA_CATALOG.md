@@ -35,7 +35,7 @@
 | `daybot_trade_history.db` · trades / candidate_log | daybot 매매(9-30~), 후보(10-06~, 호가·시세 원본 포함) | `core/daybot_db.py` | buy_tag, source_tier, skip_reason | 🔒 |
 | `account_ledger.db` · fills / orders | daybot·sbot 계좌 **모든 체결**(증권사 원본 TTTC0081R, 26-09-07~) + 주체(봇·리나·대장), 리나 주문 기록 | `core/account_ledger.py`(리나 20분 동기화) | actor, why, odno | 🔒 |
 | `intelligence/anchor_pairs.json` | ⚓ 미국 닻별 1년 데이터상 같이 움직인 한국 종목(통계 동반, 🌀 고베타 표시용) | `backtest/anchor_check.py --extras`(리나 토 07:30) | date | 🔁 다시 계산 가능 |
-| `cbot_trade_history.db` · trades / dip_trades / candidate_log | 코인 매매, 눌림목 주머니, **후보(11-28~)** — 기술 조건 통과해 AI 점수 받은 코인 전부(가격·AI 원점수·최종·임계치·공포탐욕·BTC·펀딩·RSI·거래량·결정) | cbot | decision = buy·buy_fail·ai_low·avoid·no_cash | 🔒 |
+| ~~`cbot_trade_history.db`~~ → `~/k-bot/archive_retired_bots_20261206/data/` (12-13 보관) · trades / dip_trades / candidate_log | 코인 매매, 눌림목 주머니, **후보(11-28~)** — 기술 조건 통과해 AI 점수 받은 코인 전부(가격·AI 원점수·최종·임계치·공포탐욕·BTC·펀딩·RSI·거래량·결정) | cbot | decision = buy·buy_fail·ai_low·avoid·no_cash | 🔒 |
 | `lina_bot/three_month_leader_log.db` · manual_watch_log | 리나등록(대장 수동 종목) 익절·해제 이벤트 | lina_bot | event | 🔒 |
 | 상태 파일 `*_state.json` | 봇의 현재 상태(보유·일시정지·명령 IPC) | 각 봇(`common_utils` 잠금) | — | 운영용, 기록 아님 |
 
@@ -138,7 +138,7 @@
 
 | 파일 | 내용 | 언제 | 보존 |
 |---|---|---|---|
-| `coin_price_ticks.db` | 업비트 시세 틱(8-18~). 급락 감지 백테스트용 | cbot 상시 | 🔒 |
+| `coin_price_ticks.db` → `~/k-bot/archive_retired_bots_20261206/data/` (12-13 보관, 605MB) | 업비트 시세 틱(8-18~12-05). 급락 감지 백테스트용 | 수집 끝(cbot 12-06 접음) | 🔒 |
 | `backtestc/coin_backtest.db`, `coin_daily.db` | 코인 봉 | cron 09:05 `update_coin_data.py` | 🔁 |
 | `backtestc/coin_global.db` | 펀딩비·미결제약정·롱숏·김프 | cron 09:10 `coin_global.py` | 펀딩비 🔁, 나머지 🔒 |
 | `intelligence/coin_telegram_events.db` | 코인 텔레그램(중단됨) | — | ⏸️ |
@@ -152,7 +152,7 @@
 | 파일 | 마지막 기록 | 멈춘 이유 |
 |---|---|---|
 | `intelligence/telegram_events.db` | 10-03 | 텔레그램 계정 탈취 뒤 코드를 제거함 |
-| `lina_bot/sbo2_trades.db` | 09-28 | sbot에 통합됨. 스윙 후보 검증에 계속 쓴다. |
+| `lina_bot/sbo2_trades.db` → `~/k-bot/archive_retired_bots_20261206/data/` (12-13 보관) | 09-28 | sbot에 통합됨. 스윙 후보 검증(buy_feature_analysis)은 `core/retired.hist()`로 계속 읽음. |
 | `lina_bot/kiwoom_pool_history.db` | 10-08 | 키움 풀 추적 종료 |
 | `backtest/data/backtest_data.db` · daily_flow | 06-12 | 종목 수급은 kr_stock_daily_data가 대신함 |
 | 루트 `sector_monitor.db` | 5월 | 옛 경로. 지금은 intelligence/ 아래 파일을 쓴다. |

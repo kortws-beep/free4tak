@@ -164,8 +164,6 @@ ALLOWED_USER_IDS = {
 
 # DB 파일
 SBOT_HIST_DB   = "sbot_trade_history.db"
-SBO2_HIST_DB   = os.path.join("lina_bot", "sbo2_trades.db")
-CBOT_HIST_DB   = "cbot_trade_history.db"
 DAYBOT_HIST_DB = "daybot_trade_history.db"
 AI_CACHE_DB   = "ai_cache.db"
 
@@ -176,8 +174,6 @@ CHAT_HISTORY_MAX  = 20
 # 봇 상태 파일
 BOT_STATE_FILES = {
     "sbot": "sbot_state.json",
-    "sbo2": os.path.join("lina_bot", "sbo2_state.json"),
-    "cbot": "cbot_state.json",
     "daybot": "daybot_state.json",
 }
 
@@ -527,19 +523,6 @@ class AIAssistant:
         #   라는 글자 그대로가 AI 컨텍스트에 들어가고 있었음
         sector_info    = ", ".join(active_sectors) if active_sectors else "없음"
 
-        # 코인봇
-        cbot_state  = read_state("cbot")
-        cbot_status = cbot_state.get("last_status") or {}
-        cbot_positions = cbot_state.get("positions", {})
-        cbot_pos_str = ""
-        if cbot_positions:
-            clines = []
-            for mkt, pos in list(cbot_positions.items())[:3]:
-                rate = pos.get("rate", 0)
-                e    = "📈" if rate >= 0 else "📉"
-                clines.append(f"  {e} {mkt.replace('KRW-','')}:{rate:+.1f}%")
-            cbot_pos_str = " | " + " ".join(clines)
-
         # 스윙봇
         sbot_state  = read_state("sbot")
         sbot_status = sbot_state.get("last_status") or {}
@@ -562,8 +545,6 @@ class AIAssistant:
             f"{day_names.get(c, c)}({c})" for c in list(day_positions)[:5])) if day_positions else ""
         sbot_paused   = "🔴일시중단" if sbot_state.get("paused") else "🟢실행중"
         sbot_pos_cnt  = sbot_status.get("positions", 0)
-        cbot_paused   = "🔴일시중단" if cbot_state.get("paused") else "🟢실행중"
-        cbot_krw      = cbot_status.get("krw", 0)
 
         system = f"""너의 이름은 키키야. 꼬리 두 달린 여우정령, 장난스런 여동생 스타일의 만능 AI 비서야.
 지금: {now}
@@ -1208,9 +1189,7 @@ async def on_ready():
         active = get_active_bots()
         active_names = [a[0] for a in active]
         bot_status_line = []
-        if "sbo2" in active_names: bot_status_line.append("📊 스윙2")
         if "sbot" in active_names: bot_status_line.append("📊 스윙")
-        if "cbot" in active_names: bot_status_line.append("🪙 코인")
         if "daybot" in active_names: bot_status_line.append("⚡ 단타")
         bots_str = " | ".join(bot_status_line) if bot_status_line else "감지된 봇 없음"
 
@@ -1514,19 +1493,7 @@ async def status_listener():
                     )
                 last_swing_profit = sprofit
 
-            # 코인봇
-            cstate  = read_state("cbot")
-            cstatus = cstate.get("last_status")
-            if cstatus:
-                cprofit = cstatus.get("total_profit", 0)
-                if (last_coin_profit is not None
-                        and abs(cprofit - last_coin_profit) > 3000):
-                    diff = cprofit - last_coin_profit
-                    await ch.send(
-                        f"🪙 [코인] 손익 변동: {last_coin_profit:+,}원 → "
-                        f"{cprofit:+,}원 ({diff:+,}원)"
-                    )
-                last_coin_profit = cprofit
+            # ★ 12-13 코인봇 손익 변동 감시 뺌(cbot 12-06 접음, 상태 파일 보관)
 
         except Exception as e:
             print(f"⚠️ status_listener 예외: {e}")   # ★ 11-13 (리뷰 5번) 조용히 삼키지 않고 로그는 남김

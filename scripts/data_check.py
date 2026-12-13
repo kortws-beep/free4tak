@@ -28,8 +28,6 @@ CATALOG = [
     ("intelligence/ai_usage.db", "calls", "ts", 3, "AI 호출 토큰 계량기(기능·모델·입출력 토큰, 12-08~)"),
     ("intelligence/us_intraday.db", "ticks", "ts", 3, "우리 장중 미국(QQQ·SMH·NQ)·아시아·한국 1분 기록(12-07~)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
-    ("cbot_trade_history.db", "trades", "buy_time", None, "cbot 매매(12-06 접음)"),
-    ("cbot_trade_history.db", "candidate_log", "ts", None, "cbot 후보(12-06 접음)"),
     # ── 리나 관찰·시장 ──
     ("lina_bot/three_month_leader_log.db", "leader_obs", "date", 5, "주도주검색식3 파이썬판 통과/탈락"),
     ("lina_bot/three_month_leader_log.db", "danta_obs", "date", 5, "단타000 파이썬판"),
@@ -82,11 +80,9 @@ CATALOG = [
     ("intelligence/money_weather.db", "sector_board", "date", 5, "분야 날씨 기록(관찰)"),
     ("intelligence/money_weather.db", "news_board", "date", 5, "뉴스 층(1차 전일12~07시·2차 07~11:30, Claude 판단·출처)"),
     # ── 코인 ──
-    ("coin_price_ticks.db", "price_ticks", "ts", None, "코인 시세 틱(cbot — 12-06 접음)"),
     ("backtestc/coin_backtest.db", "daily_ohlcv", "date", None, "코인 봉(12-06 cbot 접음)"),
     ("backtestc/coin_global.db", "funding", "ts", None, "펀딩비·김프 등 해외 지표(12-06 cbot 접음)"),
-    # ── 의도적으로 멈춘 자료(참고) ──
-    ("lina_bot/sbo2_trades.db", "sbo2_candidates", "scan_date", None, "sbo2 후보(09-28 sbot에 통합되며 종료)"),
+    # ── 의도적으로 멈춘 자료(참고) ── ★ 12-13 cbot·sbo2 DB는 보관 폴더(~/k-bot/archive_retired_bots_20261206/data)로 — 여기서 뺌
     ("lina_bot/kiwoom_pool_history.db", "kiwoom_pool_log", "scan_date", None, "키움 풀 추적(10-08 종료)"),
     ("backtest/data/backtest_data.db", "daily_flow", "date", None, "종목 수급(06-12 종료 — kr_stock_daily_data가 대신)"),
 ]

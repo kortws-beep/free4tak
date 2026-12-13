@@ -7,7 +7,7 @@ money_weather.py가 쌓는 재료로 '오늘 아침 날씨'를 정한다. 아직
   1층 글로벌(미국장 마감 기준, 한국 아침에 이미 확정된 것만) — 반도체 5일·나스닥 1일·VIX 수준·VIX 급등·미국 10년 금리 5일·
        달러 5일·비트코인 5일
   2층 한국 주식 — 국면(20일선 위 비율)·외국인 현물 연속성(대장: 약 4일)·외국인 선물 방향·코스피 20일 고점 대비
-  2층 코인 — 공포탐욕지수(cbot 상태)·비트코인 20일선 위/아래
+  2층 코인 — 공포탐욕지수(★ 12-13 alternative.me 직접 — cbot 접은 뒤 상태 파일 값이 9에 멈춰 있었음)·비트코인 20일선 위/아래
 태세: 점수 합으로 🟢공격 / 🟡보통 / 🟠방어 / 🔴쉼. 기준값은 검증(validate)으로 다듬음 — 5년 백테스트는 1층만 가능
 (2층 재료는 국면 07-14~·수급 25-08~라 짧음).
 실행: venv/bin/python intelligence/weather_board.py            (오늘 날씨판)
@@ -23,7 +23,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _BASE = os.path.dirname(_HERE)
 MW_DB = os.path.join(_HERE, "money_weather.db")
 LEADER_DB = os.path.join(_BASE, "lina_bot", "three_month_leader_log.db")
-CBOT_STATE = os.path.join(_BASE, "cbot_state.json")
+FNG_URL = "https://api.alternative.me/fng/?limit=1"      # 코인 공포탐욕지수(무료·키 없음)
 
 STATES = [(3, "🟢 공격"), (0, "🟡 보통"), (-3, "🟠 방어"), (-99, "🔴 쉼")]   # 점수 ≥ 기준이면 그 태세(위에서부터)
 
@@ -127,15 +127,22 @@ def layer_kr(day: str) -> tuple:
     return sum(i[1] for i in items), items
 
 
+def fear_greed(fetch=None):
+    """코인 공포탐욕지수(0~100) — alternative.me. 실패하면 None(코인 층은 비트코인 20일선만)."""
+    try:
+        if fetch is None:
+            import requests
+            fetch = lambda: requests.get(FNG_URL, timeout=8).json()       # noqa: E731
+        return int(fetch()["data"][0]["value"])
+    except Exception:
+        return None
+
+
 def layer_coin(day: str, conn=None) -> tuple:
     items = []
-    try:
-        st = json.load(open(CBOT_STATE, encoding="utf-8")).get("last_status") or {}
-        fg = st.get("fear_greed")
-        if fg is not None:
-            items.append(("공포탐욕지수", 1 if fg > 55 else (-1 if fg < 20 else 0), f"{fg} (cbot 현재값)"))
-    except Exception:
-        pass
+    fg = fear_greed()
+    if fg is not None:
+        items.append(("공포탐욕지수", 1 if fg > 55 else (-1 if fg < 20 else 0), f"{fg} (alternative.me)"))
     own = conn is None
     conn = conn or sqlite3.connect(MW_DB, timeout=10)
     try:

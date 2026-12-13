@@ -33,14 +33,15 @@ from common_utils import update_state as _update_state_atomic
 # DB 경로 상수
 _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SBOT_HIST_DB   = os.path.join(_base, "sbot_trade_history.db")
-SBO2_HIST_DB   = os.path.join(_base, "lina_bot", "sbo2_trades.db")
-CBOT_HIST_DB   = os.path.join(_base, "cbot_trade_history.db")
+# ★ 12-13 은퇴 2단계 — cbot·sbo2 기록은 보관 폴더(core/retired.py), 지난 성적(!c성과) 볼 때만 읽음
+from retired import hist as _retired_hist
+SBO2_HIST_DB   = _retired_hist("lina_bot/sbo2_trades.db")
+CBOT_HIST_DB   = _retired_hist("cbot_trade_history.db")
 DAYBOT_HIST_DB = os.path.join(_base, "daybot_trade_history.db")
 
 BOT_STATE_FILES = {
     "sbot": "sbot_state.json",
-    "sbo2": os.path.join("lina_bot", "sbo2_state.json"),
-    "cbot": "cbot_state.json",
+    # ★ 12-13 은퇴 2단계 — sbo2·cbot 상태 파일은 보관 폴더로(살아 있는 봇만 — read_state('cbot')은 빈 값)
     "daybot": "daybot_state.json",
 }
 
@@ -160,13 +161,9 @@ def get_today_realized_all() -> dict:
     전혀 안 잡혔음 — 추가(daybot DB도 trades/buy_price/sell_price/qty/sell_time)."""
     import sqlite3, datetime
     today  = datetime.date.today().strftime("%Y-%m-%d")
-    result = {"sbot": 0, "sbo2": 0, "cbot": 0, "daybot": 0}
+    result = {"sbot": 0, "daybot": 0}           # ★ 12-13 은퇴 sbo2·cbot 뺌(오늘 실현손익은 늘 0)
     dbs    = {
         "sbot": (os.path.join(_base, "sbot_trade_history.db"), "trades",
-                 "buy_price", "sell_price", "qty", "sell_time"),
-        "sbo2": (os.path.join(_base, "lina_bot", "sbo2_trades.db"), "sbo2_trades",
-                 "buy_price", "sell_price", "qty", "sell_time"),
-        "cbot": (os.path.join(_base, "cbot_trade_history.db"), "trades",
                  "buy_price", "sell_price", "qty", "sell_time"),
         "daybot": (DAYBOT_HIST_DB, "trades",
                    "buy_price", "sell_price", "qty", "sell_time"),

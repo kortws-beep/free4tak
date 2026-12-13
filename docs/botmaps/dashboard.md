@@ -156,7 +156,7 @@ flowchart TB
   - `lina_bot/three_month_leader_log.db` (**R/W** — `/lina` 전량매도·해제 시 `manual_watch_log` **W**; `market_regime`, `market_investor`, `market_index`, `sector_obs` **R**)
   - `intelligence/sector_monitor.db` (`sector_flow` **R**), `intelligence/money_weather.db` (`board_daily`, `news_board`, `events` **R**), `intelligence/mk_cards.db` (`cards` **R**), `intelligence/low_pbr_watch.db` (`picks`, `daily`, `returns` **R**)
   - `lina_bot/kr_theme_finance.db` (`kr_stock_daily_data`, `kr_stock_master` **R**)
-  - `sbot_trade_history.db`, `daybot_trade_history.db`, `cbot_trade_history.db` (`/engines` **R**)
+  - `sbot_trade_history.db`, `daybot_trade_history.db`, `cbot_trade_history.db`(★12-13 보관 폴더, `core/retired.hist()`) (`/engines` **R**)
 - **JSON · 텍스트 · 문서:**
   - `lina_bot/manual_watch_state.json` (**R/W** — `/lina` 전량매도/해제, `/map` 내 종목 표시)
   - `guest_ips.txt` (**R** — `:5100` 허용 IP 검증; 쓰기는 키키 `!손님ip`)
@@ -253,6 +253,6 @@ flowchart TD
    - `daybot.md:4`, `sbot.md:4` 문서엔 여전히 옛 주소 `/botmap`으로 적혀 있고, `bot_maps.py:13-385` 안의 `daybot`/`sbot` `MAPS`·`PARTS`·`STORY` dict는 `.md` 파일 우선 분기(`438-441줄`)에 가려 미사용 레거시로 남아 있어요.
 
 6. **기타 경미한 잔재 (`weather_view.py`, `engine_board.py`, `calendar_view.py`, `discord_feed.py`)**
-   - `weather_view.py:78, 82, 113` 및 `weather_board.py:26, 130-149`에 `coin` API 필드/`cbot_state.json` 읽기 잔재가 남아 있어요.
+   - ✅(12-13 — `weather_board`는 cbot_state.json 대신 alternative.me 공포탐욕 직접) `weather_view.py:78, 82, 113` 및 `weather_board.py:26, 130-149`에 `coin` API 필드/`cbot_state.json` 읽기 잔재가 남아 있어요.
    - `engine_board.py:2, 19-21, 71-76` docstring이 아직 `/bots 세 번째 탭`으로 적혀 있고, `month` 조회 시 `cbot` 과거 매도 내역을 함께 집계해요.
    - `calendar_view.py`는 `event_hub.calendar_data()`가 내려주는 `origin` 필드를 UI에 표시하지 않고, `discord_feed.py:8, 37`엔 산야 옛 설명과 코인 키워드(`비트 24시간|펀딩`)가 남아 있어요.

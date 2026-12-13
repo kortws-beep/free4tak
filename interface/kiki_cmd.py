@@ -133,7 +133,7 @@ _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # ★ 2026-10-06: TRADE_HIST_DB(trade_history.db)는 폐기된 nbot의 DB라
 #   !분석오늘/!분석이번주가 몇 달째 "매매 없음"만 보여줬음 — 현역 봇 DB로 교체.
 SBOT_HIST_DB   = os.path.join(_base, "sbot_trade_history.db")
-CBOT_HIST_DB   = os.path.join(_base, "cbot_trade_history.db")
+CBOT_HIST_DB   = __import__("retired").hist("cbot_trade_history.db")   # ★ 12-13 보관 폴더(지난 성적용)
 DAYBOT_HIST_DB = os.path.join(_base, "daybot_trade_history.db")
 ANALYSIS_DBS   = {"daybot": DAYBOT_HIST_DB, "sbot": SBOT_HIST_DB}
 # !분석 종목코드 — sbot의 AI 채점 캐시(core/sbot_analyzer.py와 같은 후보 경로/테이블)

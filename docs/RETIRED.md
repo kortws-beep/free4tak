@@ -10,8 +10,8 @@
 
 | 봇 | 무엇이었나 | 운영 기간 | 성적(자체 장부) | 왜 접었나 | 코드·자료 위치 |
 |---|---|---|---|---|---|
-| **sbo2** (스윙봇2) | 한투 두 번째 스윙 계좌. VCP·키움 주도주 풀·유튜브·모멘텀 등 6슬롯 | 2026-06 ~ 09-22 | 223건 · **-170.8만** · 승률 25.6% (`lina_bot/sbo2_trades.db`) | 09-29 sbot×sbo2 통합(대장 결정) — 계좌는 daybot이 이어받음. 80점 미만 전손실 패턴(09-12 백테스트) | 코드 `~/k-bot/archive_retired_bots_20261206/`(lina_bot/sbo2.py 등) · git `a8154af` 직전 커밋에 원본 · 상태 `lina_bot/sbo2_state.json`(옛 보유 6종목 기록 남음 — 실계좌 아님) |
-| **cbot** (코인봇) | 업비트 코인 스윙 — 급락 감지(ATR 10분 창)·정체 교체·눌림목 sleeve·공포탐욕 야간 규칙 | 2026-05-11 ~ 12-05 | 311건 · **-10.8만** · 승률 55% (`cbot_trade_history.db`) — 대장 12-05 판단 때 기준 '7개월 -27만'(수수료·수동 포함) | 12-05 대장 "접고 주식 집중" — 하락장 구조적 손실, 펀딩비·급락반등 대체안도 6년 검증서 기각(11-12) | 코드 `~/k-bot/archive_retired_bots_20261206/`(bots/cbot.py · core/coin_dip_sleeve.py · coin_market_context.py · kiki_upbit_watch.py · 백테스트 10개) · git `a8154af` 직전 · 틱 `coin_price_ticks.db` |
+| **sbo2** (스윙봇2) | 한투 두 번째 스윙 계좌. VCP·키움 주도주 풀·유튜브·모멘텀 등 6슬롯 | 2026-06 ~ 09-22 | 223건 · **-170.8만** · 승률 25.6% (`~/k-bot/archive_retired_bots_20261206/data/sbo2_trades.db`) | 09-29 sbot×sbo2 통합(대장 결정) — 계좌는 daybot이 이어받음. 80점 미만 전손실 패턴(09-12 백테스트) | 코드 `~/k-bot/archive_retired_bots_20261206/`(lina_bot/sbo2.py 등) · git `a8154af` 직전 커밋에 원본 · 상태 `~/k-bot/archive_retired_bots_20261206/data/sbo2_state.json`(옛 보유 6종목 기록 — 실계좌 아님) |
+| **cbot** (코인봇) | 업비트 코인 스윙 — 급락 감지(ATR 10분 창)·정체 교체·눌림목 sleeve·공포탐욕 야간 규칙 | 2026-05-11 ~ 12-05 | 311건 · **-10.8만** · 승률 55% (`~/k-bot/archive_retired_bots_20261206/data/cbot_trade_history.db`) — 대장 12-05 판단 때 기준 '7개월 -27만'(수수료·수동 포함) | 12-05 대장 "접고 주식 집중" — 하락장 구조적 손실, 펀딩비·급락반등 대체안도 6년 검증서 기각(11-12) | 코드 `~/k-bot/archive_retired_bots_20261206/`(bots/cbot.py · core/coin_dip_sleeve.py · coin_market_context.py · kiki_upbit_watch.py · 백테스트 10개) · git `a8154af` 직전 · 틱 `~/k-bot/archive_retired_bots_20261206/data/coin_price_ticks.db`(605MB) |
 | **nbot** | 초기 단타·스윙 봇(키움+AI 점수) | 2026-05 ~ 06-11 | 294건 · **-118.1만** · 승률 48.3% (통합 장부) | 06-11 프로젝트 정리 때 폐기 — sbot·sbo2로 대체 | git `e002b8d`(프로젝트 정리 — nbot 폐기) 직전 · `~/k-bot/stock_bot/archive/` |
 | **ebot** | (초기 실험 봇 — 자세한 기록 없음) | ~2026-05 | `archive/ebot_trade_history.db` | nbot과 같이 정리 | `archive/` |
 
@@ -44,4 +44,6 @@
 
 - 저장소: `bot.sh` 워치독·KNOWN에서 sbo2·cbot 뺌 · `deploy/RESTORE.md` 업비트 IP·cbot 줄 정리 · `deploy/sudoers-yeongam9` cbot 줄 뺌 · 키키 서비스 사본 `After=` nbot → sbot·daybot · 키키 `!h`·관심 HTS 동기화가 sbo2를 안 건드림 · 도움말 sbo2·코인 줄 정리.
 - ✅ 대장 sudo(12-12 완료·확인): /etc의 sbo2·cbot 서비스·워치독 타이머·`yeongam9.target` 삭제 · sudoers(cbot 줄 없음)·키키 서비스 사본 설치 · `watchdog_sbo2.sh`·`watchdog_cbot.sh` → `~/k-bot/archive_retired_bots_20261206/root_scripts/`.
-- 일부러 남긴 것: `lina_bot/sbo2_state.json`·`sbo2_trades.db`·`cbot_state.json`·`cbot_trade_history.db`(지난 성적 조회 `!c성과`·`!전체성과` 누적용) · `weather_board` 1층의 비트코인 5일 지표(판정 점수가 바뀌어 12-19 평가 뒤 결정 — 아라 12-12 지적) · sbot `pending_cmd` `"buy"` 처리(키키 라우터 없음, 3호 봇 때 재사용 검토).
+- ✅ **12-13 2단계 완료:** DB·상태 파일 7개(cbot_trade_history·cbot_ai_cache·coin_price_ticks·cbot_state·sbo2_trades·sbo2_trade_history·sbo2_state) → `~/k-bot/archive_retired_bots_20261206/data/` · 지난 성적(`!c성과`·`!전체성과`·성과표·엔진 대항전·buy_feature_analysis 백테스트)은 `core/retired.hist()`로 보관 폴더를 읽음 · 살아 있는 화면(키키 상태·AI 대화 맥락·모닝 브리핑 '스윙봇2' 줄·코인 손익 변동 감시·통합 장부 동기화·본절 매도 스크립트·수동매매 고치기·저녁 성적표 눌림목 함수·점검표)은 은퇴 봇을 안 읽음 · 날씨판 코인 층 공포탐욕은 `alternative.me` 직접(전엔 cbot 상태 파일 값 9에 멈춰 있었음).
+- 일부러 남긴 것: `weather_board` 1층의 비트코인 5일 지표(판정 점수가 바뀌어 평가 주말에 결정 — 아라 12-12 지적) · sbot `pending_cmd` `"buy"` 처리(키키 라우터 없음, 3호 봇 때 재사용 검토) · 키키 `cmd_cbot_*` 함수 본문(라우터는 안내만, 되살릴 때 씀).
+- **되살릴 때 2단계 되돌리기:** 보관 폴더 `data/` 파일을 원래 자리(루트·`lina_bot/`)로 옮기고, 키키 `BOT_STATE_FILES`·`master_db` 동기화 표·`sell_at_breakeven.STATE`에 cbot·sbo2를 다시 넣기(`git show` 이 커밋으로 원래 줄 확인).

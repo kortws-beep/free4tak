@@ -32,10 +32,13 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BT_DB = os.path.join(BASE, "backtest", "data", "backtest_data.db")
 CACHE_DB = os.path.join(BASE, "backtest", "data", "feature_ohlcv.db")
 REGIME_DB = os.path.join(BASE, "lina_bot", "three_month_leader_log.db")
+import sys as _sys  # noqa: E402
+_sys.path.insert(0, os.path.join(BASE, "core"))
+from retired import hist as _retired_hist  # noqa: E402  ★ 12-13 sbo2 기록은 보관 폴더
 SOURCES = {
     "sbot": (os.path.join(BASE, "sbot_trade_history.db"), "trades", "buy_tag"),
     "daybot": (os.path.join(BASE, "daybot_trade_history.db"), "trades", "buy_tag"),
-    "sbo2": (os.path.join(BASE, "lina_bot", "sbo2_trades.db"), "sbo2_trades", "grade"),
+    "sbo2": (_retired_hist("lina_bot/sbo2_trades.db"), "sbo2_trades", "grade"),
 }
 SKIP_TAGS = {"수동"}          # 대장이 직접 산 걸 봇이 입양한 건 — 봇의 선택이 아니라 제외
 

@@ -20,7 +20,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE, "core"))
 from common_utils import read_state, update_state  # noqa: E402
 
-STATE = {"sbot": "sbot_state.json", "cbot": "cbot_state.json", "daybot": "daybot_state.json"}
+STATE = {"sbot": "sbot_state.json", "daybot": "daybot_state.json"}   # ★ 12-13 은퇴 cbot 뺌
 
 
 def held(bot: str, code: str) -> bool:
