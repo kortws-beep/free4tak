@@ -849,11 +849,12 @@ def api_stocknews(kind):
         if kind == "stock":
             m = news_ledger.resolve(q)
             code, name = m[0] if m else ("", "")
-            d = {"matches": m, "code": code, "name": name, "items": news_ledger.history(code, name) if code else []}
+            d = {"matches": m, "code": code, "name": name, "items": news_ledger.history(code, name) if name else [],
+                 "status": news_ledger.status(code)}
         elif kind == "keyword":
             d = {"items": news_ledger.keyword(q)}
         elif kind == "movers":
-            d = news_ledger.movers()
+            d = news_ledger.movers(sort=request.args.get("sort", "up") if request.args.get("sort") in ("up", "down", "value") else "up")
         else:
             d = {"error": "없는 화면"}
     except Exception as e:

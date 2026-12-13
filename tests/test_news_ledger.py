@@ -99,8 +99,24 @@ class StockNewsScreen(unittest.TestCase):          # ★ 12-13 대시보드 '�
         self.assertEqual((h[0]["src"], h[0]["pct"]), ("대장 수기", 10.08))
         k = L.keyword("유리기판", db=self.s)
         self.assertEqual([x["kind"] for x in k], ["news", "manual"])           # 최신 먼저
-        self.assertEqual(k[1]["name"], "켐트로닉스")
+        self.assertEqual(k[1]["stocks"][0][1], "켐트로닉스")
+        self.assertEqual(k[0]["stocks"], [["000150", "두산"]])                    # 뉴스는 종목별 [코드, 이름]
         self.assertEqual(L.keyword("유", db=self.s), [])                       # 2글자 미만은 안 찾음
+
+    def test_old_name_and_no_truncation(self):         # ★ 12-13 아라: 옛 사명 · 인기 종목에서 수기가 밀려 잘리지 않게
+        m = sqlite3.connect(self.m)
+        m.execute("INSERT INTO kr_stock_master VALUES ('034020','두산에너빌리티','','')"); m.commit(); m.close()
+        c = L._db(self.s)
+        c.execute("INSERT INTO manual_feature VALUES (3,'2020-08-01','정규장','두산중공업',NULL,1,7.0,'원전 수주',NULL,'대장 수기')")
+        c.execute("INSERT INTO manual_theme VALUES (3,'원전','','x')")
+        c.executemany("INSERT INTO kis_news VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      [(f"m{i}", "20261212", f"{i:06d}", "연합뉴스", "6", "", f"기사{i}", "034020", "두산에너빌리티", "x") for i in range(30)])
+        c.commit(); c.close()
+        self.assertEqual(L.resolve("두산중공업")[0], ("034020", "두산에너빌리티"))
+        h = L.history("034020", "두산에너빌리티", news_limit=10, db=self.s)
+        self.assertEqual(sum(1 for x in h if x["kind"] == "news"), 10)
+        old = [x for x in h if x["kind"] == "manual"]
+        self.assertEqual((len(old), old[0]["themes"], old[0]["src"]), (1, ["원전"], "대장 수기(두산중공업)"))
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ def _db(db: str = DB_PATH):
     c.execute("CREATE TABLE IF NOT EXISTS manual_feature (row_no INTEGER PRIMARY KEY, date TEXT, session TEXT, name TEXT, "
               "code TEXT, value_mil REAL, pct REAL, reason TEXT, target TEXT, source TEXT)")
     c.execute("CREATE INDEX IF NOT EXISTS manual_feature_code ON manual_feature(code, date)")
+    c.execute("CREATE TABLE IF NOT EXISTS manual_theme (row_no INTEGER PRIMARY KEY, theme TEXT, theme2 TEXT, model TEXT)")
     return c
 
 
@@ -147,8 +148,21 @@ def _ro(db):
     return sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
 
 
-def resolve(q: str, limit: int = 8) -> list:
-    """종목명·코드 → [(코드, 이름)] — 코드·정확한 이름 먼저, 그다음 이름에 들어간 것(대소문자·띄어쓰기 무시)."""
+# ★ 12-13 아라 지적 — 옛 사명으로 남은 대장 수기 기록(코드 없음: 두산중공업 23건·SK바이오랜드 13건·포스코ICT 6건…)이 검색에 안 잡힘
+#   → 지금 코드 ↔ 옛 이름(아라 12-12 조사, 종목 마스터 대조). 새로 알게 되면 여기 추가.
+ALIASES = {"034020": ["두산중공업"], "022100": ["포스코ICT"], "052260": ["SK바이오랜드"], "280360": ["롯데푸드", "롯데제과"],
+           "000490": ["대동공업"], "002900": ["동양물산"], "060250": ["NHN한국사이버결제"], "225570": ["넥슨지티"],
+           "063080": ["게임빌"], "123420": ["선데이토즈"], "101730": ["조이맥스"], "096240": ["청담러닝", "씨엠에스에듀"],
+           "144510": ["녹십자셀"], "004720": ["우리들제약"], "003060": ["에이프로젠제약"], "002790": ["아모레G"],
+           "079550": ["LIG넥스원"], "036570": ["엔씨소프트"]}
+
+
+def _norm(x: str) -> str:
+    return (x or "").replace(" ", "").upper()
+
+
+def resolve(q: str, limit: int = 8, db: str = DB_PATH) -> list:
+    """종목명·코드 → [(코드, 이름)] — 코드·정확한 이름 먼저, 옛 사명(ALIASES), 이름에 들어간 것, 마지막으로 대장 수기에만 있는 이름(코드 '')."""
     q = (q or "").strip()
     if not q:
         return []
@@ -157,54 +171,84 @@ def resolve(q: str, limit: int = 8) -> list:
         rows = c.execute("SELECT code, name FROM kr_stock_master").fetchall()
     finally:
         c.close()
-    key = q.replace(" ", "").upper()
-    exact = [(cd, n) for cd, n in rows if cd == q.zfill(6) or (n or "").replace(" ", "").upper() == key]
-    part = [(cd, n) for cd, n in rows if (cd, n) not in exact and key in (n or "").replace(" ", "").upper()]
-    part.sort(key=lambda r: len(r[1] or ""))
-    return (exact + part)[:limit]
+    key = _norm(q)
+    names = dict(rows)
+    exact = [(cd, n) for cd, n in rows if cd == q.zfill(6) or _norm(n) == key]
+    old = [(cd, names.get(cd, olds[0])) for cd, olds in ALIASES.items() if any(key in _norm(o) for o in olds)]
+    part = sorted([(cd, n) for cd, n in rows if key in _norm(n)], key=lambda r: len(r[1] or ""))
+    out = []
+    for r in exact + old + part:
+        if r not in out:
+            out.append(r)
+    if len(out) < limit:          # 상장폐지 등으로 마스터에 없는 옛 종목 — 대장 수기에만 남은 이름
+        try:
+            m = _ro(db)
+            for (n,) in m.execute("SELECT DISTINCT name FROM manual_feature WHERE code IS NULL AND replace(upper(name),' ','') LIKE ? LIMIT 5",
+                                  (f"%{key}%",)):
+                if not any(_norm(n) == _norm(x[1]) for x in out) and not any(_norm(n) in map(_norm, v) for v in ALIASES.values()):
+                    out.append(("", n))
+            m.close()
+        except sqlite3.Error:
+            pass
+    return out[:limit]
 
 
 def _day(dt: str) -> str:
     return f"{dt[:4]}-{dt[4:6]}-{dt[6:8]}" if len(dt or "") == 8 and dt.isdigit() else (dt or "")
 
 
-def history(code: str, name: str = "", limit: int = 300, db: str = DB_PATH) -> list:
-    """종목 하나의 이력(최신 먼저) — 한투 뉴스(제목) + 대장 수기 특징주(이유·등락률). 수기 기록은 코드 없으면 이름으로도 찾음."""
+def _names_of(code: str, name: str) -> list:
+    return list(dict.fromkeys([_norm(x) for x in [name] + ALIASES.get(code, []) if x]))
+
+
+def history(code: str, name: str = "", news_limit: int = 200, manual_limit: int = 500, db: str = DB_PATH) -> list:
+    """종목 하나의 이력(최신 먼저) — 한투 뉴스(제목) + 대장 수기 특징주(이유·등락률·테마 배지).
+    ★ 12-13 아라 지적: 예전엔 뉴스 300 + 수기 300을 합쳐 300에서 잘라 인기 종목(삼성전자 이틀 78건)은 곧 수기가 밀려 사라짐
+      → 따로 한도(뉴스 200·수기 500), 자르지 않고 합침. 수기는 코드·지금 이름·옛 사명(ALIASES)으로 찾음."""
     c = _ro(db)
     try:
         a = c.execute("SELECT dt, tm, provider, title FROM kis_news WHERE ','||codes||',' LIKE ? ORDER BY dt DESC, tm DESC LIMIT ?",
-                      (f"%,{code},%", limit)).fetchall()
-        b = c.execute("SELECT date, session, pct, reason FROM manual_feature WHERE code=? OR (code IS NULL AND replace(name,' ','')=?) "
-                      "ORDER BY date DESC LIMIT ?", (code, (name or "").replace(" ", ""), limit)).fetchall()
+                      (f"%,{code},%", news_limit)).fetchall() if code else []
+        nm = _names_of(code, name)
+        q = ",".join("?" * len(nm)) or "''"
+        b = c.execute(f"SELECT f.date, f.session, f.pct, f.reason, t.theme, t.theme2, f.name FROM manual_feature f "
+                      f"LEFT JOIN manual_theme t USING(row_no) WHERE (f.code=? AND ?!='') OR (f.code IS NULL AND replace(upper(f.name),' ','') IN ({q})) "
+                      f"ORDER BY f.date DESC LIMIT ?", [code, code] + nm + [manual_limit]).fetchall()
+    except sqlite3.OperationalError:
+        b = []
     finally:
         c.close()
     out = [{"date": _day(d), "time": f"{t[:2]}:{t[2:4]}" if t else "", "src": p, "text": ti, "kind": "news"} for d, t, p, ti in a]
-    out += [{"date": d, "time": s or "", "src": "대장 수기", "text": r or "", "pct": pc, "kind": "manual"} for d, s, pc, r in b]
-    return sorted(out, key=lambda x: (x["date"], x["time"]), reverse=True)[:limit]
+    out += [{"date": d, "time": s or "", "src": "대장 수기" + (f"({n})" if _norm(n) != _norm(name) else ""), "text": r or "", "pct": pc,
+             "themes": [x for x in (t1, t2) if x and x != "모름"], "kind": "manual"} for d, s, pc, r, t1, t2, n in b]
+    return sorted(out, key=lambda x: (x["date"], x["time"]), reverse=True)
 
 
-def keyword(kw: str, limit: int = 300, db: str = DB_PATH) -> list:
-    """키워드(예: '유리기판')가 들어간 이력 — 한투 뉴스 제목 + 대장 수기 특징주 이유. 최신 먼저."""
+def keyword(kw: str, news_limit: int = 200, manual_limit: int = 300, db: str = DB_PATH) -> list:
+    """키워드(예: '유리기판')가 들어간 이력 — 한투 뉴스 제목 + 대장 수기 특징주 이유. 최신 먼저(따로 한도, 합칠 때 안 자름)."""
     kw = (kw or "").strip()
     if len(kw) < 2:
         return []
     c = _ro(db)
     try:
-        a = c.execute("SELECT dt, tm, provider, title, names FROM kis_news WHERE title LIKE ? ORDER BY dt DESC, tm DESC LIMIT ?",
-                      (f"%{kw}%", limit)).fetchall()
-        b = c.execute("SELECT date, session, name, code, pct, reason FROM manual_feature WHERE reason LIKE ? ORDER BY date DESC LIMIT ?",
-                      (f"%{kw}%", limit)).fetchall()
+        a = c.execute("SELECT dt, tm, provider, title, codes, names FROM kis_news WHERE title LIKE ? ORDER BY dt DESC, tm DESC LIMIT ?",
+                      (f"%{kw}%", news_limit)).fetchall()
+        b = c.execute("SELECT f.date, f.session, f.name, f.code, f.pct, f.reason, t.theme, t.theme2 FROM manual_feature f "
+                      "LEFT JOIN manual_theme t USING(row_no) WHERE f.reason LIKE ? ORDER BY f.date DESC LIMIT ?",
+                      (f"%{kw}%", manual_limit)).fetchall()
     finally:
         c.close()
-    out = [{"date": _day(d), "time": f"{t[:2]}:{t[2:4]}" if t else "", "src": p, "text": ti, "name": nm or "", "kind": "news"}
-           for d, t, p, ti, nm in a]
-    out += [{"date": d, "time": s or "", "src": "대장 수기", "text": r or "", "name": n or "", "code": cd or "", "pct": pc, "kind": "manual"}
-            for d, s, n, cd, pc, r in b]
-    return sorted(out, key=lambda x: (x["date"], x["time"]), reverse=True)[:limit]
+    # ★ 12-13 아라 지적: 뉴스에 종목이 여러 개면 'A,B,C' 한 덩어리로 찍히고 코드가 없어 첫 종목만 찾아감 → 종목별 [코드, 이름] 목록
+    out = [{"date": _day(d), "time": f"{t[:2]}:{t[2:4]}" if t else "", "src": p, "text": ti, "kind": "news",
+            "stocks": [[cd, nm] for cd, nm in zip((cs or "").split(","), (ns or "").split(",")) if cd]} for d, t, p, ti, cs, ns in a]
+    out += [{"date": d, "time": s or "", "src": "대장 수기", "text": r or "", "kind": "manual", "pct": pc,
+             "stocks": [[cd or "", n or ""]], "themes": [x for x in (t1, t2) if x and x != "모름"]} for d, s, n, cd, pc, r, t1, t2 in b]
+    return sorted(out, key=lambda x: (x["date"], x["time"]), reverse=True)
 
 
-def movers(n: int = 40, min_value: float = 5e9, db: str = DB_PATH) -> dict:
-    """최근 거래일 강세 종목(거래대금 min_value 이상, 등락률 순) + 종목마다 최근 한투 뉴스 한 줄(대장 두 번째 엑셀 '오늘의 시세')."""
+def movers(n: int = 40, min_value: float = 5e9, sort: str = "up", db: str = DB_PATH) -> dict:
+    """최근 거래일 종목 순위(거래대금 min_value 이상) + 종목마다 최근 한투 뉴스 한 줄(대장 두 번째 엑셀 '오늘의 시세').
+    sort: up(강세) · down(★ 12-13 아라 — 급락장엔 '왜 빠졌나'가 더 요긴) · value(거래대금). 장중에도 전 거래일 종가 기준."""
     c = _ro(MASTER_DB)
     try:
         days = [r[0] for r in c.execute("SELECT DISTINCT date FROM kr_stock_daily_data ORDER BY date DESC LIMIT 2")]
@@ -221,18 +265,58 @@ def movers(n: int = 40, min_value: float = 5e9, db: str = DB_PATH) -> dict:
         if not p0 or not cl or (tv or 0) < min_value:
             continue
         rows.append({"name": nm, "code": codes.get(nm, ""), "close": cl, "pct": round((cl / p0 - 1) * 100, 2), "value": tv})
-    rows.sort(key=lambda r: -r["pct"])
-    rows = rows[:n]
-    since = days[1].replace("-", "")
+    key = {"up": lambda r: -r["pct"], "down": lambda r: r["pct"], "value": lambda r: -r["value"]}.get(sort, lambda r: -r["pct"])
+    rows = sorted(rows, key=key)[:n]
+    # ★ 12-13 아라 — 종목마다 LIKE 40번 대신 기간 안 뉴스를 한 번에 읽어 붙임(기사 수만 건 쌓여도 가볍게)
+    want = {r["code"] for r in rows if r["code"]}
+    latest = {}
     nc = _ro(db)
     try:
-        for r in rows:
-            x = nc.execute("SELECT dt, tm, provider, title FROM kis_news WHERE ','||codes||',' LIKE ? AND dt>=? ORDER BY dt DESC, tm DESC LIMIT 1",
-                           (f"%,{r['code']},%", since)).fetchone() if r["code"] else None
-            r["news"] = {"date": _day(x[0]), "time": f"{x[1][:2]}:{x[1][2:4]}", "src": x[2], "text": x[3]} if x else None
+        for dt, tm, pv, ti, cs in nc.execute("SELECT dt, tm, provider, title, codes FROM kis_news WHERE dt>=? AND codes!='' "
+                                              "ORDER BY dt DESC, tm DESC", (days[1].replace("-", ""),)):
+            for cd in (cs or "").split(","):
+                if cd in want and cd not in latest:
+                    latest[cd] = {"date": _day(dt), "time": f"{tm[:2]}:{tm[2:4]}", "src": pv, "text": ti}
     finally:
         nc.close()
-    return {"date": days[0], "prev": days[1], "rows": rows}
+    for r in rows:
+        r["news"] = latest.get(r["code"])
+    return {"date": days[0], "prev": days[1], "sort": sort, "rows": rows}
+
+
+def status(code: str) -> dict:
+    """★ 12-13 아라 아이디어 — 검색한 종목의 '지금 우리 시스템 상태' 한 줄: 관심그룹 · 최근 유튜브 화면 카드 · 봇/리나 보유."""
+    out = {"groups": [], "cards": 0, "held": []}
+    if not code:
+        return out
+    try:
+        import json
+        g = json.load(open(os.path.join(_HERE, "kr_heatmap_groups.json"), encoding="utf-8")).get("groups", {})
+        out["groups"] = [k for k, v in g.items() if any(x and x[0] == code for x in v) and k not in ("isee5", "SUB")]
+    except Exception:
+        pass
+    try:
+        import datetime as _dt
+        m = _ro(os.path.join(_HERE, "mk_cards.db"))
+        since = (_dt.date.today() - _dt.timedelta(days=14)).isoformat()
+        out["cards"] = m.execute("SELECT COUNT(*) FROM cards WHERE code=? AND date>=?", (code, since)).fetchone()[0]
+        m.close()
+    except Exception:
+        pass
+    try:
+        import json
+        for bot, f in (("sbot", "sbot_state.json"), ("daybot", "daybot_state.json")):
+            st = json.load(open(os.path.join(_BASE, f), encoding="utf-8"))
+            if code in (st.get("positions") or {}):
+                out["held"].append(bot)
+        lw = json.load(open(os.path.join(_BASE, "lina_bot", "manual_watch_state.json"), encoding="utf-8"))
+        acct = {"kiwoom": "리나(키움)", "daybot": "리나(D)", "sbot": "리나(S)"}
+        for k, v in lw.items():
+            if k.split("@")[0] == code:
+                out["held"].append(acct.get(v.get("account"), "리나 등록"))
+    except Exception:
+        pass
+    return out
 
 
 # ── 3. 대장 수기 특징주 엑셀 ─────────────────────────────────────────────
