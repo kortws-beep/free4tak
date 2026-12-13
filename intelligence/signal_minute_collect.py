@@ -7,6 +7,8 @@ signal_minute_collect.py — 리나 신호 종목 분봉을 신호 날부터 3�
   · 대상 = 최근 3거래일(오늘 포함) 안에 신호가 뜬 종목
       - 리나 검색식 통과 기록(three_month_leader_log.db: 주도주·단타000·3개월수급·0909)
       - daybot 후보 로그·실매수(daybot_trade_history.db)
+      - ★ 12-13 대장 'sbot 매수 타이밍 검증' — sbot 후보(점수 매긴 종목, 소스별)·실매수(sbot_trade_history.db)도.
+        "선정된 날부터 1~3일 분봉을 쌓아 그 사이 언제 들어가면 어떤 일이 벌어지나 → 3일 지나면 폐기, 그사이 새로 뽑힌 종목은 그날부터 같은 방식"
   · 그 종목들의 '오늘' 1분봉을 한투에서 받아 backtest/data/minute_cache.db에 저장
   · ★ 출처 구분(대장): 종목마다 '왜 받았나'(검색식 이름·daybot 후보/매수, 신호 날짜·시각)를 signal_targets 표에 따로 남김
     (daybot_replay.py 분봉 재현 엔진이 쓰는 그 캐시 — 이미 받은 날은 건너뜀)
@@ -25,6 +27,7 @@ for _p in ("core", "backtest"):
 
 LEADER_DB = os.path.join(_BASE, "lina_bot", "three_month_leader_log.db")
 DAY_DB = os.path.join(_BASE, "daybot_trade_history.db")
+SBOT_DB = os.path.join(_BASE, "sbot_trade_history.db")
 OBS_TABLES = ("leader_obs", "danta_obs", "tml_obs", "obs0909")
 TRACK_DAYS = 3          # 신호 날 포함 3거래일
 
@@ -51,7 +54,8 @@ OBS_LABEL = {"leader_obs": "주도주검색식3", "danta_obs": "단타000", "tml
 
 def signal_rows(since: str) -> list:
     """★ 11-14 대장 "출처는 명확히 구분" — [(code, source, signal_date, signal_time)] 종목·출처·날짜별 첫 신호.
-    source: 리나 검색식 이름(주도주검색식3·단타000·3개월수급·090930타점) / daybot후보:<소스> / daybot매수:<소스>."""
+    source: 리나 검색식 이름(주도주검색식3·단타000·3개월수급·090930타점) / daybot후보:<소스> / daybot매수:<소스>
+            / ★ 12-13 sbot후보:<소스(pool·trend·youtube·momentum·s7…)> / sbot매수:<소스>."""
     out = []
     conn = sqlite3.connect(LEADER_DB)
     for t in OBS_TABLES:
@@ -66,6 +70,16 @@ def signal_rows(since: str) -> list:
                       "WHERE substr(ts,1,10)>=? GROUP BY code, substr(ts,1,10), source_tier", "daybot후보"),
                      ("SELECT code, substr(buy_time,1,10), MIN(substr(buy_time,12,8)), COALESCE(buy_tag,'') FROM trades "
                       "WHERE substr(buy_time,1,10)>=? GROUP BY code, substr(buy_time,1,10), buy_tag", "daybot매수")):
+        try:
+            out += [(c, f"{lab}:{tag}" if tag else lab, d, tm) for c, d, tm, tag in conn.execute(sql, (since,))]
+        except sqlite3.OperationalError:
+            pass
+    conn.close()
+    conn = sqlite3.connect(SBOT_DB)
+    for sql, lab in (("SELECT code, substr(ts,1,10), MIN(substr(ts,12,8)), COALESCE(grade,'') FROM candidate_log "
+                      "WHERE substr(ts,1,10)>=? AND mode IN ('scored','buy') GROUP BY code, substr(ts,1,10), grade", "sbot후보"),
+                     ("SELECT code, substr(buy_time,1,10), MIN(substr(buy_time,12,8)), COALESCE(buy_tag,'') FROM trades "
+                      "WHERE substr(buy_time,1,10)>=? GROUP BY code, substr(buy_time,1,10), buy_tag", "sbot매수")):
         try:
             out += [(c, f"{lab}:{tag}" if tag else lab, d, tm) for c, d, tm, tag in conn.execute(sql, (since,))]
         except sqlite3.OperationalError:
