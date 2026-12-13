@@ -35,6 +35,19 @@ class T(unittest.TestCase):
                          "로봇(로보티즈, 삼현 등), 주식을 사면 좋다")
         self.assertEqual(N._replace("효성중공업·탄일전기(외국인)", "탄일전기", "산일전기"), "효성중공업·산일전기(외국인)")
 
+    def test_known(self):                              # ★ 12-14 대장 확인분(사면=삼현 등)은 AI에 안 묻고 바로
+        calls = []
+
+        def ask(p):
+            calls.append(p[:5])
+            if p.startswith("아래 증권"):
+                return json.dumps([{"name": "사면", "ctx": "휴머노이드"}, {"name": "CNS", "ctx": "소버린 AI"}], ensure_ascii=False)
+            return json.dumps({}, ensure_ascii=False)
+        out, ch = N.fix("로봇(로보티즈, 사면, 에스비비테크) · AI(네이버, CNS)", ask=ask, names=NAMES + ["LG씨엔에스"])
+        self.assertIn("삼현", out); self.assertIn("LG씨엔에스", out)
+        self.assertEqual(sorted(ch), [("CNS", "LG씨엔에스"), ("사면", "삼현")])
+        self.assertEqual(len(calls), 1)                 # 고르기(resolve) 질문은 안 함
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")

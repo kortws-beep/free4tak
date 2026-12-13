@@ -20,6 +20,9 @@ THEME_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
 MODEL = "claude-haiku-5-5"
 MAX_DIST = 2
 _NAMES = {"list": None}
+# ★ 12-14 대장이 확인해 준 받아쓰기 → 실제 종목(AI가 짧은 이름이라 확신 못 해 '?'로 넘기던 것). 대장 확인분만 여기 추가.
+KNOWN = {"사면": "삼현", "CNS": "LG씨엔에스", "LG CNS": "LG씨엔에스", "LGCNS": "LG씨엔에스", "삼성 STS": "삼성에스디에스",
+         "삼성STS": "삼성에스디에스"}
 
 
 def jamo(s: str) -> list:
@@ -149,6 +152,10 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
             nm = it["name"].strip().strip("*")
             if not nm or is_real(nm, names) or nm in {t["name"] for t in todo}:
                 continue
+            kn = KNOWN.get(nm) or KNOWN.get(nm.replace(" ", ""))
+            if kn:                                   # 대장 확인분 — AI에 안 묻고 바로
+                todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [], "known": kn})
+                continue
             al = alias.get(nm.replace(" ", "").upper())
             if al:
                 todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [(al, themes_of(al))]})
@@ -160,7 +167,7 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
         pick = resolve([t for t in todo if t["cands"]], ask)
         changes = []
         for t in todo:
-            new = pick.get(t["name"], "")
+            new = t.get("known") or pick.get(t["name"], "")
             if new and not is_real(new, names):     # 하이쿠가 후보 밖 이름을 지어내면 안 씀
                 new = ""
             if new:
