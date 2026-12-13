@@ -79,7 +79,12 @@ def load_groups(api_factory=None, now: float = None) -> dict:
         if api_factory is None:
             from kis_api import KisAPI
             api_factory = KisAPI
-        groups = sector_watch.load_groups(api_factory(), sector_watch.hts_id())
+        failed = []
+        groups = sector_watch.load_groups(api_factory(), sector_watch.hts_id(), failed)
+        for g in failed:                    # ★ 12-14 못 읽은 그룹은 직전 저장본 종목으로(통째로 사라지지 않게)
+            if (saved.get("groups") or {}).get(g):
+                groups[g] = [tuple(x) for x in saved["groups"][g]]
+                print(f"⚠️ [섹터맵] 관심그룹 '{g}' 종목을 못 읽어 직전 저장본 사용")
         if groups:
             tmp = GROUP_CACHE + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:

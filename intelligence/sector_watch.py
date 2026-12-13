@@ -36,14 +36,24 @@ def hts_id() -> str:
     return os.getenv("KIS_HTS_ID2", os.getenv("KIS_HTS_ID", ""))
 
 
-def load_groups(api, user_id: str) -> dict:
-    """{그룹명: [(code, name), ...]} — 이름이 같은 그룹은 합침."""
+def load_groups(api, user_id: str, failed: list = None) -> dict:
+    """{그룹명: [(code, name), ...]} — 이름이 같은 그룹은 합침.
+    ★ 12-14 대장 '로봇_휴머노이드가 HTS엔 잘 있는데 못 읽어 옴' — 그룹 종목 조회가 한 번 실패(빈 값)하면 그 그룹을 통째로 뺐음
+      → 빈 그룹은 1초 뒤 한 번 더, 그래도 비면 failed에 이름을 담아 부르는 쪽이 직전 저장본을 쓰게(대장이 지운 그룹은 목록에서 빠지니 그대로 빠짐)."""
+    import time as _t
     out: dict = {}
     for code, name in api.get_watchlist_groups(user_id).items():
         merged = out.setdefault(name, [])
-        for s in api.get_watchlist_stocks(code, user_id):
+        got = api.get_watchlist_stocks(code, user_id)
+        if not got:
+            _t.sleep(1)
+            got = api.get_watchlist_stocks(code, user_id)
+        for s in got:
             if s not in merged:
                 merged.append(s)
+    empty = [k for k, v in out.items() if not v]
+    if failed is not None:
+        failed.extend(empty)
     return {k: v for k, v in out.items() if v}
 
 
