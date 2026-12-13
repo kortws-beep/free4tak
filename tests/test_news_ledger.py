@@ -68,5 +68,40 @@ class WeatherNews(unittest.TestCase):
         self.assertGreaterEqual(W.MAX_ITEMS, 700)          # 하루 600~670건이 다 들어가게
 
 
+class StockNewsScreen(unittest.TestCase):          # ★ 12-13 대시보드 '📰 종목' — 종목 찾기·이력·키워드
+    def setUp(self):
+        import os
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.m, self.s = os.path.join(d, "m.db"), os.path.join(d, "s.db")
+        m = sqlite3.connect(self.m)
+        m.execute("CREATE TABLE kr_stock_master (code TEXT, name TEXT, market TEXT, updated_at TEXT)")
+        m.executemany("INSERT INTO kr_stock_master VALUES (?,?,'','')", [("003160", "디아이"), ("092200", "디아이씨"), ("000150", "두산")])
+        m.commit(); m.close()
+        self.old = L.MASTER_DB
+        L.MASTER_DB = self.m
+        c = L._db(self.s)
+        c.execute("INSERT INTO kis_news VALUES ('n1','20261213','101500','매일경제','7','','두산, 이번엔 유리기판','000150','두산','x')")
+        c.execute("INSERT INTO manual_feature VALUES (1,'2021-01-15','정규장','디아이','003160',100,10.08,'삼성전자 검사장비 공급계약',NULL,'대장 수기')")
+        c.execute("INSERT INTO manual_feature VALUES (2,'2025-02-17','정규장','켐트로닉스',NULL,50,5.0,'유리기판 시제품 납품',NULL,'대장 수기')")
+        c.commit(); c.close()
+
+    def tearDown(self):
+        L.MASTER_DB = self.old
+
+    def test_resolve(self):
+        self.assertEqual(L.resolve("디아이")[0], ("003160", "디아이"))          # 정확한 이름 먼저
+        self.assertEqual(L.resolve("3160")[0][0], "003160")
+        self.assertEqual(L.resolve(""), [])
+
+    def test_history_and_keyword(self):
+        h = L.history("003160", "디아이", db=self.s)
+        self.assertEqual((h[0]["src"], h[0]["pct"]), ("대장 수기", 10.08))
+        k = L.keyword("유리기판", db=self.s)
+        self.assertEqual([x["kind"] for x in k], ["news", "manual"])           # 최신 먼저
+        self.assertEqual(k[1]["name"], "켐트로닉스")
+        self.assertEqual(L.keyword("유", db=self.s), [])                       # 2글자 미만은 안 찾음
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -830,6 +830,39 @@ def botmap_page():
     return redirect("bots")
 
 
+@app.route("/stocknews")
+def stocknews_page():
+    """★ 12-13 대장 '오늘은 종목' — 종목 뉴스 이력·키워드 검색·강세+뉴스(대장 엑셀 두 개를 화면으로)"""
+    import stocknews_view
+    import bot_overview
+    from flask import make_response
+    r = make_response(stocknews_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/stocknews/<kind>")
+def api_stocknews(kind):
+    import news_ledger
+    q = (request.args.get("q") or "").strip()[:40]
+    try:
+        if kind == "stock":
+            m = news_ledger.resolve(q)
+            code, name = m[0] if m else ("", "")
+            d = {"matches": m, "code": code, "name": name, "items": news_ledger.history(code, name) if code else []}
+        elif kind == "keyword":
+            d = {"items": news_ledger.keyword(q)}
+        elif kind == "movers":
+            d = news_ledger.movers()
+        else:
+            d = {"error": "없는 화면"}
+    except Exception as e:
+        d = {"error": str(e)[:200], "items": [], "rows": []}
+    r = jsonify(d)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/calendar")
 def calendar_page():
     """이벤트 달력 — 1년치 이벤트 + 미리 사기 창(2026-11-28)"""
