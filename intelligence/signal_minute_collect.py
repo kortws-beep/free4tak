@@ -52,7 +52,7 @@ def recent_trading_days(store, today: str, n: int) -> list:
 OBS_LABEL = {"leader_obs": "주도주검색식3", "danta_obs": "단타000", "tml_obs": "3개월수급", "obs0909": "090930타점"}
 
 
-def signal_rows(since: str) -> list:
+def signal_rows(since: str, until: str = "9999-12-31") -> list:
     """★ 11-14 대장 "출처는 명확히 구분" — [(code, source, signal_date, signal_time)] 종목·출처·날짜별 첫 신호.
     source: 리나 검색식 이름(주도주검색식3·단타000·3개월수급·090930타점) / daybot후보:<소스> / daybot매수:<소스>
             / ★ 12-13 sbot후보:<소스(pool·trend·youtube·momentum·s7…)> / sbot매수:<소스>."""
@@ -85,7 +85,8 @@ def signal_rows(since: str) -> list:
         except sqlite3.OperationalError:
             pass
     conn.close()
-    return [r for r in out if r[0] and len(r[0]) == 6]
+    # ★ 12-13 과거 날짜를 채울 때 그날 뒤에 뜬 신호까지 받던 것(하루 한투 1,100회) → 그날까지의 신호만
+    return [r for r in out if r[0] and len(r[0]) == 6 and r[2] <= until]
 
 
 def signal_codes(since: str) -> set:
@@ -119,7 +120,7 @@ def collect(today: str = None, api=None) -> tuple:
         api = KisAPI.for_quotes()
     store = dr.MinuteStore(api)
     days = recent_trading_days(store, today, TRACK_DAYS)
-    rows = signal_rows(min(days))
+    rows = signal_rows(min(days), today)
     save_targets(store, today, rows)
     codes = sorted({r[0] for r in rows})
     got = 0

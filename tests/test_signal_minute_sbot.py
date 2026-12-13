@@ -29,6 +29,7 @@ class T(unittest.TestCase):
             self.assertIn(("000150", "sbot후보:pool", "2026-12-14", "09:22:00"), r)        # 같은 날 첫 시각
             self.assertIn(("000150", "sbot매수:pool", "2026-12-14", "09:41:05"), r)
             self.assertNotIn("039440", {x[0] for x in r})                                   # observe(관찰만)은 뺌
+            self.assertEqual(S.signal_rows("2026-12-01", "2026-12-13"), [])                 # 과거 날 채울 땐 그날까지 신호만
         finally:
             S.LEADER_DB, S.DAY_DB, S.SBOT_DB = old
 
