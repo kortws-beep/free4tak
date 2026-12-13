@@ -89,15 +89,21 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
  const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
  document.getElementById('sub').innerHTML=d.date?`${esc(d.date)} 기준 · `+(d.pre_at?`새벽 ${esc(d.pre_at)} 계산(어제 마감 가격 기준)`+(d.shield_at?` · 방패 ${esc(d.shield_at)}`:' · 방패는 9시 10분'):`${esc(d.at)} 계산`)+(d.date!==today?' · <span class="warn">⚠️ 오늘 것이 아니라 마지막 기록이에요(휴장일 등)</span>':''):'아직 계산 기록이 없어요 — 장이 열리는 날 아침에 생겨요';
  const rb=d.rubber||[];
- document.getElementById('rb').innerHTML=d.rubber_err?`<div class="warn">계산 오류: ${esc(d.rubber_err)}</div>`:(rb.length?rb.map((r,i)=>`<div class="row"><span>${i+1}. ${r.mat?'🔥':''}<b>${esc(r.name)}</b> <span class="small">${esc(grp(r.groups).slice(0,2).join(' · '))}</span></span>
+ document.getElementById('rb').innerHTML=d.rubber_err?`<div class="warn">계산 오류: ${esc(d.rubber_err)}</div>`:(rb.length?rb.map((r,i)=>`<div class="row"><span>${i+1}. ${r.mat?'🔥':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">${esc(grp(r.groups).slice(0,2).join(' · '))}</span></span>
   <span class="small">1개월 ${(+r.dd1m).toFixed(0)}% · 3개월 ${sg(r.r3m)}${(+r.r3m).toFixed(0)}%${r.rb_avg!=null?` · 반등 평균 +${(+r.rb_avg).toFixed(0)}%`:''}</span></div>`).join(''):'<div class="small">오늘은 해당 종목이 없어요</div>');
  const val=(el,s,err)=>{document.getElementById(el).innerHTML=err?`<div class="warn">계산 오류: ${esc(err)}</div>`:
-  ((s.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.new?'🆕 ':''}<b>${esc(r.name)}</b>${(r.leader||[]).length?' 👑':''} <span class="small">${esc(grp(r.groups).slice(0,1).join(''))}</span></span>
+  ((s.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.new?'🆕 ':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span>${(r.leader||[]).length?' 👑':''} <span class="small">${esc(grp(r.groups).slice(0,1).join(''))}</span></span>
    <span class="small">고점 ${(+r.dd).toFixed(0)}% · ${esc(r.y_this||'')}년 영업익 ${r.op_this!=null?Math.round(r.op_this).toLocaleString()+'억':'-'}${r.op_diff!=null?` (작년보다 ${sg(r.op_diff)}${Math.round(r.op_diff).toLocaleString()}억)`:''}</span></div>`).join('')||'<div class="small">오늘은 기준을 통과한 회사가 없어요</div>')+
   ((s.watch||[]).length?`<div class="small" style="margin-top:8px">👀 지켜보기(−30~−50% & 이익 증가): ${(s.watch||[]).map(r=>esc(r.name)+'('+(+r.dd).toFixed(0)+'%)').join(', ')}</div>`:'')+
   ((s.swap||[]).length?`<div class="small" style="margin-top:6px">⚠️ 많이 빠졌지만 이익이 줄어드는 회사(조심): ${(s.swap||[]).map(r=>esc(r.name)+'('+(+r.dd).toFixed(0)+'%)').join(', ')}</div>`:'');};
  val('sm',d.semi||{},d.semi_err);
  val('ct',d.counter||{},d.counter_err||'');
+ // ★ 12-13 손님 화면도 — 이름 옆 색 숫자 = 지금 등락(대시보드와 같은 1분 캐시를 함께 씀)
+ if(document.querySelectorAll('.pl').length)fetch('api/picks_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(L=>{
+  const q=L.q||{};document.querySelectorAll('.pl').forEach(e=>{const v=q[e.dataset.c];if(v&&v.chg!=null)e.innerHTML=' '+pc(v.chg);});
+  const note=L.err?'지금 등락을 못 받았어요':`이름 옆 색 숫자 = 지금 등락이에요(${L.session} ${L.at} 기준, 새로고침하면 다시 받아요)`;
+  ['rb','sm','ct'].forEach(id=>{const el=document.getElementById(id);if(el&&el.innerHTML)el.insertAdjacentHTML('afterbegin',`<div class="small" style="margin-bottom:4px">${esc(note)}</div>`)});
+ }).catch(()=>{});
  const A=d.anchor||[];
  const nm=(k)=>`${esc(k.name)}<span class="lv" data-c="${esc(k.code)}"></span>`;
  document.getElementById('an').innerHTML=d.anchor_err?`<div class="warn">계산 오류: ${esc(d.anchor_err)}</div>`:(A.length?`<div class="small" id="anl" style="margin-bottom:4px">지금 등락 불러오는 중…</div>`+A.map(a=>{

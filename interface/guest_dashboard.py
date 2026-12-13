@@ -6,6 +6,7 @@ guest_dashboard.py — 손님(큰형님)용 '오늘의 후보' 공유 화면 (20
        내 보유 종목 표시는 빼고, 나보다 10살 많으시니 설명은 조금 자세히, 접속은 IP 등록해서."
   · 우리 대시보드(5000번, Tailscale 전용)와 완전히 따로 — 이 파일의 작은 서버(5100번)는 아래 4가지만 보여 줌:
       / (화면) · api/picks(아침 후보, ★ 대장 보유 'hold' 칸은 서버에서 지우고 보냄) · api/anchor_live · api/lowpbr_live · api/mk_cards
+      · ★ 12-13 api/picks_live(고무공·반도체·반작용 카드 종목 지금 등락 — 후보 종목 시세만, 보유 없음)
     계좌·리나·봇 제어 같은 다른 주소는 아예 없음(404).
   · 들어올 수 있는 IP = guest_ips.txt(저장소 밖으로 안 나감, .gitignore) + Tailscale(대장 미리보기) + 서버 자신.
     목록에 없는 IP는 403. 키키 `!손님ip 추가 1.2.3.4 큰형님` / `!손님ip 빼기 1.2.3.4` / `!손님ip`.
@@ -130,6 +131,11 @@ def api_lowpbr_live():
 @app.route("/api/mk_cards")
 def api_mk_cards():
     return _H["mk"]() if "mk" in _H else abort(404)
+
+
+@app.route("/api/picks_live")
+def api_picks_live():
+    return _H["picks"]() if "picks" in _H else abort(404)
 
 
 _STARTED = {"srv": None}

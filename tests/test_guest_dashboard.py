@@ -52,6 +52,12 @@ class T(unittest.TestCase):
         self.assertEqual(r.status_code, 200); self.assertNotIn("비밀", r.get_data(as_text=True))
         for path in ("/lina", "/api/bots", "/api/lina", "/api/performance", "/bots"):
             self.assertEqual(c.get(path, environ_base=ok).status_code, 404, path)       # 우리 대시보드 주소는 없음
+        # ★ 12-13 세 카드 지금 등락 — 대시보드가 넘겨 준 함수만(안 넘겼으면 404)
+        G._H.pop("picks", None)
+        self.assertEqual(c.get("/api/picks_live", environ_base=ok).status_code, 404)
+        G._H["picks"] = lambda: G.jsonify({"q": {"425420": {"chg": 1.0}}})
+        self.assertEqual(c.get("/api/picks_live", environ_base=ok).get_json()["q"]["425420"]["chg"], 1.0)
+        G._H.pop("picks", None)
 
     def test_view_text(self):
         h = V.HTML
@@ -59,6 +65,7 @@ class T(unittest.TestCase):
             self.assertNotIn(word, h, word)
         self.assertIn("이게 뭔가요?", h); self.assertIn("매매 신호가 아니에요", h)
         self.assertEqual(h.count('class="refresh"'), 2); self.assertIn("location.reload()", h)    # ★ 12-10 큰 새로 고침 버튼 위·아래
+        self.assertIn("api/picks_live", h)
         for el in ("rb", "sm", "ct", "an", "lp", "mk", "sh"):
             self.assertIn(f'id="{el}"', h)
 
