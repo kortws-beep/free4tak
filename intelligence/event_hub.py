@@ -563,6 +563,9 @@ def _find_same(c, date: str, title: str, time_kst: str = ""):
     for rid, ti, tm in c.execute("SELECT rowid, title, time_kst FROM events WHERE date=?", (date,)):
         if ti == title:
             return rid
+        # ★ 12-15 같은 날·같은 시각에 한쪽 이름이 다른 쪽에 들어 있으면 같은 일정('오라클' 06:10 = '오라클 실적(장후)' 06:10)
+        if time_kst and tm and time_kst == tm and (ti in title or title in ti):
+            return rid
         a, b = mins(time_kst), mins(tm)
         if a is not None and b is not None and abs(a - b) > 60:
             continue

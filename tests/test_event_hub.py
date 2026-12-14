@@ -136,6 +136,10 @@ class SameEvent(unittest.TestCase):       # ★ 12-14 대장 '있는 건 스킵,
         import sqlite3
         r = sqlite3.connect(money_weather.DB_PATH).execute("SELECT time_kst, sectors FROM events WHERE date='2030-12-17'").fetchall()
         self.assertEqual(r, [("06:00", "메모리")])                     # 있는 일정은 빈 칸만 채움
+        # ★ 12-15 같은 날·같은 시각 + 이름 포함('오라클' = '오라클 실적(장후)') — 세이브 PDF 그림·대장 주간 캡처가 둘 다 들어왔었음
+        self.assertTrue(event_hub.add("2030-12-15", "실적", "오라클 실적(장후)", "세이브 주간", time_kst="06:10"))
+        self.assertFalse(event_hub.add("2030-12-15", "실적", "오라클", "세이브 PDF", time_kst="06:10"))
+        self.assertTrue(event_hub.add("2030-12-15", "실적", "오라클", "세이브 PDF", time_kst="23:00"))   # 시각 다르면 따로
 
 if __name__ == "__main__":
     unittest.main()
