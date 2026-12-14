@@ -82,6 +82,9 @@ def apply(board: dict, override: str = None, bots=None) -> list:
         kw = {"weather": {"date": day, "state": word, "score": score, "label": label, "override": bool(override)}}
         if override:                      # ★ 12-08 대장 — 해제 시각(daybot 해제 뒤 1시간 스윙 매수 창)
             kw["weather"]["override_at"] = datetime.datetime.now().strftime("%H%M")
+            # ★ 12-15 해제 전 원래 태세(나눠 사기 판단용) — 두 번 해제해도 처음 태세 유지
+            same = prev.get("date") == day
+            kw["weather"]["orig_state"] = (prev.get("orig_state") if prev.get("override") else prev.get("state", "")) if same else ""
         did = action_for(bot, word)
         manual_pause = st.get("paused") and st.get("pause_reason") != PAUSE_REASON
         if word == "쉼":
@@ -97,6 +100,59 @@ def apply(board: dict, override: str = None, bots=None) -> list:
     if override and out:
         log_override(day, override, [b for b, *_ in out], before or board.get("stock_total"))
     return out
+
+
+# ★ 12-15 대장·아라 — '해제 뒤 몰빵' 방지(나눠 사기): 아침 태세가 방어·쉼이던 날 대장이 !날씨해제로 풀면
+#   (12-14 09:46 해제 → 10:06 고점 부근에서 슬롯을 한꺼번에 채움 → 10:50 지수 고점 대비 -1.3~-1.8%)
+#   ① 자동 신규 매수 한 건 뒤 PACE_GAP_MIN분 쉬고 ② PACE_HALF_UNTIL 전엔 남은 슬롯의 절반(최소 1)까지만.
+#   아침부터 보통·공격인 날, 대장 명령 매수, 추가(2차) 매수는 그대로. 12-19·20 평가에서 효과 검증.
+PACE_GAP_MIN, PACE_HALF_UNTIL = 30, "1150"
+PACE_KEY = "pace_buys"
+
+
+def paced_day(state: dict, today: str = None) -> bool:
+    w = (state or {}).get("weather") or {}
+    today = today or datetime.date.today().isoformat()
+    return bool(w.get("date") == today and w.get("override") and w.get("orig_state") in ("방어", "쉼"))
+
+
+def _pace_times(state: dict, today: str) -> list:
+    w = (state or {}).get("weather") or {}
+    p = (state or {}).get(PACE_KEY) or {}
+    at = w.get("override_at") or "0000"
+    return sorted(t for t in (p.get("times") or []) if p.get("date") == today and t >= at)
+
+
+def pace_check(state: dict, now_hhmm: str, free_slots: int, today: str = None) -> tuple:
+    """→ (살 수 있나, 못 사면 이유). free_slots = 지금 비어 있는 슬롯 수(해제 뒤 이미 산 것 빼고 남은 자리)."""
+    today = today or datetime.date.today().isoformat()
+    if not paced_day(state, today):
+        return True, ""
+    times = _pace_times(state, today)
+    now_hhmm = now_hhmm[:4]
+    if times:
+        last = datetime.datetime.strptime(times[-1], "%H%M")
+        nxt = (last + datetime.timedelta(minutes=PACE_GAP_MIN)).strftime("%H%M")
+        if now_hhmm < nxt:
+            return False, f"해제 뒤 나눠 사기 — {times[-1][:2]}:{times[-1][2:]} 매수, {nxt[:2]}:{nxt[2:]}부터 다음"
+    if now_hhmm < PACE_HALF_UNTIL:
+        cap = max(1, (max(0, free_slots) + len(times)) // 2)
+        if len(times) >= cap:
+            return False, f"해제 뒤 오전은 절반({cap}종목)까지 — 11:50 뒤 나머지"
+    return True, ""
+
+
+def pace_record(state_file: str, now_hhmm: str, today: str = None) -> None:
+    """자동 신규 매수 한 건 기록(나눠 사기 날만 의미 있음 — 다른 날도 적어 두면 비교용)."""
+    from common_utils import read_state, update_state
+    today = today or datetime.date.today().isoformat()
+    try:
+        p = (read_state(state_file, default={}) or {}).get(PACE_KEY) or {}
+        times = list(p.get("times") or []) if p.get("date") == today else []
+        times.append(now_hhmm[:4])
+        update_state(state_file, **{PACE_KEY: {"date": today, "times": times}})
+    except Exception as e:
+        print(f"⚠️ [나눠 사기] 매수 기록 실패(매수는 그대로): {e}")
 
 
 MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")

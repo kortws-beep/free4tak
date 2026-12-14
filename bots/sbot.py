@@ -1657,6 +1657,19 @@ class SBot:
                 self._notify(f"📉 {guard} → 오늘 남은 시간 신규매수 쉬기(보유분 매도·손절은 그대로)", critical=True)
             return
 
+        # ★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반) — core/weather_control.py
+        try:
+            import weather_control
+            _st = _read_state()
+            if weather_control.paced_day(_st):
+                _ok, _why = weather_control.pace_check(_st, now_t, slots)
+                if not _ok:
+                    print(f"🪜 [SWING] {_why}")
+                    return
+                slots = min(slots, 1)
+        except Exception as e:
+            print(f"⚠️ [SWING] 나눠 사기 확인 오류(막지 않음): {e}")
+
         _lina_s = _lina_swing_codes()      # ★ 12-07 아라 리나 리뷰 1: 리나가 스윙 계좌로 관리 중인 종목(@s)은 sbot이 또 사지 않음
         for cand in buyable:
             if slots <= 0:
@@ -1781,6 +1794,11 @@ class SBot:
                 continue
             if not self._do_buy(code, cand["curr"], buy_amount):
                 continue
+            try:
+                import weather_control
+                weather_control.pace_record(BOT_STATE_FILE, now_t)       # ★ 12-15 나눠 사기용 자동 매수 시각
+            except Exception as e:
+                print(f"⚠️ [SWING] 나눠 사기 기록 오류: {e}")
             if down_left is not None:          # ★ 10-27 하락장 슬롯으로 산 종목 기억
                 _update_state(down_slot_codes=(_read_state().get("down_slot_codes", []) or []) + [code])
             # ★ 2026-10-06: 한 루프에서 여러 종목을 살 때 주문가능금액을 안 줄여서

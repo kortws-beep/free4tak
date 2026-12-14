@@ -9,6 +9,9 @@ us_intraday_watch.py — 우리 장중 미국(23시간 거래)·아시아 흐름
   · 우리 장 시작(09:00) 대비 미국 지수가 -1%면 "방어였을 것", -2%면 "쉼이었을 것" 알림 — ★ 관찰 모드: 날씨판은 안 바꿈
     (60일 검증: 장중 NQ -1% 7일 중 5일 코스피200 더 빠짐, 평균 -1.11% vs 평소 -0.61% · 표본 적음 → 1~2주 쌓고 대장 OK 뒤 실제 제어)
   · 주 신호는 QQQ(★ 12-07 한투 미국 주간거래 BAQ — 10시쯤 열림), 시세가 20분 넘게 멈춰 있으면 NQ 선물(야후, 약 10분 지연)로 대신. QQQ로 울릴 땐 NQ도 -0.5% 이하여야(확인).
+  · ★ 12-15 대장·아라: 기준점 오염 수정(09:00 첫 기록 = 개장 전 값(국내 지수는 전날 종가, 한투 BAQ는 지난 값) → 기준·고점에서 뺌,
+    한투 BAQ는 10:05 뒤에만 대신 씀) + '장중 고점 대비 꺾임'까지 보는 장중 날씨 판정(A 국내 지수 · B 미국 · C 동조) —
+    이번 주는 '걸렸을 것' 기록(money_weather.db intraday_weather)·알림만, 봇 태세는 안 건드림 → 12-19·20 평가에서 실전 여부 결정.
 키키(interface/kiki_system.us_watch_once)가 거래일에 부름.
 """
 import datetime
@@ -25,6 +28,17 @@ LEVELS = ((-2.0, "쉼"), (-1.0, "방어"))
 CONFIRM_MIN = -0.5
 STALE_MIN = 20          # ★ 12-07 실측: 야후 NQ 선물 약 10분 지연 → 10분 기준이면 늘 '멈춤' 판정
 START, END = "0900", "1520"
+BASE_FROM = "09:01"     # ★ 12-15 09:00 첫 기록은 개장 전 값(12-14 KODEX200 78,885=전날 종가 → 09:01 80,170) → 기준·고점에서 뺌
+KIS_FROM = "1005"       # ★ 12-15 한투 BAQ가 09:00에 지난 값(12-14 QQQ 625.36)을 줘 기준점 오염 → 주간거래 안정 뒤에만 대신 씀
+BRAKE_START, BRAKE_END = "0915", "1510"   # 개장 직후 호가 튐 구간 빼고
+# 장중 날씨 판정(아라 설계 12-14) — (종류, 레벨, 연속 분). 숫자는 % (음수 = 하락)
+KR_DEF, KR_REST = -1.2, -2.0              # A: 코스피200·코스닥150 중 하나가 장중 고점 대비
+US_DEF, US_REST = -0.8, -1.5              # B: QQQ 우리 장 시작·고점 대비 중 더 나쁜 쪽(선물 확인 -0.4 / -0.8)
+US_CONF_DEF, US_CONF_REST = -0.4, -0.8
+CO_KR_DEF, CO_KR_REST = -1.0, -1.6        # C: 국내 고점 대비 + 미국(QQQ 없으면 선물) 동시
+SUSTAIN = {"A": 3, "B": 1, "C": 2}
+TRIGGER_NAME = {"A": "국내 지수 고점 대비 꺾임", "B": "미국 장중 급락", "C": "국내+미국 동조 꺾임"}
+MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")
 
 
 def _conn(db: str = DB):
@@ -80,7 +94,7 @@ def _fetch_us_all() -> dict:
     now = datetime.datetime.now()
     # ★ 12-08: 야후가 이제 미국 야간(23시간) 시세를 줌 + 한투 주간거래가 09:00에 거래량 있는 '지난 값'(652.35)을 줘서
     #   기준점이 틀어지고 09:01 '방어였을 것' 헛알림 → 야후 시세가 살아 있으면 야후, 멈췄을 때만 한투로 대신
-    if any(not (s in q and fresh(q[s][1], now)) for s in KIS_US):
+    if now.strftime("%H%M") >= KIS_FROM and any(not (s in q and fresh(q[s][1], now)) for s in KIS_US):
         try:
             k = fetch_kis_us()
             for s, v in k.items():
@@ -105,11 +119,65 @@ def fetch_kr() -> dict:
 
 
 def ret_from_open(conn, sym: str, day: str, price: float):
-    """그날 09:00 이후 첫 기록 대비 %."""
-    # ★ 12-07 기준점은 '오늘 09:00 이후 시세'인 첫 기록 — 멈춘 지난 시세(야후 QQQ 금요일 값)가 기준이 되면 안 됨
+    """그날 09:01 이후 첫 기록 대비 %."""
+    # ★ 12-07 기준점은 '오늘 장중 시세'인 첫 기록 — 멈춘 지난 시세(야후 QQQ 금요일 값)가 기준이 되면 안 됨
+    # ★ 12-15 09:00 기록도 뺌(개장 전 값)
     r = conn.execute("SELECT price FROM ticks WHERE sym=? AND ts>=? AND quote_ts>=? ORDER BY ts LIMIT 1",
-                     (sym, f"{day} 09:00", f"{day} 09:00")).fetchone()
+                     (sym, f"{day} {BASE_FROM}", f"{day} {BASE_FROM}")).fetchone()
     return None if not r or not r[0] else (price / r[0] - 1) * 100
+
+
+def ret_from_high(conn, sym: str, day: str, price: float):
+    """★ 12-15 그날 장중(09:01~) 최고가 대비 % — 아침 급반등 뒤 꺾임(12-14 10:06→10:50)은 시가 대비로는 안 잡힘."""
+    r = conn.execute("SELECT MAX(price) FROM ticks WHERE sym=? AND ts>=? AND quote_ts>=?",
+                     (sym, f"{day} {BASE_FROM}", f"{day} {BASE_FROM}")).fetchone()
+    return None if not r or not r[0] else (price / r[0] - 1) * 100
+
+
+def brake_hits(kr: float = None, qqq: float = None, nq: float = None) -> list:
+    """지금 조건에 맞는 [(종류, 레벨)] — kr = 국내 두 지수 중 더 나쁜 고점 대비 %, qqq·nq = 시작·고점 대비 중 더 나쁜 %."""
+    out = []
+    if kr is not None:
+        if kr <= KR_REST:
+            out.append(("A", "쉼"))
+        elif kr <= KR_DEF:
+            out.append(("A", "방어"))
+    if qqq is not None:
+        if qqq <= US_REST and (nq is None or nq <= US_CONF_REST):
+            out.append(("B", "쉼"))
+        elif qqq <= US_DEF and (nq is None or nq <= US_CONF_DEF):
+            out.append(("B", "방어"))
+    elif nq is not None:                           # QQQ 시세 없음(야간 멈춤 등) → 선물로
+        if nq <= US_REST:
+            out.append(("B", "쉼"))
+        elif nq <= US_DEF:
+            out.append(("B", "방어"))
+    us = qqq if qqq is not None else nq
+    if kr is not None and us is not None:
+        if kr <= CO_KR_REST and us <= US_CONF_REST:
+            out.append(("C", "쉼"))
+        elif kr <= CO_KR_DEF and us <= US_CONF_DEF:
+            out.append(("C", "방어"))
+    return out
+
+
+def _mw_conn(db: str = None):
+    c = sqlite3.connect(db or MW_DB, timeout=10)
+    c.execute("CREATE TABLE IF NOT EXISTS intraday_weather (date TEXT, at TEXT, trigger_type TEXT, prev_state TEXT, "
+              "new_state TEXT, kospi200_dd REAL, kosdaq150_dd REAL, qqq_dd REAL, nq_dd REAL, mode TEXT, detail TEXT)")
+    return c
+
+
+def _bot_weather() -> str:
+    """지금 봇 태세(sbot 상태 파일의 오늘 날씨) — 없으면 ''."""
+    try:
+        import json
+        w = (json.load(open(os.path.join(_BASE, "sbot_state.json"), encoding="utf-8")) or {}).get("weather") or {}
+        if w.get("date") != datetime.date.today().isoformat():
+            return ""
+        return w.get("state", "") + ("(대장 해제)" if w.get("override") else "")
+    except Exception:
+        return ""
 
 
 def fresh(quote_ts: str, now: datetime.datetime) -> bool:
@@ -139,11 +207,14 @@ def judge(rets: dict, fresh_main: bool) -> tuple:
 
 
 class Watch:
-    def __init__(self, db: str = DB, fetch_us=None, fetch_k=None):
+    def __init__(self, db: str = DB, fetch_us=None, fetch_k=None, mw_db: str = None, state_now=None):
         self.db = db
         self.fetch_us = fetch_us or _fetch_us_all
         self.fetch_k = fetch_k or fetch_kr
+        self.mw_db = mw_db                    # 장중 날씨 판정 기록(None = 진짜 money_weather.db)
+        self.state_now = state_now or _bot_weather
         self.sent = {}            # {(날짜, 레벨)}
+        self.streak = {}          # {(종류, 레벨): 연속 분}
         self.status_day = ""
 
     def tick(self, now: datetime.datetime = None) -> list:
@@ -171,25 +242,62 @@ class Watch:
             conn.commit()
             rets = {s: ret_from_open(conn, s, day, p) for s, (p, qt) in q.items() if fresh(qt, now)}
             rets = {s: v for s, v in rets.items() if v is not None}
+            dds = {s: ret_from_high(conn, s, day, p) for s, (p, qt) in q.items() if fresh(qt, now)}
+            dds = {s: v for s, v in dds.items() if v is not None}
             if self.status_day != day and hhmm >= "0905":
                 self.status_day = day
                 msgs.append(self.status_line(q, now))
-            lv, basis = judge(rets, MAIN in q and fresh(q[MAIN][1], now))
-            if lv:                                        # 쉼을 보냈으면 방어는 안 보냄
-                if (day, lv) not in self.sent and not (lv == "방어" and (day, "쉼") in self.sent):
-                    self.sent[(day, lv)] = True
-                    if lv == "쉼":
-                        self.sent[(day, "방어")] = True
-                    side = " · ".join(f"{n} {rets[s]:+.2f}%" for s, n in {**ASIA, **KR, "SMH": "반도체(SMH)"}.items()
-                                      if s in rets)
-                    conn.execute("INSERT INTO alerts VALUES (?,?,?,?,?)", (day, now.strftime("%H:%M"), lv, basis, side))
-                    conn.commit()
-                    msgs.append(f"🌩️ **[장중 날씨 관찰] {now:%H:%M} 미국 지수 급락 — 지금이면 '{lv}'였을 것**\n"
-                                f"   기준(우리 장 시작 대비): {basis}\n   비교선: {side or '-'}\n"
-                                f"   (관찰 모드 — 날씨판·봇은 그대로. 1~2주 쌓아 맞았는지 보고 대장 OK 뒤 실제 제어)")
+            if BRAKE_START <= hhmm <= BRAKE_END:
+                msgs += self._brake(conn, day, now, rets, dds, MAIN in q and fresh(q[MAIN][1], now))
         finally:
             conn.close()
         return msgs
+
+    def _brake(self, conn, day: str, now: datetime.datetime, rets: dict, dds: dict, fresh_main: bool) -> list:
+        """★ 12-15 장중 날씨 판정 — 조건이 정해진 분 동안 이어지면 '걸렸을 것' 기록·알림(관찰 모드, 하루 레벨별 한 번)."""
+        worst = lambda s: min(v for v in (rets.get(s), dds.get(s)) if v is not None) \
+            if (rets.get(s) is not None or dds.get(s) is not None) else None   # noqa: E731
+        krs = [dds[s] for s in KR if s in dds]
+        kr = min(krs) if krs else None
+        qqq = worst(MAIN) if fresh_main else None
+        nq = worst(CONFIRM)
+        hits = set(brake_hits(kr, qqq, nq))
+        for key in list(self.streak):
+            if key not in hits:
+                self.streak.pop(key)
+        fired = []
+        for key in hits:
+            self.streak[key] = self.streak.get(key, 0) + 1
+            if self.streak[key] >= SUSTAIN[key[0]]:
+                fired.append(key)
+        if not fired:
+            return []
+        lv = "쉼" if any(l == "쉼" for _, l in fired) else "방어"
+        if (day, lv) in self.sent or (lv == "방어" and (day, "쉼") in self.sent):
+            return []
+        self.sent[(day, lv)] = True
+        if lv == "쉼":
+            self.sent[(day, "방어")] = True
+        types = sorted(t for t, l in fired if l == lv)
+        why = " + ".join(f"{t} {TRIGGER_NAME[t]}({SUSTAIN[t]}분)" for t in types)
+        f = lambda v: "-" if v is None else f"{v:+.2f}%"     # noqa: E731
+        nums = (f"코스피200 {f(dds.get('069500'))} · 코스닥150 {f(dds.get('229200'))} (장중 고점 대비) · "
+                f"QQQ {f(qqq)} · 나스닥 선물 {f(nq)} (시작·고점 대비 중 나쁜 쪽)")
+        prev = self.state_now() or "-"
+        at = now.strftime("%H:%M")
+        conn.execute("INSERT INTO alerts VALUES (?,?,?,?,?)", (day, at, lv, why, nums))
+        conn.commit()
+        try:
+            mc = _mw_conn(self.mw_db)
+            mc.execute("INSERT INTO intraday_weather VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (day, at, ",".join(types), prev, lv, dds.get("069500"), dds.get("229200"), qqq, nq, "관찰", nums))
+            mc.commit()
+            mc.close()
+        except Exception as e:
+            print(f"⚠️ [장중 날씨] 기록 실패: {e}")
+        return [f"🌩️ **[장중 날씨 관찰] {at} 지금이면 '{lv}'{'이었을' if lv == '쉼' else '였을'} 것** — {why}\n   {nums}\n"
+                f"   지금 봇 태세: {prev}\n"
+                f"   (관찰 모드 — 봇은 그대로. 이번 주 쌓아 12-19·20 평가에서 실전 여부 결정)"]
 
     @staticmethod
     def status_line(q: dict, now: datetime.datetime) -> str:

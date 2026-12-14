@@ -15,7 +15,7 @@
 1. **전날 밤~새벽(준비 작업):** 어젯밤 20:10에 리나 크론이 전 종목 일봉을 DB에 모아두면, 새벽 06:00에 리나가 그 일봉과 네이버 재무·수정주가를 뒤져 **고무공·반도체·반작용 후보 메모(`morning_picks.json`)**를 만들어 둡니다.
 2. **아침 07:10 · 08:55(날씨 지시):** 관제탑 키키가 세계 증시·뉴스를 보고 `daybot`의 개인 메모장(`daybot_state.json`)에 **오늘 날씨**를 적어 둡니다. `쉼`이면 그날 사지 않고, `방어`면 금액을 절반으로 줄이고 반작용 슬롯만 씁니다.
 3. **08:00~08:50(출근·프리장 감시):** `daybot`이 웹소켓 전화선을 다시 연결하고, 보유 종목이 있으면 프리장 NXT 시세로 매도 감시부터 시작합니다. 08:30엔 계좌 총액을 재서 시드 계단(400만→500만)을 올릴지 확인합니다.
-4. **09:00~15:20(장중 사냥):** 09:00부터 **자사주 엔진**이 2분마다 거래소 공시를 훑어 좋은 자사주 공시를 찾고, 09:01~10:00 사이엔 **단기 스윙 엔진**이 아침 후보로 빈 슬롯을 채웁니다. (대장이 `!날씨해제`를 누르면 그 시각부터 60분 동안 스윙 창이 한 번 더 열립니다.)
+4. **09:00~15:20(장중 사냥):** 09:00부터 **자사주 엔진**이 2분마다 거래소 공시를 훑어 좋은 자사주 공시를 찾고, 09:01~10:00 사이엔 **단기 스윙 엔진**이 아침 후보로 빈 슬롯을 채웁니다. (대장이 `!날씨해제`를 누르면 그 시각부터 60분 동안 스윙 창이 한 번 더 열립니다. ★12-15 아침 태세가 방어·쉼이던 날의 해제는 **나눠 사기** — 모든 엔진의 매수가 거치는 `_do_buy_locked` 앞에서 한 건 산 뒤 30분 쉬고, 11:50 전엔 남은 슬롯 절반까지만.)
 5. **장중 5초마다(감시와 손익 챙기기):** 한 번 산 종목은 5초마다 시세를 보며 `+3%` 추적 시작 → `+5%` 30% 익절 → 고점 대비 `-3%/-4%` 트레일링, `-15%` 손절, `7거래일째 15:10` 기한 정리를 수행합니다. 주문만 내고 끝내지 않고 **90초 뒤 실제 계좌 잔고로 팔렸는지 확인**한 뒤 장부에 적습니다.
 6. **장 마감 후(기록과 연결):** 사고판 내역은 `daybot` 개인 장부(`daybot_trade_history.db`)와 4봇 통합 장부(`master_trades.db`)에 남고, 리나가 20분마다 증권사 원본 체결 내역과 맞춰 **“봇·리나·대장 중 누가 사고팔았는지”**를 `account_ledger.db`에 정리합니다. 16:00엔 키키가 이 장부들을 모아 대장에게 성적표를 보냅니다.
 
@@ -229,7 +229,8 @@ flowchart LR
 | `buyback_state` / `event_state` | 오늘 처리한 자사주 공시 접수번호 `{date, done}` / *(옛 이벤트 엔진 잔재)* | `daybot` → `daybot` |
 | `last_update` | 마지막 루프 저장 시각 (`HH:MM:SS`) | `daybot` → `kiki_data` |
 | `seed_checked` / `seed_level` / `seed_total` | 시드 계단 오늘 점검일 / 현재 계단(400만~500만) / 마지막 계좌 총액 | `daybot`(`seed_ladder`) → `daybot`, `evening_report` |
-| `weather` | `{date, state, score, label, override, (override_at)}` | `kiki`(`weather_control`) → `daybot`, `weather_view` |
+| `weather` | `{date, state, score, label, override, (override_at, orig_state)}` — ★12-15 `orig_state` = 해제 전 원래 태세 | `kiki`(`weather_control`) → `daybot`, `weather_view` |
+| `pace_buys` | `{date, times:[HHMM…]}` | ★12-15 자동 신규 매수 시각 — 아침 방어·쉼을 대장이 해제한 날 **나눠 사기**(`weather_control.pace_check`: 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반·최소 1) 판단용 |
 | `paused` / `pause_reason` | 매수 정지 플래그 & 사유(`"weather_rest"` / `"manual"` / `""`) | `weather_control`·`kiki_cmd` → `daybot`, `kiki_cmd`, `weather_view` |
 | `daily_loss` / `loss_date` | `!daybot시작` 시 `kiki_cmd`가 초기화용으로 같이 기록 (`daybot`은 DB 실손익을 직접 사용) | `kiki_cmd` |
 | `pending_cmd` / `cmd_result` | 키키 원격 명령(`{"type":"sell", "code":...}`) ↔ `daybot` 처리 결과 응답 (양쪽 처리 후 `None` 정리) | `kiki_cmd` ↔ `daybot` |

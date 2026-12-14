@@ -18,6 +18,7 @@
    - `youtube-live` 서비스가 장중(`07:00~20:00`) MTN·매경 방송 음성을 1시간마다 받아적어 `youtube_picks.db`에 쌓고, 리나가 `08:55`/`14:35`에 `ai_momentum_picks.db`를 채우며, `yeongam9-sector` 서비스가 30초·1분 단위로 `sector_monitor.db`에 섹터·체결강도를 기록합니다.
    - `sbot`은 `KIS new·sub` 관심그룹, 모멘텀, 완화, 유튜브, `S7` 대형주 급락(8대 대형주 10일 고점 `-10%↓`) 후보를 한꺼번에 모은 뒤 **60일 일간 변동성 3% 미만 종목은 거르고**(하락장·`S7` 예외), 통합 바닥점수 `110` 동점 시 `모멘텀 > S7 > 완화 > 관심그룹 > 유튜브` 순으로 줄을 세워 삽니다.
    - 단, 국면 `<35%`·투매(`cap_alert`)·날씨 `방어` 날엔 **하락장 1슬롯**만 돌리고, `10:00~14:30` 코스피200·코스닥150이 시가 대비 `-1.5%` 아래면(`intraday_guard`) 그날 남은 시간 매수를 즉시 멈춥니다.
+   - ★12-15 아침 태세가 방어·쉼이던 날 대장이 `!날씨해제`하면 **나눠 사기**: 자동 신규 매수 한 건 뒤 30분 쉬고, 11:50 전엔 남은 슬롯 절반(최소 1)까지만(`_execute_buys_unified` → `weather_control.pace_check`, 매수 시각은 `pace_buys`). 대장 명령 매수·2차 매수는 그대로.
 4. **매도 & 전 시간대 체결 확인:** 산 뒤엔 고정 `-10%` 손절, `+5%`에 30% 익절 → 고점 `-3%` 트레일링으로 관리합니다. 대장이 `!h` 홀드를 걸면 손절 체크만 건너뛰고 `+5%`에 닿으면 자동으로 홀드가 풀립니다. **모든 시간대 매도는 접수 즉시 장부에 적지 않고, 실계좌 잔고에서 빠진 걸 확인한 뒤(정규장 5분, 장외 2분 대기)** 기록합니다.
 5. **15:30~20:00 애프터장 & 뒷단 연결:** `15:30` 이후엔 애프터장 매도(NXT `-2호가` / 비NXT `16:00~` KRX `-3호가`)와 **저녁 보충매수**(목표 금액 70% 미만 체결 시 매수가 이하일 때)가 돕니다. 사고판 기록은 `sbot_trade_history.db`와 `master_trades.db`에 남고, 리나(20분 장부 동기화)와 키키(16:00 성적표·합산 손실 70만 감시·10초 손익 알림)가 이를 소비합니다.
 
@@ -211,7 +212,8 @@ flowchart LR
 | `hold_codes` | `!h` 홀드 설정된 종목 코드 리스트 (잔고 조회 실패에도 손절선 보호 유지용) | `sbot` (`!h` 명령 / `stage>=1` 자동해제) → `sbot` |
 | `down_slot_codes` | 하락장/날씨방어 슬롯으로 매수해 보유 중인 종목 리스트 (`DOWN_SLOTS=1` 체크) | `sbot` → `sbot` |
 | `sold_today` / `sold_today_date` | 당일 손실·본절 매도 또는 1차 미체결 취소 종목 `{code: 시각}` & 날짜 | `sbot` → `sbot` |
-| `weather` | `{date, state, score, label, override, (override_at)}` | `kiki`(`weather_control`) → `sbot`, `weather_view`, `kr_heatmap` |
+| `weather` | `{date, state, score, label, override, (override_at, orig_state)}` — ★12-15 `orig_state` = 해제 전 원래 태세 | `kiki`(`weather_control`) → `sbot`, `weather_view`, `kr_heatmap` |
+| `pace_buys` | `{date, times:[HHMM…]}` | ★12-15 자동 신규 매수 시각 — 아침 방어·쉼을 대장이 해제한 날 **나눠 사기**(`weather_control.pace_check`: 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반·최소 1) 판단용 |
 | `paused` / `pause_reason` | 매수 정지 플래그 & 사유(`"weather_rest"` / `"manual"` / `""`) | `weather_control`·`kiki_cmd` → `sbot`, `kiki` |
 | `daily_loss` / `loss_date` | 손절 카운터 (`!s시작` 재개 시 `kiki_cmd`가 `0`으로 리셋) | `sbot`, `kiki_cmd` → `sbot` |
 | `seed_checked` / `seed_level` / `seed_total` | 시드 계단 오늘 점검일 / 현재 계단(600만~1,200만) / 마지막 계좌 총액 | `sbot`(`seed_ladder`) → `sbot`, `evening_report` |

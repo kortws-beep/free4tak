@@ -986,6 +986,18 @@ class DayBot:
     def _do_buy_locked(self, code: str, name: str, price: float, source_tier: str,
                        is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         self._last_buy_fail = ""
+        # ★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(자동 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반)
+        try:
+            import weather_control
+            _st = _read_state()
+            if weather_control.paced_day(_st):
+                _ok, _why = weather_control.pace_check(_st, now_hms()[:5].replace(":", ""),
+                                                       MAX_POSITIONS - len(self.positions))
+                if not _ok:
+                    self._buy_fail(code, _why)
+                    return False
+        except Exception as e:
+            print(f"⚠️ [daybot] 나눠 사기 확인 오류(막지 않음): {e}")
         psbl_cash = self.api.get_psbl_order_cash(code, price)
         min_cash = LAST_SLOT_MIN_CASH if (is_last_slot or amount_cap) else MIN_ANALYSIS_CASH
         if psbl_cash < min_cash:
@@ -1027,6 +1039,11 @@ class DayBot:
         self._ws.subscribe_price(code)
 
         self.db.save_buy(code, price, qty, stock_name=name, buy_tag=source_tier)
+        try:
+            import weather_control
+            weather_control.pace_record(BOT_STATE_FILE, now_hms()[:5].replace(":", ""))   # ★ 12-15 나눠 사기용 매수 시각
+        except Exception as e:
+            print(f"⚠️ [daybot] 나눠 사기 기록 오류: {e}")
         if _master_upsert:
             _master_upsert(bot_type="daybot", code=code, stock_name=name,
                             entry_price=price, current_price=price, qty=qty,

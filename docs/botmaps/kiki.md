@@ -17,7 +17,7 @@
 3. **07:50 ~ 20:10 (한투 API 대문 감시):** 1분마다 `kis_health.py`가 한투 서버(`openapi.koreainvestment.com:9443`)와 대조군(`1.1.1.1:443`)에 소켓을 두드려 5분 이상 끊기면 DM 알림을 보내요.
 4. **08:55 (장 시작 직전 최종 날씨 재판정):** 07:10 이후 늦게 들어온 세이브티커 마감 리포트와 07:00~08:55 사이 뉴스까지 반영해 날씨판을 한 번 더 돌려요. 바뀌었으면 새 태세를 봇 상태에 덮어쓰고(단, 대장이 `!날씨해제`를 눌렀다면 그날은 보호!) 채널에 알려요.
 5. **09:00 / 11:00 / 14:00 (키움 HTS 관심종목 동기화):** `hts_sync_task`가 키움 WebSocket(`업종`/`테마`/`new` 그룹)에서 관심종목을 가져와 `sbot_state.json`(과 레거시 `sbo2_state.json`)에 30일 기한으로 넣어줘요.
-6. **09:00 ~ 15:20 (장중 미국·아시아 실시간 감시):** 1분마다 `us_intraday_watch.py`가 `QQQ`, `SMH`, `NQ=F`, 닛케이, 대만 가권, 코스피200, 코스닥150을 수집해 `us_intraday.db`에 쌓고, 09:00 대비 나스닥(`QQQ` 우선, `NQ=F` 확인) `-1%`(방어) / `-2%`(쉼) 급락 시 대장에게 DM 관찰 알림을 보내요(자동 제어는 안 함).
+6. **09:00 ~ 15:20 (장중 미국·아시아 실시간 감시):** 1분마다 `us_intraday_watch.py`가 `QQQ`, `SMH`, `NQ=F`, 닛케이, 대만 가권, 코스피200, 코스닥150을 수집해 `us_intraday.db`에 쌓고, ★12-15부터 **장중 날씨 판정(관찰)**: 09:15~15:10에 A 국내 지수(코스피200·코스닥150) 장중 고점 대비 -1.2%(방어)/-2.0%(쉼) 3분 연속 · B `QQQ`(시작·고점 대비 중 나쁜 쪽) -0.8%/-1.5%(선물 -0.4%/-0.8% 확인, `QQQ` 없으면 선물) · C 국내 -1.0%/-1.6% + 미국 -0.4%/-0.8% 2분 연속이면 "지금이면 방어/쉼이었을 것" DM + `money_weather.db:intraday_weather` 기록(봇 태세는 안 건드림 → 12-19·20 평가에서 실전 결정). 09:00 첫 기록은 개장 전 값이라 기준·고점에서 빼고, 한투 BAQ는 10:05 뒤에만 대신 씀.
 7. **장중 상시 감시 (1분·10초·5분·30분·1시간):**
    - `kiki_system` 1분 루프: `sbot`·`daybot`·`sector` 로그에서 토큰/호출한도 오류 2분 연속 포착 시 한투 서버 생존을 먼저 확인한 뒤 `sudo systemctl restart`로 자동 복구, `unified_risk.py`로 당일 합산 손실 70만 원 한도 감시.
    - `status_listener`(10초): `sbot` 손익 1만 원 이상 변동 시 즉시 알림.
@@ -154,7 +154,7 @@ flowchart TB
 | [weather_ai.py](file:///home/free4tak/k-bot/stock_bot/intelligence/weather_ai.py) | **날씨판 AI 최종 검토자** | `claude-sonnet-5`가 1·2·3층 점수, 향후 7일 일정, 현재 봇 보유종목을 보고 규칙 판정을 검토. **"동의"** 또는 **"한 칸 더 조심"**만 가능하며 절대 풀어줄 수 없음(1차만 적용, 2차는 의견만). |
 | [sector_weather.py](file:///home/free4tak/k-bot/stock_bot/intelligence/sector_weather.py) | **3단계 분야별 날씨** | 리나가 쌓은 `three_month_leader_log.db:sector_obs`를 어제까지 기준으로 읽어 관심그룹별 5개 항목을 채점하고 `money_weather.db:sector_board`에 저장. 현재는 **관찰·보고 전용**(봇 미연동). |
 | [weather_control.py](file:///home/free4tak/k-bot/stock_bot/core/weather_control.py) | **봇 태세 실제 적용기** | 확정된 주식 태세를 `sbot_state.json`, `daybot_state.json`의 `weather` 키에 기록. `쉼`이면 `paused=True, pause_reason="weather_rest"`, 그 외면 날씨 정지만 자동 해제. 당일 `!날씨해제` 시 `override=True`로 재계산 덮어쓰기 방지. ★12-12 해제하면 `money_weather.db board_daily`에 `layer=override`(시각·대상 봇·원래 태세) 기록. |
-| [us_intraday_watch.py](file:///home/free4tak/k-bot/stock_bot/intelligence/us_intraday_watch.py) | **장중 미·아시아 감시기** | 개장일 09:00~15:20 매 1분 `QQQ`, `SMH`, `NQ=F`, 닛케이, 대만, 코스피200, 코스닥150을 `us_intraday.db`에 적재. 09:00 대비 `-1%`(방어)/`-2%`(쉼) 시 DM 관찰 알림 발송(봇 제어 안 함). |
+| [us_intraday_watch.py](file:///home/free4tak/k-bot/stock_bot/intelligence/us_intraday_watch.py) | **장중 미·아시아 감시기** | 개장일 09:00~15:20 매 1분 `QQQ`, `SMH`, `NQ=F`, 닛케이, 대만, 코스피200, 코스닥150을 `us_intraday.db`에 적재. ★12-15 09:01 대비·장중 고점 대비로 A 국내·B 미국·C 동조 판정 → "걸렸을 것" DM + `money_weather.db:intraday_weather`(관찰, 봇 제어 안 함). |
 | [kis_health.py](file:///home/free4tak/k-bot/stock_bot/core/kis_health.py) | **한투 API 서버 생존 감시기** | 평일 07:50~20:10 TCP 9443 포트 접속을 점검해 5분 연속 불통 시 DM 알림, 복구 시 복구 알림. `kiki_system.LogWatch`가 봇 재시작 전 한투 서버 장애 여부를 판별하는 데도 사용. |
 
 ### 3.3 앞단 · 데이터 공급 프로그램 (키키에게 재료를 넣어 주는 봇/모듈)
@@ -221,8 +221,8 @@ flowchart TB
 ### 4.2 `intelligence/us_intraday.db` (장중 미국·아시아 실시간 DB)
 | 테이블 | 전체 컬럼 | 키키 R/W | 비고 |
 |---|---|---|---|
-| `ticks` | `ts, sym, price, quote_ts` + 인덱스 `ix_ticks(ts, sym)` | **R / W** | 개장일 09:00~15:20 매 1분 `QQQ, SMH, NQ=F, ^N225, ^TWII, 069500, 229200` 시세 누적 및 09:00 대비 수익률 계산. |
-| `alerts` | `date, at, level, basis, detail` | **W** | `QQQ`(폴백 `NQ=F`) `-1%`("방어") / `-2%`("쉼") 돌파 시 하루 레벨당 1회 기록. |
+| `ticks` | `ts, sym, price, quote_ts` + 인덱스 `ix_ticks(ts, sym)` | **R / W** | 개장일 09:00~15:20 매 1분 `QQQ, SMH, NQ=F, ^N225, ^TWII, 069500, 229200` 시세 누적 및 09:01 대비·장중 고점 대비 수익률 계산(★12-15 09:00 첫 기록은 개장 전 값이라 뺌). |
+| `alerts` | `date, at, level, basis, detail` | **W** | 장중 날씨 판정(★12-15 A·B·C) 발동 시 하루 레벨당 1회 기록(같은 내용이 `money_weather.db:intraday_weather`에도). |
 
 ### 4.3 매매 · 리스크 · 시장 · 뉴스 · AI 사용량 DB
 | DB 파일 | 테이블 & 핵심 컬럼 | 키키 R/W | 키키 내 사용처 & 타 모듈 연계 |

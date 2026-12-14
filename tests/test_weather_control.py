@@ -1,4 +1,5 @@
 """weather_control — 날씨판 → 봇 상태(쉼=정지, 방어=태세, 해제는 날씨판이 건 정지만)."""
+import datetime
 import json
 import os
 import sys
@@ -21,6 +22,7 @@ class WeatherControlTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         wc._BASE = self.d
+        wc.MW_DB = os.path.join(self.d, "mw.db")      # ★ 12-15 해제 기록이 진짜 money_weather.db에 새던 것(11-17 가짜 줄) 막음
         for f in wc.STATE_FILES.values():
             json.dump({"paused": False}, open(os.path.join(self.d, f), "w"))
 
@@ -64,6 +66,37 @@ class WeatherControlTest(unittest.TestCase):
         wc.apply(board("🔴 쉼", "🔴 쉼"))                      # 재시작으로 다시 계산
         self.assertFalse(self.st("sbot")["paused"])
         self.assertTrue(self.st("sbot")["weather"]["override"])
+
+    def test_override_keeps_orig_state(self):         # ★ 12-15 해제 전 원래 태세 — 두 번 해제해도 처음 것
+        day = datetime.date.today().isoformat()
+        wc.apply(board("🟠 방어", "🟠 방어", day))
+        wc.apply(board("🟠 방어", "🟠 방어", day), override="보통")
+        self.assertEqual(self.st("sbot")["weather"]["orig_state"], "방어")
+        wc.apply(board("🟠 방어", "🟠 방어", day), override="보통")
+        self.assertEqual(self.st("sbot")["weather"]["orig_state"], "방어")
+        self.assertTrue(wc.paced_day(self.st("sbot"), day))
+
+    def test_pacing(self):                            # ★ 12-15 해제 뒤 나눠 사기 — 30분 간격 · 11:50 전 절반
+        day = "2026-12-14"
+        st = {"weather": {"date": day, "state": "보통", "override": True, "override_at": "0946", "orig_state": "방어"}}
+        self.assertEqual(wc.pace_check(st, "0947", 6, day), (True, ""))
+        path = os.path.join(self.d, "sbot_state.json")
+        json.dump(st, open(path, "w"))
+        wc.pace_record(path, "0950", day)
+        st = read_state(path, default={})
+        ok, why = wc.pace_check(st, "1006", 5, day)
+        self.assertFalse(ok); self.assertIn("10:20부터", why)              # 09:50 산 뒤 30분
+        self.assertTrue(wc.pace_check(st, "1020", 5, day)[0])
+        wc.pace_record(path, "1020", day); wc.pace_record(path, "1051", day)
+        st = read_state(path, default={})
+        ok, why = wc.pace_check(st, "1130", 3, day)                         # 해제 때 6자리 → 절반 3종목 찼음
+        self.assertFalse(ok); self.assertIn("절반(3종목)", why)
+        self.assertTrue(wc.pace_check(st, "1150", 3, day)[0])               # 11:50 뒤 나머지
+        plain = {"weather": {"date": day, "state": "보통", "override": False}}
+        self.assertFalse(wc.paced_day(plain, day))                          # 아침부터 보통인 날은 그대로
+        self.assertEqual(wc.pace_check(plain, "0950", 6, day), (True, ""))
+        old = {"weather": {"date": "2026-12-13", "override": True, "orig_state": "쉼", "override_at": "0900"}}
+        self.assertFalse(wc.paced_day(old, day))                            # 어제 해제는 오늘 무관
 
     def test_stale_weather_ignored(self):
         wc.apply(board("🟠 방어", "🟠 방어"))

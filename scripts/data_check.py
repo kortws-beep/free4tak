@@ -76,6 +76,7 @@ CATALOG = [
     ("intelligence/sector_engine.db", "seen", "last_seen", 5, "섹터 엔진 — 들어온 종목(후보·리나 등록, 11-29~)"),
     ("intelligence/money_weather.db", "events", "created_at", 60, "이벤트 달력(실적·IPO·FOMC·금통위·규칙 달력·세이브티커·MTN — 출처 필수, 11-28 주기·섹터 칸)"),
     ("intelligence/money_weather.db", "board_daily", "date", 5, "날씨판 1차(07:10) 기록 — 키키 관제 근거"),
+    ("intelligence/money_weather.db", "intraday_weather", "date", None, "장중 날씨 판정 '걸렸을 것' 기록(12-15~, 관찰 — 안 걸린 날은 줄 없음)"),
     ("intelligence/money_weather.db", "midday_check", "date", 5, "2차 점검(11:50) 미국 야간선물·오전 흐름 기록"),
     ("intelligence/money_weather.db", "sector_board", "date", 5, "분야 날씨 기록(관찰)"),
     ("intelligence/money_weather.db", "news_board", "date", 5, "뉴스 층(1차 전일12~07시·2차 07~11:30, Claude 판단·출처)"),

@@ -100,7 +100,7 @@
 | `intelligence/mk_cards.db` · cards + `logs/yt_av_test/` | 매경 아침 **'일발장전' 화면 추천 카드** — 날짜·종목·코드·kind(추천/성과=지난 추천 자랑 카드)·매수·목표·손절·출연자·카드 뜬 시각·원문(raw). 말 받아쓰기보다 정확(12-07~09 시험 진짜 추천 2개씩) · 대시보드 🎯 후보 📺 매경 카드 · 영상은 3일 뒤 지움 | 리나 07:50 `mk_cards.py daily`(녹화 07:58~08:52 영상만, 하이쿠 약 $0.11/일) + 종일 `youtube_live_monitor`(07~20시, 받아쓰기 '목표가·손절가' 시각 앞뒤만 카드 읽기, channel 매경/MTN, 약 $0.5/일) (12-09~, 12-07·08은 시험 결과 채움) | 🔒 |
 | `intelligence/manual_daily.db` · kiwoom_daily / daily_total | **대장 키움 수동매매 당일 내역**(종목·신용 여부·매수/매도 평균·수량·금액·수수료세금·손익·수익률) + 날짜별 합계 — 대장이 키움 화면 캡처를 주면 누리가 옮겨 적음(분석용, 12-10~) | 누리(대장 캡처) | date | 📝 |
 | `intelligence/ai_usage.db` · calls | AI(클로드) 호출마다 날짜·기능(부른 파일:함수)·모델·입력/출력 토큰 — 어디서 돈이 나가나 · 보기 `venv/bin/python core/ai_usage.py 7` | common_utils.extract_claude_text 자동 + 직접 부르는 6곳 (12-08~) | 🔓 |
-| `intelligence/us_intraday.db` · ticks / alerts | 우리 장중(09:00~15:20) 1분마다 미국 23시간 거래 QQQ·SMH·NQ 선물 + 닛케이·대만 + KODEX200·코스닥150, 장중 날씨 하향 관찰 알림 — 누가 먼저 움직였나 분석용 | 키키 `kiki_system.us_watch_once` (12-07~) | 🔓 |
+| `intelligence/us_intraday.db` · ticks / alerts | 우리 장중(09:00~15:20) 1분마다 미국 23시간 거래 QQQ·SMH·NQ 선물 + 닛케이·대만 + KODEX200·코스닥150, 장중 날씨 하향 관찰 알림 — 누가 먼저 움직였나 분석용 · ★ 12-15 09:00 첫 기록은 개장 전 값(국내 지수 전날 종가·한투 BAQ 지난 값)이라 기준·고점 계산에서 뺌 | 키키 `kiki_system.us_watch_once` (12-07~) | 🔓 |
 | `intelligence/youtube_picks.db` · youtube_picks / telegram_buzz + `logs/youtube_live/` | 유튜브 라이브 종목 추출과 받아쓰기 원문(60일 보관), 방송 텔레그램 코너 — MTN·매경(토마토는 12-05 중단), 추천 전문가 expert(12-05~) | `youtube-live` 서비스 | 🔒. 출처 칸은 channel, video_id |
 | `intelligence/ai_momentum_picks.db` | AI 모멘텀 스캐너 픽(08:55·오후)과 7·14일 판정 | lina | 🔒 |
 | `intelligence/expert_picks.db` | mbngold 전문가 픽 | cron 14:30 | 🔒 |
@@ -128,6 +128,7 @@
 | 표 | 내용 | 쓰는 곳 / 언제 | 출처 칸 | 보존 |
 |---|---|---|---|---|
 | board_daily · override | ★ 12-12 대장 `!날씨해제` 기록(날짜·해제 뒤 태세·{시각, 대상 봇, 원래 태세}) — 해제한 날 vs 안 한 날 성적 비교용 | 키키 `weather_control.apply` | — | 🔒 |
+| intraday_weather | ★ 12-15 장중 날씨 판정 '걸렸을 것' 기록(관찰 모드): date·at·trigger_type(A 국내 지수 고점 대비 꺾임 / B 미국 급락 / C 동조)·prev_state(그때 봇 태세)·new_state(방어·쉼)·코스피200·코스닥150 고점 대비·QQQ·선물 %·mode(관찰) — 12-19·20 평가에서 발동 뒤 지수 흐름과 비교해 실전 여부 결정 | 키키 `us_intraday_watch.Watch._brake`(09:15~15:10, 하루 레벨별 1번) | — | 🔒 |
 | morning_snap | ★ 12-12 07:10·08:55 판정 때 나스닥·S&P 선물·원달러 값과 당일 06:00(미국 마감) 대비 변화 — 아침 구간 기록(장중 감시는 09:00부터, 외부 5분봉은 60일 뒤 사라짐). 기록만 | 키키 날씨판 | provider | 🔒 |
 | global_daily | 해외 지표 일봉 14종: 나스닥·S&P·SOX·VIX·미국 10년/3개월 금리·달러 인덱스·원달러·금·WTI·구리·비트코인·닛케이·대만. 2021-11부터 백필 | 키키 매일 07:10(최근 10일 덮어써 임시값 확정), `money_weather.py --backfill` | provider | 🔁 |
 | events | 시장 흔드는 일정(실적·IPO·FOMC·금통위·전쟁…) — **출처 없으면 저장 안 됨**. ★ 11-28 칸 추가: recurrence(yearly·quarterly·monthly·weekly·oneoff=돌발)·sectors·origin(규칙·세이브티커·MTN·매크로 일정)·detail(실제/예상/이전 등) → 대시보드 📅 달력 | `money_weather.add_event`(사람·누리), `intelligence/event_hub.py`(리나 30분마다: 세이브티커 ~/다운로드 PDF [경제지표]·MTN 받아쓰기 AI 추출·event_calendar 규칙), FOMC·금통위는 macro_calendar | source | 🔁 |
