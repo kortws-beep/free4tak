@@ -10,7 +10,7 @@ intraday_flow.py — 종목별 외국인·기관 장중 잠정(가집계) 수급
   ★ 키움 ka10040(당일 주요 거래원) — 외국계 창구 추정 매도·매수 합 + 상위 5 창구, 장중 6번 스냅샷(테이블 broker) — 잠정과 어느 쪽이 빠른지 비교용.
   입력 시각 외국인 09:30·11:20·13:20·14:30 / 기관 10:00·11:20·13:20·14:30 (bsop_hour_gb 1~5, 5가 마지막).
   장 끝난 뒤에도 그날 5회분을 다 줘서 하루 한 번(리나 15:45)만 모으면 됨.
-  대상: 최근 20일 평균 거래대금 100억↑ 종목 + NEW·SUB 관심그룹.
+  대상: 최근 20일 평균 거래대금 100억↑ 종목 + ★ 12-14 리나에 등록된 대장 수동 종목 전부(키움·S·D).
   저장: intelligence/intraday_flow.db 테이블 flow(date, code, round, frgn, orgn, total) — 같은 날 다시 돌려도 덮어씀.
         테이블 day(그날 시가·고가·저가·종가·등락·거래대금 + 다음날 시가·고가 — 다음 거래일 수집 때 채움)
 실행(수동): venv/bin/python intelligence/intraday_flow.py [YYYY-MM-DD]
@@ -44,9 +44,21 @@ def universe(daily_db: str = None) -> dict:
         codes = {n: k for k, n in c.execute("SELECT code, name FROM kr_stock_master")}
         q = (f"SELECT stock_name, AVG(trade_value) FROM kr_stock_daily_data WHERE date IN ({','.join('?' * len(dates))}) "
              "GROUP BY stock_name HAVING AVG(trade_value) >= ?")
-        return {codes[n]: n for n, _ in c.execute(q, (*dates, MIN_VALUE_EOK * 1e8)) if n in codes}
+        out = {codes[n]: n for n, _ in c.execute(q, (*dates, MIN_VALUE_EOK * 1e8)) if n in codes}
     finally:
         c.close()
+    out.update(manual_codes())       # ★ 12-14 대장 '거래원 관찰(아이엠·골드만)을 내 종목으로도 — 3호 봇 때 유용'
+    return out
+
+
+def manual_codes(path: str = None) -> dict:
+    """{코드: 이름} 리나에 등록된 대장 수동 종목 전부(키움·한투 S·D) — 거래대금이 작아도 수급·거래원을 모음."""
+    import json
+    try:
+        w = json.load(open(path or os.path.join(_base, "lina_bot", "manual_watch_state.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k.split("@")[0]: v.get("name", "") for k, v in w.items() if len(k.split("@")[0]) == 6}
 
 
 def parse(output2: list) -> list:

@@ -57,6 +57,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(c.execute("SELECT close, next_open, next_high FROM day WHERE date='2026-11-04'").fetchone(), (100, 102, 106))
         self.assertEqual(c.execute("SELECT next_open FROM day WHERE date='2026-11-05'").fetchone(), (None,))
 
+    def test_manual_codes(self):                 # ★ 12-14 리나 등록 대장 종목도 거래원·수급 대상
+        import json
+        import os
+        import tempfile
+        p = os.path.join(tempfile.mkdtemp(), "w.json")
+        json.dump({"036800": {"name": "나이스정보통신"}, "417200@d": {"name": "LS머트리얼즈"}, "bad": {"name": "x"}}, open(p, "w"))
+        self.assertEqual(F.manual_codes(p), {"036800": "나이스정보통신", "417200": "LS머트리얼즈"})
 
 if __name__ == "__main__":
     unittest.main()
