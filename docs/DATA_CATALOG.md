@@ -84,7 +84,7 @@
 | `intelligence/news_ledger.db` · weather_news | ★ 12-12 날씨판 뉴스 층(07:10·08:55·11:50)이 읽은 기사 전부 + AI에 들어갔나(used) — 예전엔 점수만 남기고 버림 | 키키 날씨판 | 🔒 |
 | `intelligence/news_ledger.db` · manual_theme | ★ 12-12 manual_feature '이유'에 하이쿠가 붙인 테마(theme·theme2) — 월별 단골 테마 비교용 | `feature_theme_tag.py` 한 번(이어서 돌리면 빈 줄만) | 🔒 |
 | `backtest/data/feature_hist.db` · ohlcv | ★ 12-12 대장 수기 특징주 종목 2,042개 일봉(2019-07~2022-03, 2024-12~2025-04, FinanceDataReader) — 특징주 백테스트용 | 한 번 받음 | 🔁 |
-| `intelligence/news_ledger.db` · manual_feature | ★ 12-12 대장 수기 특징주 엑셀(2019-08~2025-02, 15,265건 · 코드 12,622건 매칭, 이름 바뀐·상폐 종목은 코드 없음) — 날짜·정규장/시간외/장마감공시·등락률·거래대금·이유. 원본 `intelligence/manual_archive/`(git 제외, 백업 포함) | `news_ledger.py manual <xlsm>` 한 번 | 🔒 |
+| `intelligence/news_ledger.db` · manual_feature | ★ 12-12 대장 수기 특징주 엑셀(2019-08~2025-02, 15,265건 · 코드 12,622건 매칭, 이름 바뀐·상폐 종목은 코드 없음) — 날짜·정규장/시간외/장마감공시·등락률·거래대금·이유. 원본 `intelligence/manual_archive/`(git 제외, 백업 포함) · ★12-15~ 대장이 키움 인포스탁 특징주를 붙여 주면 누리가 이어 붙임(출처 '대장 키움 인포스탁 … 붙여넣기', 등락률·거래대금 빈칸) | `news_ledger.py manual <xlsm>` 한 번 + 붙여넣기 | 🔒 |
 | `intelligence/hk_consensus.db` · reports | 한경 컨센서스 리포트(목표가·의견) | 리나 30분마다 | 🔁 |
 | `intelligence/news_sentiment.db` + 루트 `news_YYYYMMDD.csv` | 키워드 뉴스·감성 분석 | cron 07:50 `news_crawler.py` | 🔒 |
 | `~/다운로드` 세이브티커 장전 PDF·**마감 리포트 ODT**(11-29~) + `logs/saveticker_close/날짜.txt` | 대장이 새벽 5~6시 받아 둠 — 07:10 날씨판 1차 뉴스 층 재료(`intelligence/saveticker_files.py`), [경제지표]는 이벤트 허브로, 마감 리포트는 날짜별 텍스트 보관 | 대장 수동 다운로드 · news_weather·event_hub | 파일 이름 | 🔁 |
