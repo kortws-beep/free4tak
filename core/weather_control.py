@@ -60,6 +60,7 @@ def apply(board: dict, override: str = None, bots=None) -> list:
     from common_utils import read_state, update_state
     day = board.get("date") or datetime.date.today().isoformat()
     out = []
+    before = None              # ★ 12-14 해제 기록의 '원래 태세' = 봇 상태 파일에 있던 그날 태세(AI가 조인 값까지 — 다시 계산한 규칙 값 아님)
     for bot, fname in STATE_FILES.items():
         if bots and bot not in bots:
             continue
@@ -71,6 +72,8 @@ def apply(board: dict, override: str = None, bots=None) -> list:
         if not word:
             continue
         prev = st.get("weather") or {}
+        if before is None and prev.get("date") == day and prev.get("label"):
+            before = [prev.get("score"), prev.get("label")]
         if not override and prev.get("date") == day and prev.get("override"):
             # ★ 11-25 재부팅·키키 재시작 때 07:10 계산이 다시 돌면서 대장이 오늘 푼 해제(override)를 덮어써 봇이 다시 쉼에 걸렸음
             #   → 같은 날 대장 해제는 유지(내일 07:10에 새로 판단)
@@ -92,7 +95,7 @@ def apply(board: dict, override: str = None, bots=None) -> list:
         ok = update_state(path, **kw)
         out.append((bot, word, did if ok is not False else "⚠️ 상태 파일 저장 실패"))
     if override and out:
-        log_override(day, override, [b for b, *_ in out], board.get("stock_total"))
+        log_override(day, override, [b for b, *_ in out], before or board.get("stock_total"))
     return out
 
 

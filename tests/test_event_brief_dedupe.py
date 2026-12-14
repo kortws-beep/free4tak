@@ -46,6 +46,23 @@ class OverrideLog(unittest.TestCase):           # ★ 12-12 대장 해제 기록
         r = sqlite3.connect(db).execute("SELECT state, items FROM board_daily WHERE date='2026-12-14' AND layer='override'").fetchone()
         self.assertEqual(r[0], "보통")
         self.assertIn('"daybot"', r[1]); self.assertIn("쉼", r[1])
+    def test_apply_logs_state_before_release(self):      # ★ 12-14 원래 태세 = 상태 파일의 그날 태세(AI가 조인 방어), 규칙 값(보통) 아님
+        import json
+        import os
+        import sqlite3
+        import tempfile
+        d = tempfile.mkdtemp()
+        old = (weather_control._BASE, weather_control.MW_DB, dict(weather_control.STATE_FILES))
+        try:
+            weather_control._BASE, weather_control.MW_DB = d, os.path.join(d, "mw.db")
+            weather_control.STATE_FILES.clear(); weather_control.STATE_FILES["sbot"] = "s.json"
+            json.dump({"weather": {"date": "2026-12-14", "state": "방어", "score": 0, "label": "🟠 방어"}}, open(os.path.join(d, "s.json"), "w"))
+            weather_control.apply({"date": "2026-12-14", "stock_total": (0, "🟡 보통")}, override="보통")
+            r = sqlite3.connect(weather_control.MW_DB).execute("SELECT items FROM board_daily WHERE layer='override'").fetchone()[0]
+            self.assertIn("방어", json.loads(r)["from"][1])
+        finally:
+            weather_control._BASE, weather_control.MW_DB = old[0], old[1]
+            weather_control.STATE_FILES.clear(); weather_control.STATE_FILES.update(old[2])
 
 if __name__ == "__main__":
     unittest.main()
