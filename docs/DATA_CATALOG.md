@@ -119,7 +119,7 @@
 | `backtest/data/minute_cache.db` · bars | 한투 1분봉(가격·고가·저가). 신호 종목은 16:05 자동, 나머지는 백테스트하면서 받음 | `daybot_replay.MinuteStore` | 🔁 약 1년치만 받을 수 있음. 오래된 건 🔒 |
 | `backtest/data/minute_vol.db` | 1분봉에 거래량 포함 | 백테스트(`feature_stock`·`disclosure_stock`) 실행 때 | 🔁 |
 | `backtest/data/nxt_premarket.db` | NXT 프리장 시세 | `premarket_nxt_collect.py`(수동 실행, 10-29까지) | 🔒 |
-| `intelligence/intraday_flow.db` | 장중 잠정 수급(라운드별), 거래원(외국계 창구) 스냅샷 | 리나 15:45, 거래원 09:30~15:50 | 🔒 |
+| `intelligence/intraday_flow.db` | 장중 잠정 수급(라운드별), 거래원(외국계 창구·상위 5 창구) 스냅샷 — 대상: 거래대금 100억↑ + ★12-14 리나 등록 대장 종목 전부 | 리나 15:45, 거래원 09:30~15:50 | 🔒 |
 | `intelligence/sector_monitor.db` | 키움 테마 흐름, 테마 안 종목 모멘텀(분 단위) | `yeongam9-sector` 서비스 | 🔒 |
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
 
