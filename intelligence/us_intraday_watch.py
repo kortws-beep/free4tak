@@ -138,25 +138,25 @@ def brake_hits(kr: float = None, qqq: float = None, nq: float = None) -> list:
     """지금 조건에 맞는 [(종류, 레벨)] — kr = 국내 두 지수 중 더 나쁜 고점 대비 %, qqq·nq = 시작·고점 대비 중 더 나쁜 %."""
     out = []
     if kr is not None:
-        if kr <= KR_REST:
+        if kr <= KR_REST:                          # ★ 12-15 아라: 쉼이면 방어도 같이(elif면 방어→쉼 넘어갈 때 연속 분이 끊김)
             out.append(("A", "쉼"))
-        elif kr <= KR_DEF:
+        if kr <= KR_DEF:
             out.append(("A", "방어"))
     if qqq is not None:
         if qqq <= US_REST and (nq is None or nq <= US_CONF_REST):
             out.append(("B", "쉼"))
-        elif qqq <= US_DEF and (nq is None or nq <= US_CONF_DEF):
+        if qqq <= US_DEF and (nq is None or nq <= US_CONF_DEF):
             out.append(("B", "방어"))
     elif nq is not None:                           # QQQ 시세 없음(야간 멈춤 등) → 선물로
         if nq <= US_REST:
             out.append(("B", "쉼"))
-        elif nq <= US_DEF:
+        if nq <= US_DEF:
             out.append(("B", "방어"))
     us = qqq if qqq is not None else nq
     if kr is not None and us is not None:
         if kr <= CO_KR_REST and us <= US_CONF_REST:
             out.append(("C", "쉼"))
-        elif kr <= CO_KR_DEF and us <= US_CONF_DEF:
+        if kr <= CO_KR_DEF and us <= US_CONF_DEF:
             out.append(("C", "방어"))
     return out
 
@@ -261,6 +261,8 @@ class Watch:
         kr = min(krs) if krs else None
         qqq = worst(MAIN) if fresh_main else None
         nq = worst(CONFIRM)
+        if getattr(self, "streak_day", "") != day:    # ★ 12-15 아라: 어제 쌓인 연속 분이 다음 날 09:15로 넘어가지 않게
+            self.streak_day, self.streak = day, {}
         hits = set(brake_hits(kr, qqq, nq))
         for key in list(self.streak):
             if key not in hits:

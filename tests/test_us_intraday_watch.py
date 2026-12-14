@@ -89,6 +89,28 @@ class T(unittest.TestCase):
         self.assertEqual(r, [("A", "보통(대장 해제)", "방어", "관찰")])
         self.assertEqual(w.tick(datetime.datetime(2026, 12, 14, 9, 10)), [])  # 09:15 전엔 판정 안 함(기록만)
 
+    def test_brake_rest_keeps_def_streak(self):       # ★ 12-15 아라 검토: 방어→쉼으로 더 빠질 때 연속 분이 끊기지 않게 · 날짜 바뀌면 초기화
+        self.assertIn(("A", "방어"), U.brake_hits(kr=-2.1))
+        d = tempfile.mkdtemp()
+        px = {"069500": 100.0}
+
+        def k():
+            return {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()}
+        w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {}, fetch_k=k, mw_db=os.path.join(d, "mw.db"), state_now=lambda: "보통")
+        got = []
+        for m, p in ((30, 100.0), (31, 98.6), (32, 98.3), (33, 97.9), (34, 97.9), (35, 97.9)):
+            px["069500"] = p
+            self.now = datetime.datetime(2026, 12, 14, 10, m)
+            got.append("".join(x for x in w.tick(self.now) if "수신" not in x))
+        self.assertIn("'방어'였을", got[3])                                  # -1.4 → -1.7 → -2.1: 3분째 방어
+        self.assertIn("'쉼'이었을", got[5])                                  # 쉼 3분 연속(33·34·35)
+        w.streak = {("A", "방어"): 2}
+        w.streak_day = "2026-12-14"
+        px["069500"] = 100.0
+        self.now = datetime.datetime(2026, 12, 15, 9, 16)
+        w.tick(self.now)
+        self.assertEqual(w.streak, {})                                       # 다음 날 첫 판정에서 어제 것 지움
+
 
 if __name__ == "__main__":
     unittest.main()

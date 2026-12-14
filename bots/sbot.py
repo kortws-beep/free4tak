@@ -1657,6 +1657,7 @@ class SBot:
                 self._notify(f"📉 {guard} → 오늘 남은 시간 신규매수 쉬기(보유분 매도·손절은 그대로)", critical=True)
             return
 
+        _paced = False
         # ★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반) — core/weather_control.py
         try:
             import weather_control
@@ -1666,7 +1667,7 @@ class SBot:
                 if not _ok:
                     print(f"🪜 [SWING] {_why}")
                     return
-                slots = min(slots, 1)
+                _paced = True                  # ★ 12-15 아라: slots를 1로 덮으면 is_last_slot 오판 → 한 건 사고 루프에서 빠짐
         except Exception as e:
             print(f"⚠️ [SWING] 나눠 사기 확인 오류(막지 않음): {e}")
 
@@ -1825,6 +1826,8 @@ class SBot:
                 entry_price=cand["curr"], atr_rate=_atr_rate,
             )
             slots -= 1
+            if _paced:
+                break
             time.sleep(1)
 
     # ============================================================

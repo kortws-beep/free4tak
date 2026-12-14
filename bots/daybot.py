@@ -844,6 +844,8 @@ class DayBot:
             sw.update(date=today, tried=[], note=False)
         if self._daily_loss_hit():
             return
+        if self._pace_block():                 # ★ 12-15 해제 뒤 나눠 사기 — 기다리는 동안은 엔진이 후보를 안 건드림(아라 검토)
+            return
         picks = swing_pick.load_picks(today)
         if not picks:
             if not sw.get("note"):
@@ -902,7 +904,7 @@ class DayBot:
                 rel = not (swing_pick.BUY_FROM <= now_hhmm() < swing_pick.BUY_UNTIL)   # ★ 12-08 해제 뒤 1시간 창에서 산 것(따로 평가)
                 self.db.log_candidate(code, name, f"swing_{src}" + ("_rel" if rel else ""), price, 0.0, bought=ok,
                                       skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
-                if not ok and getattr(self, "_last_buy_fail", "").startswith("현금부족"):
+                if not ok and getattr(self, "_last_buy_fail", "").startswith(("현금부족", "해제 뒤")):   # ★ 12-15 아라: 나눠 사기로 막힌 것도
                     # ★ 12-04 버그: 현금부족 실패도 '오늘 시도함'으로 남겨, 그 뒤 대장이 판 돈이 들어와도 그 후보를 다시 안 샀음
                     #   → 현금부족이면 표시 지우고 이번 바퀴 끝(다음 분에 같은 순서로 다시)
                     sw["tried"].remove(code)
@@ -978,6 +980,23 @@ class DayBot:
         """전날 국면이 하락장 기준 미만이면 True — 국면을 못 구했거나 기준 0(끔)이면 막지 않음."""
         return PAUSE_BELOW_PCT > 0 and breadth is not None and breadth < PAUSE_BELOW_PCT
 
+    def _pace_block(self) -> str:
+        """★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(자동 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반).
+        → 지금 못 사면 이유('해제 뒤 …'), 살 수 있으면 ''. 확인 오류는 막지 않음."""
+        try:
+            import weather_control
+            st = _read_state()
+            if not weather_control.paced_day(st):
+                return ""
+            ok, why = weather_control.pace_check(st, now_hms()[:5].replace(":", ""), MAX_POSITIONS - len(self.positions))
+            if not ok and getattr(self, "_pace_note", "") != why:
+                self._pace_note = why
+                print(f"🪜 [daybot] {why}")
+            return "" if ok else why
+        except Exception as e:
+            print(f"⚠️ [daybot] 나눠 사기 확인 오류(막지 않음): {e}")
+            return ""
+
     def _do_buy(self, code: str, name: str, price: float, source_tier: str,
                 is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         with self._order_guard():                         # ★ 12-06 아라 1-3 — 보충매수와 같은 현금을 동시에 보지 않게
@@ -986,18 +1005,10 @@ class DayBot:
     def _do_buy_locked(self, code: str, name: str, price: float, source_tier: str,
                        is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         self._last_buy_fail = ""
-        # ★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(자동 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반)
-        try:
-            import weather_control
-            _st = _read_state()
-            if weather_control.paced_day(_st):
-                _ok, _why = weather_control.pace_check(_st, now_hms()[:5].replace(":", ""),
-                                                       MAX_POSITIONS - len(self.positions))
-                if not _ok:
-                    self._buy_fail(code, _why)
-                    return False
-        except Exception as e:
-            print(f"⚠️ [daybot] 나눠 사기 확인 오류(막지 않음): {e}")
+        _why = self._pace_block()               # ★ 12-15 해제 뒤 나눠 사기 — 엔진 앞에서도 보지만 마지막 안전망
+        if _why:
+            self._buy_fail(code, _why)
+            return False
         psbl_cash = self.api.get_psbl_order_cash(code, price)
         min_cash = LAST_SLOT_MIN_CASH if (is_last_slot or amount_cap) else MIN_ANALYSIS_CASH
         if psbl_cash < min_cash:
@@ -1894,6 +1905,8 @@ class DayBot:
         self._last_dip_ts = time.time()
         if self._daily_loss_hit():
             return
+        if self._pace_block():                 # ★ 12-15 해제 뒤 나눠 사기 — 기다리는 동안은 엔진이 후보를 안 건드림(아라 검토)
+            return
         st = dip_leader.index_status()
         idx = {k: v[0] for k, v in st.items()}
         if not dip_leader.index_hit(st):              # ★ 10-31 오늘 장중 -2%↓ 찍은 지수가 있어야
@@ -2000,6 +2013,8 @@ class DayBot:
         e = self._evt
         e["ts"] = time.time()
         if self._daily_loss_hit():
+            return
+        if self._pace_block():                 # ★ 12-15 해제 뒤 나눠 사기 — 기다리는 동안은 엔진이 후보를 안 건드림(아라 검토)
             return
         now_t = now_hhmm()
         st = dip_leader.index_status()
@@ -2130,6 +2145,9 @@ class DayBot:
                 self.db.log_candidate(code, name, buyback_signal.TAG, price, chg, skip_reason="자사주:" + why[:20])
                 continue
             ok = self._do_buy(code, name, price, buyback_signal.TAG, amount_cap=buyback_signal.AMOUNT)
+            if not ok and getattr(self, "_last_buy_fail", "").startswith("해제 뒤"):
+                b["done"].remove(acpt)               # ★ 12-15 나눠 사기로 막힌 공시는 30분 뒤 다시 보게(아라 검토)
+                break
             self.db.log_candidate(code, name, buyback_signal.TAG, price, chg, bought=ok,
                                   skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
             if ok:
@@ -2175,6 +2193,8 @@ class DayBot:
         reserve = 1 if self._evt_hunting() else 0   # ★ 11-04 이벤트 섹터 엔진이 찾는 중이면 1슬롯 양보
         if self._daily_loss_hit():
             print(f"🛑 [daybot] 일손실 한도({DAILY_LOSS_LIMIT:,}원) — 오늘 신규매수 없음")
+            return
+        if self._pace_block():                 # ★ 12-15 해제 뒤 나눠 사기 — 기다리는 동안은 엔진이 후보를 안 건드림(아라 검토)
             return
         codes, code_multi_tag_map = self._scan_conditions()
         if not codes:
