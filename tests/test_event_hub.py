@@ -65,6 +65,27 @@ class Hub(unittest.TestCase):
         self.assertEqual(ev["젠슨 황 청문회"]["date"], "2026-11-27")                 # 날짜 없으면 방송 날
         self.assertIn("MTN 아침 2026-11-27", ev["젠슨 황 청문회"]["source"])
 
+    def test_mtn_chunks_and_undated_twin(self):          # ★ 12-14 긴 받아쓰기는 나눠 뽑고, 날짜 없는 같은 일정은 오늘로 넣지 않음
+        d = os.path.join(_tmp, "mtn2")
+        os.makedirs(d, exist_ok=True)
+        event_hub.MTN_DIR = d
+        with open(os.path.join(d, "2026-12-14.txt"), "w", encoding="utf-8") as f:
+            f.write("가" * 45000)
+        calls = []
+
+        def fake(p):
+            calls.append(len(p))
+            if len(calls) == 1:
+                return json.dumps([{"date": "2026-12-19", "title": "BOJ 금리 결정", "kind": "통화정책", "recurrence": "monthly", "quote": "금요일 비오제이"}], ensure_ascii=False)
+            return json.dumps([{"date": None, "title": "일본은행 금리 결정", "kind": "통화정책", "recurrence": "monthly", "quote": "비오제이 금리 결정"},
+                               {"date": None, "title": "AI 에이전트 국내 출시", "kind": "기타", "recurrence": "oneoff", "quote": "AI 에이전트 출시"}], ensure_ascii=False)
+        event_hub.ingest_mtn("2026-12-14", ask=fake)
+        self.assertEqual(len(calls), 3)                                    # 4.5만 자 → 2만 자씩 3번
+        ev = event_hub.calendar_data("2026-12-01", "2026-12-31")["events"]
+        boj = [e["date"] for e in ev if "금리 결정" in e["title"]]
+        self.assertEqual(boj, ["2026-12-19"])                              # 오늘(12-14)로 잘못 안 들어감
+        self.assertIn("2026-12-14", [e["date"] for e in ev if e["title"] == "AI 에이전트 국내 출시"])
+
     def test_windows_ces(self):
         w = [x for x in event_hub.windows(datetime.date(2026, 11, 28)) if x["event"] == "CES" and x["sector"] == "반도체"][0]
         self.assertEqual((w["date"], w["buy"], w["sell"], w["verdict"]), ("2027-01-06", "2026-12-03", "2026-12-29", "ok"))   # 표시 날짜는 한국 시간(美 1/5 → 1/6)

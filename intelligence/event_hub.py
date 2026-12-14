@@ -292,12 +292,15 @@ def mtn_prompt(text: str, today: str) -> str:
         "★ 날짜는 전부 **한국 시간** 기준으로 적어 — 미국 일정(FOMC·실적·지표·청문회 등)은 한국에서 결과를 보는 날로: "
         "미국 장 마감 뒤·미국 낮~밤 발표면 한국 날짜로 다음 날(예: 美 12/9 FOMC 발표 → 12-10). 방송이 이미 한국 시간으로 말했으면 그대로.\n"
         "방송에서 **실제로 말한** 시장 일정·사건만 뽑아 JSON 배열로만 답해. 설명 문장 없이 JSON만.\n"
-        "각 항목: {\"date\":\"YYYY-MM-DD\"(방송에서 말한 날짜 — '오늘'은 위 날짜, '이번 주 목요일'처럼 말하면 계산, 날짜를 모르면 null),"
+        "각 항목: {\"date\":\"YYYY-MM-DD\"(방송에서 말한 날짜 — '오늘'은 위 날짜, '이번 주 목요일'처럼 말하면 계산. "
+        "★ 이 글에서 날짜·요일을 직접 말하지 않았으면 추측하지 말고 null),"
         " \"title\":\"짧은 이름(예: 엔비디아 실적 발표, 美 10월 CPI, 젠슨황 복귀)\","
         " \"kind\":\"실적|경제지표|통화정책|정책·규제|학회·전시|쇼핑|IPO·상장|돌발|기타\","
         " \"recurrence\":\"yearly|quarterly|monthly|weekly|oneoff\"(정해진 주기로 반복되면 그 주기, 그때만 일어난 사건이면 oneoff),"
         " \"sectors\":\"관련 섹터(방송이 말한 것만, 없으면 빈 문자열)\","
         " \"quote\":\"근거가 된 원문 문장 그대로(40자 안팎)\"}\n"
+        "★ 방송의 '이번 주 일정'·'주목할 이슈'·'주간 일정' 코너에 나온 항목은 하나도 빼지 말고 전부(실적·물가·금리 결정·청문회·락업·출시·만기 등). "
+        "방송이 '오늘'이라고 한 일정은 오늘 날짜로.\n"
         "규칙: 방송에 없는 일정·날짜는 절대 지어내지 마. 광고·회원 모집은 빼. 이미 지나간 사건도 방송이 그날 시장 재료로 말했으면 넣어.\n"
         "같은 일정이 여러 번 나오면 한 번만. 없으면 [].\n\n[받아쓰기]\n" + text[:60000])
 
@@ -332,7 +335,15 @@ def ingest_mtn(day: str, ask=None) -> int:
         text = f.read()
     if len(text) < 2000:
         return 0
-    items = parse_items((ask or _ask)(mtn_prompt(text, day)))
+    # ★ 12-14 대장 — 받아쓰기 한 번에 넣으면 '이번 주 일정' 코너 항목(오라클·마이크론·PPI·BOJ…)을 많이 빠뜨림 → 2만 자씩 나눠(앞뒤 2천 자 겹침)
+    #   여러 번 뽑고, 같은 일정은 add()의 _find_same이 하나로 합침(있는 건 빈 칸만 채움)
+    items = []
+    step, over = 20000, 2000
+    for i in range(0, len(text), step):
+        items += parse_items((ask or _ask)(mtn_prompt(text[max(0, i - over):i + step], day)))
+    # 날짜 없는 항목이 날짜 있는 같은 일정과 겹치면 버림(안 그러면 '오늘'로 잘못 들어감 — 12-14 PPI·BOJ·미중정상회담 실측)
+    dated = [x for x in items if x.get("date")]
+    items = dated + [x for x in items if not x.get("date") and not any(_same(x, y) for y in dated)]
     n = 0
     for x in items:
         date = x.get("date") or day
