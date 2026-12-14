@@ -48,6 +48,16 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(ch), [("CNS", "LG씨엔에스"), ("사면", "삼현")])
         self.assertEqual(len(calls), 1)                 # 고르기(resolve) 질문은 안 함
 
+    def test_tagged_by_summary(self):                  # ★ 12-15 요약 AI가 붙인 '(확인 필요)' 달린 이름도 고침(꼬리표째 뽑혀 와도)
+        def ask(p):
+            if p.startswith("아래 증권"):
+                return json.dumps([{"name": "사면(확인 필요)", "ctx": "로봇"}, {"name": "탄일전기", "ctx": "전력"}], ensure_ascii=False)
+            return json.dumps({"탄일전기": "산일전기"}, ensure_ascii=False)
+        out, ch = N.fix("- 로봇: 사면(확인 필요)·에스비비테크\n- 전력: 탄일전기(확인 필요) 수주", ask=ask, names=NAMES)
+        self.assertTrue(out.startswith("- 로봇: 삼현·에스비비테크\n- 전력: 산일전기 수주\n🔧"))
+        self.assertEqual(sorted(ch), [("사면", "삼현"), ("탄일전기", "산일전기")])
+        self.assertEqual(N._replace("주식을 사면 좋다", "사면", "삼현"), "주식을 사면 좋다")   # 꼬리표 없는 단어 속은 그대로
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")

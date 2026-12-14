@@ -22,7 +22,10 @@ MAX_DIST = 2
 _NAMES = {"list": None}
 # ★ 12-14 대장이 확인해 준 받아쓰기 → 실제 종목(AI가 짧은 이름이라 확신 못 해 '?'로 넘기던 것). 대장 확인분만 여기 추가.
 KNOWN = {"사면": "삼현", "CNS": "LG씨엔에스", "LG CNS": "LG씨엔에스", "LGCNS": "LG씨엔에스", "삼성 STS": "삼성에스디에스",
-         "삼성STS": "삼성에스디에스"}
+         "삼성STS": "삼성에스디에스",
+         # ★ 12-15 MTN 요약에서 '?'로 남은 것 — 맥락 확인분(비만약 DND·G2G, 메타 AI글라스 디비하이텍, 신규상장 보안주)
+         "디비하이텍": "DB하이텍", "DND": "디앤디파마텍", "G2G": "지투지바이오", "NQ화이트해트": "엔키화이트햇"}
+TAG = "(확인 필요)"
 
 
 def jamo(s: str) -> list:
@@ -129,6 +132,9 @@ _SEP = r"[\s,·/()\[\]\-]"
 def _replace(text: str, old: str, new: str) -> str:
     """★ 12-07 아라 리나 리뷰 7: '사면→삼현'이 '주식을 사면'까지 바꿀 위험 — 앞뒤가 글자로 이어진 단어 속은 안 바꾸고,
     2글자 이하 짧은 이름은 목록 안(앞뒤가 쉼표·가운뎃점·괄호, 또는 뒤에 ' 등')일 때만 바꿈."""
+    # ★ 12-15 요약 AI가 이제 어색한 이름에 '(확인 필요)'를 스스로 붙임 → 그 꼬리표 달린 이름은 길이와 상관없이 바로 고침
+    #   (아래 일반 치환은 '(확인 필요)' 앞은 안 바꿔서, 사면(확인 필요)·디비하이텍(확인 필요)가 그대로 남았음)
+    text = re.sub(r"(?<![가-힣A-Za-z0-9])" + re.escape(old) + r"\s*\(확인 필요\)", new, text)
     if len(old.replace(" ", "")) <= 2:
         pat = r"(^|[,·/(\[]\s*|:\s*)" + re.escape(old) + r"(?=\s*[,·/)\]]|\s+등|\s*$)"
         return re.sub(pat, lambda m: m.group(1) + new, text, flags=re.M)
@@ -149,7 +155,7 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
             alias = {}
         todo = []
         for it in found:
-            nm = it["name"].strip().strip("*")
+            nm = it["name"].strip().strip("*").replace(TAG, "").strip()      # ★ 12-15 꼬리표째 뽑혀 와도 이름만
             if not nm or is_real(nm, names) or nm in {t["name"] for t in todo}:
                 continue
             kn = KNOWN.get(nm) or KNOWN.get(nm.replace(" ", ""))
