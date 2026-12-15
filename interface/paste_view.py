@@ -24,7 +24,7 @@ HTML = """<!DOCTYPE html>
  .bar input{background:#0b0d14;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 8px;font-size:14px}
  .bar input[type=date]{min-width:150px}.bar input.pin{width:90px}
  button.go{background:var(--b);color:#0b0d14;border:0;border-radius:8px;padding:9px 16px;font-size:15px;font-weight:700}
- button.sv{background:var(--g)}button.ow{background:var(--y)}
+ button.sv{background:var(--g)}button.ow{background:var(--y)}button:disabled{opacity:.35}
  .msg{margin-top:8px;font-size:14px;line-height:1.5}.ok{color:var(--g)}.bad{color:var(--r)}
  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td{border-top:1px solid var(--bd);padding:6px 4px;vertical-align:top}
  td.n{white-space:nowrap;font-weight:700}td.c{color:var(--sub);white-space:nowrap}.lb{color:var(--y);font-size:12px;font-weight:700;padding-top:10px}
@@ -37,14 +37,14 @@ HTML = """<!DOCTYPE html>
 <div id="p-f" class="card">
  <textarea id="tf" placeholder="키움 [0700] 종합시황뉴스 → '오전장 특징주★(코스피)'… 본문을 열어 통째로 복사해 붙여 넣기 (4개를 이어 붙여도 돼요)"></textarea>
  <div class="bar">장 날짜 <input type="date" id="df"> <button class="go" id="bf">미리보기</button>
-  <input class="pin" type="password" id="pf" placeholder="PIN" inputmode="numeric"> <button class="go sv" id="sf" disabled>저장</button></div>
+  <input class="pin" type="password" id="pf" placeholder="PIN" inputmode="numeric"> <button class="go sv" id="sf">저장</button></div>
  <div class="msg" id="mf"></div><div id="tbl"></div>
 </div>
 
 <div id="p-c" class="card" style="display:none">
  <textarea id="tc" placeholder="세이브티커 'SAVE 마감 리포트 | 26년 12월 14일 (월) - 텍스트' 본문을 통째로 붙여 넣기"></textarea>
  <div class="bar">미국 장 날짜 <input type="date" id="dc"> <button class="go" id="bc">날짜 확인</button>
-  <input class="pin" type="password" id="pc" placeholder="PIN" inputmode="numeric"> <button class="go sv" id="sc" disabled>저장</button>
+  <input class="pin" type="password" id="pc" placeholder="PIN" inputmode="numeric"> <button class="go sv" id="sc">저장</button>
   <button class="go ow" id="oc" style="display:none">덮어쓰기</button></div>
  <div class="msg" id="mc"></div>
 </div>
@@ -58,31 +58,39 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.que
 if(store('paste_tab')==='c')document.querySelector('.tabs button[data-t=c]').click();
 $('pf').value=$('pc').value=store('dash_pin');
 const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);$('df').value=today;
-async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json()}
+async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return {ok:false,error:'서버 연결 실패 — 잠시 뒤 다시('+e+')',rows:[],dup:0,exists:[],chars:0}}}
 // ① 특징주
-$('tf').oninput=()=>{$('sf').disabled=true};
-$('bf').onclick=async()=>{const d=await post('api/paste/features/preview',{text:$('tf').value,date:$('df').value});
+let tF=null,tC=null;
+$('tf').oninput=()=>{clearTimeout(tF);tF=setTimeout(()=>$('bf').click(),600)};      // ★ 붙여 넣으면 저절로 미리보기
+$('bf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
+ const d=await post('api/paste/features/preview',{text:$('tf').value,date:$('df').value});
  if(d.error){$('mf').innerHTML='<span class="bad">'+esc(d.error)+'</span>';return}
  let h='<table>',lb=null;d.rows.forEach(r=>{if(r.label!==lb){lb=r.label;h+='<tr><td colspan=3 class="lb">'+esc(lb||'구역 없음')+'</td></tr>'}
   h+='<tr class="'+(r.dup?'dup':'')+'"><td class="n">'+esc(r.name)+'</td><td class="c">'+esc(r.code)+'</td><td>'+esc(r.head)+(r.dup?' (이미 있음)':'')+'</td></tr>'});
  $('tbl').innerHTML=h+'</table>';
  $('mf').innerHTML=d.rows.length?('<span class="ok">'+d.rows.length+'종목 잘림</span>'+(d.dup?(' · 이미 있는 '+d.dup+'종목은 건너뜀'):'')+' — 맞으면 저장'):'<span class="bad">종목을 못 찾았어요 — 본문(종목명·(코드)·이유)이 들어갔는지 확인</span>';
- $('sf').disabled=!(d.rows.length-d.dup>0)};
-$('sf').onclick=async()=>{store('dash_pin',$('pf').value);$('pc').value=$('pf').value;
+ };
+$('sf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
+ if(!$('pf').value){$('mf').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
+ $('mf').innerHTML='저장 중…';store('dash_pin',$('pf').value);$('pc').value=$('pf').value;
  const d=await post('api/paste/features/save',{text:$('tf').value,date:$('df').value,pin:$('pf').value});
  $('mf').innerHTML=d.ok?'<span class="ok">✅ '+d.saved+'종목 저장'+(d.skipped?(' · 이미 있던 '+d.skipped+'종목 건너뜀'):'')+'</span>':'<span class="bad">'+esc(d.msg||d.error)+'</span>';
- if(d.ok){$('sf').disabled=true}};
+ };
 // ② 마감 리포트
-$('tc').oninput=()=>{$('sc').disabled=true;$('oc').style.display='none'};
-$('bc').onclick=async()=>{const d=await post('api/paste/close/preview',{text:$('tc').value,date:$('dc').value});
+$('tc').oninput=()=>{$('oc').style.display='none';clearTimeout(tC);tC=setTimeout(()=>$('bc').click(),600)};
+$('bc').onclick=async()=>{if(!$('tc').value.trim()){$('mc').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
+ const d=await post('api/paste/close/preview',{text:$('tc').value,date:$('dc').value});
  if(d.error){$('mc').innerHTML='<span class="bad">'+esc(d.error)+'</span>';return}
  if(!$('dc').value||d.guessed)$('dc').value=d.date;
  $('mc').innerHTML='미국 장 날짜 <b>'+esc(d.date)+'</b> ('+esc(d.how)+') · '+d.chars.toLocaleString()+'자'+(d.exists.length?(' · <span class="bad">이미 있음: '+esc(d.exists.join(', '))+'</span>'):'');
- $('sc').disabled=!!d.exists.length||d.chars<200;$('oc').style.display=d.exists.length?'':'none'};
-async function saveClose(ow){store('dash_pin',$('pc').value);$('pf').value=$('pc').value;
+ if(d.chars<200)$('mc').innerHTML+=' · <span class="bad">너무 짧아요(마감 리포트 전체를 붙여 주세요)</span>';
+ $('oc').style.display=d.exists.length?'':'none'};
+async function saveClose(ow){if(!$('tc').value.trim()){$('mc').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
+ if(!$('pc').value){$('mc').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
+ $('mc').innerHTML='저장 중…';store('dash_pin',$('pc').value);$('pf').value=$('pc').value;
  const d=await post('api/paste/close/save',{text:$('tc').value,date:$('dc').value,pin:$('pc').value,overwrite:ow});
  $('mc').innerHTML=d.ok?'<span class="ok">'+esc(d.msg)+' ('+esc(d.path)+')</span>':'<span class="bad">'+esc(d.msg||d.error)+'</span>';
- if(d.ok){$('sc').disabled=true;$('oc').style.display='none'}}
+ $('oc').style.display=(!d.ok&&d.exists)?'':'none'}
 $('sc').onclick=()=>saveClose(false);$('oc').onclick=()=>{if(confirm('같은 날짜 마감 파일을 바꿀까요?'))saveClose(true)};
 </script>
 </body></html>
