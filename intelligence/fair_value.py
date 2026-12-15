@@ -39,6 +39,8 @@ NON_SECTOR = {"new", "isee5", "SUB"}                   # 섞인 목록 — 업�
 NO_OP = {"지주사", "증권", "방패_보험금융"}             # 연결 영업이익 착시 — 눈금① 안 함
 FIN_GROUPS = {"증권", "방패_보험금융"}                  # 부채비율 배지 안 붙임
 LOW = {"철강", "조선", "조선_기자재엔진", "해운", "건설_기계", "자동차_부품", "방패_통신담배", "방패_식음료", "방패_유통패션", "통신"}
+BIG_MCAP = 200000                    # ★ 12-15 아라: 시총 20조(억 단위)↑·S7 대형주는 소부장 그룹 배수를 빌리지 않음
+BIG_MULT = 10.0                      #   (삼성전자가 반도체_후공정테스트 14.4배를 받아 +450%로 부풀었음) → 대형주 기본 배수
 HIGH = {"방산", "우주", "로봇_휴머노이드", "로봇_피지컬AI자동화", "보안", "게임", "엔터", "바이오_신약", "바이오_대형비만"}
 
 
@@ -146,6 +148,8 @@ def group_multiples(parsed: dict, groups: dict) -> dict:
         for code, _ in members:
             p = parsed.get(code) or {}
             op, mc = p.get("op_base"), p.get("mcap")
+            if is_big(code, mc):                         # 대형주는 업종(소부장) 중앙값 계산에서도 뺌
+                continue
             if op and op > 0 and mc:
                 m = mc / op
                 if MULT_MIN <= m <= MULT_MAX:
@@ -153,6 +157,18 @@ def group_multiples(parsed: dict, groups: dict) -> dict:
         if len(ms) >= MULT_N:
             out[g] = (statistics.median(ms), len(ms))
     return out
+
+
+def _s7() -> set:
+    try:
+        import kr_heatmap
+        return set(kr_heatmap.S7_CODES)
+    except Exception:
+        return set()
+
+
+def is_big(code: str, mcap) -> bool:
+    return code in _s7() or bool(mcap and mcap >= BIG_MCAP)
 
 
 def multiple_for(code_groups: list, gm: dict) -> tuple:
@@ -189,7 +205,7 @@ def grade(gaps: list) -> str:
         return "🟢 저평가"
     if neg > len(g) / 2 or (med <= -20 and pos == 0):
         return "🔴 고평가"
-    if (pos and neg) or (len(g) >= 2 and max(g) - min(g) >= 50) or (len(g) == 1 and g[0] >= 20):
+    if (pos and neg) or max(g) - min(g) >= 50:
         return "🟡 확인"
     return "🟡 적정"
 
@@ -203,7 +219,7 @@ def evaluate(code: str, p: dict, code_groups: list, gm: dict) -> dict:
          "recomm": p.get("recomm"), "debt_ratio": p.get("debt"), "op_mult": None, "mult_basis": "", "fv_op": None}
     flags = []
     no_op = any(g in NO_OP for g in code_groups)
-    m, basis = multiple_for(code_groups, gm)
+    m, basis = (BIG_MULT, "대형주 기본 배수") if is_big(code, mc) else multiple_for(code_groups, gm)
     m2, how = adj_mult(m, p.get("op_yoy"))
     if not no_op and price and mc and p.get("op_base") and p["op_base"] > 0:
         r["op_mult"], r["mult_basis"] = round(m2, 2), basis + (f" {how}" if how and how != "🔺" else "")
@@ -399,16 +415,19 @@ def many(codes: list, day: str = None, db: str = None) -> dict:
 
 
 def eod_fill(day: str = None, get=None, db: str = None) -> int:
-    """16:05 — 오늘 봇이 산 종목 중 아침 계산에 없던 것 채움(src='eod', 2단계 검증용)."""
+    """16:05 — 오늘 봇이 산 종목 중 아침 계산에 없던 것 채움(src='eod', 2단계 검증용).
+    ★ 12-15 아라: master_trades엔 12-11 뒤 새 매수가 안 들어오고 master_positions는 매수 시각에 날짜가 없음
+      → 봇마다 자기 거래 장부(trades.buy_time 'YYYY-MM-DDTHH:MM:SS', 들고 있는 것도 있음)에서."""
     day = day or datetime.date.today().isoformat()
-    try:
-        m = sqlite3.connect(f"file:{os.path.join(_BASE, 'master_trades.db')}?mode=ro", uri=True, timeout=5)
-        codes = [r[0] for r in m.execute("SELECT DISTINCT code FROM master_trades WHERE bot_type IN ('sbot','daybot') "
-                                         "AND substr(buy_time,1,10)=?", (day,))]
-        m.close()
-    except Exception as e:
-        print(f"⚠️ [적정주가] 오늘 매수 종목 조회 실패: {e}")
-        return 0
+    codes = []
+    for f in ("sbot_trade_history.db", "daybot_trade_history.db"):
+        try:
+            m = sqlite3.connect(f"file:{os.path.join(_BASE, f)}?mode=ro", uri=True, timeout=5)
+            codes += [r[0] for r in m.execute("SELECT DISTINCT code FROM trades WHERE substr(buy_time,1,10)=?", (day,))]
+            m.close()
+        except Exception as e:
+            print(f"⚠️ [적정주가] {f} 오늘 매수 종목 조회 실패: {e}")
+    codes = list(dict.fromkeys(codes))
     have = set(many(codes, day, db))
     todo = [x for x in codes if x not in have or many([x], day, db)[x]["date"] != day]
     n = 0

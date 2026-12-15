@@ -104,6 +104,29 @@ class Engine(unittest.TestCase):
             F._pick_codes = old_pick
 
 
+    def test_big_cap_and_eod_fill(self):                  # ★ 12-15 아라 검토 ①② — 대형주 배수 · 봇 자기 장부에서 오늘 매수
+        p = F.parse(annual([100, 200, 300], [10, 10, 10], cons_op=3000, cons_roe=30), {}, integ(175500, "1,024조 2,680억", bps=90000))
+        r = F.evaluate("005930", p, ["new", "반도체_후공정테스트"], {"반도체_후공정테스트": (14.4, 10)})
+        self.assertEqual((r["op_mult"], r["mult_basis"]), (10.0, "대형주 기본 배수"))
+        self.assertTrue(F.is_big("999999", 250000)); self.assertFalse(F.is_big("999999", 9000))
+        d = tempfile.mkdtemp()
+        for f, code in (("sbot_trade_history.db", "000020"), ("daybot_trade_history.db", "000021")):
+            c = sqlite3.connect(os.path.join(d, f))
+            c.execute("CREATE TABLE trades (code TEXT, buy_time TEXT)")
+            c.execute("INSERT INTO trades VALUES (?, '2026-12-15T09:47:03')", (code,))
+            c.execute("INSERT INTO trades VALUES ('000099', '2026-12-14T09:47:03')")
+            c.commit(); c.close()
+        old = F._BASE
+        F._BASE = d
+        try:
+            get = lambda url: integ(5000, "500억") if url.endswith("integration") else annual([10, 10, 10], [10, 10, 10])  # noqa: E731
+            db = os.path.join(d, "f.db")
+            self.assertEqual(F.eod_fill("2026-12-15", get=get, db=db), 2)
+            self.assertEqual({r["src"] for r in F.many(["000020", "000021"], "2026-12-15", db).values()}, {"eod"})
+            self.assertEqual(F.eod_fill("2026-12-15", get=get, db=db), 0)                       # 두 번 돌아도 그대로
+        finally:
+            F._BASE = old
+
     def test_bias(self):                                  # ★ 12-15 대장 'S-RIM 괴리감' — 눈금별 그날 중앙값 대비로 딱지
         r = F.apply_bias({"gap_op": 0.0, "gap_srim": -28.0, "gap_cons": 52.0}, {"op": 0.0, "srim": -28.0, "cons": 52.0})
         self.assertEqual((r["rel_srim"], r["rel_cons"], r["gap_med"], r["grade"]), (0.0, 0.0, 0.0, "🟡 적정"))

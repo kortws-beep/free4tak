@@ -28,8 +28,9 @@ function fvCard(f){if(!f)return '';const e=s=>String(s??'').replace(/[&<>]/g,c=>
   :'<span class="m">계산 안 함(ROE 0 이하·자본 정보 없음)</span>';
  const cs=f.fv_cons!=null?`${_w(f.fv_cons)}${_r(f.gap_cons,f.rel_cons)} <span class="m">— ${e(f.cons_date)} 기준 평균</span>`:'<span class="m">증권사 목표가 없음(커버리지 밖)</span>';
  return `<div class="fvc"><div class="h">💎 적정주가 3눈금 · ${fvBadge(f)}</div>
- <div class="m">${e(f.date)} 계산 · 기준가 ${_w(f.price)}(계산 때 가격) · 참고 지표(매매 신호 아님)<br>딱지는 '평균 대비'로 판정 — 눈금마다 원래 기울기가 달라서(S-RIM은 늘 낮게, 증권사 목표가는 늘 높게)</div>
+ <div class="m">${e(f.date)} 계산 · 기준가 ${_w(f.price)}(계산 때 네이버 가격 — 장중 급등락 반영 안 됨) · 참고 지표(매매 신호 아님)<br>딱지는 '평균 대비'로 판정 — 눈금마다 원래 기울기가 달라서(S-RIM은 늘 낮게, 증권사 목표가는 늘 높게)</div>
  ① 영업이익 배수: ${op}<br>② 자산+초과이익(S-RIM): ${sr}<br>③ 증권사 목표가: ${cs}
+ ${f.gap_op!=null&&f.gap_op>300?'<div class="m">⚡ 영업이익 적정가가 현재가의 4배 넘음 — 이익 급변(기저효과·사이클)일 때 나오는 극단값, 그대로 믿지 말 것</div>':''}
  ${(f.flags||'').includes('🔺')?'<div class="m">🔺 이익이 작년의 두 배 넘게 느는 중 — 사이클 꼭지일 땐 배수가 가장 싸 보임(주의)</div>':''}</div>`}
 """
 
