@@ -86,6 +86,7 @@ flowchart TB
 | [heatmap_view.py](file:///home/free4tak/k-bot/stock_bot/interface/heatmap_view.py) | `/map` | Squarified Treemap 섹터 전광판(30초 폴링). **12-11: finviz식 화면(빨강~회색~초록 부드러운 색, 굵은 큰 글씨, 진한 분야 머리줄).** 거래대금/시총/균등 크기, `AI 분야` vs 기타 구분선, `🟡 내 종목`, `👑 대장주`, `🇺🇸 미국 짝꿍`, `🛡️ 방패`, `🌦️ 날씨`, `?tv=1` 전광판 모드. |
 | [weather_view.py](file:///home/free4tak/k-bot/stock_bot/interface/weather_view.py) | `/weather`, `/api/weather` | 키키 자금시장 날씨판 시각화 — 1층 글로벌·2층 한국·3층 뉴스·AI 검토(`board_daily`)·3단계 분야 날씨·`sbot/daybot` 적용 태세(`!날씨해제` 여부)·21일 내 이벤트·최근 기록. |
 | [stocknews_view.py](file:///home/free4tak/k-bot/stock_bot/interface/stocknews_view.py) ★12-13 | `/stocknews` | 📰 종목 뉴스 이력 — 탭 3개: 종목(이름·코드 → 대장 수기 특징주 2019~2025 + 한투 뉴스) · 키워드 · 강세+뉴스(최근 거래일 거래대금 50억↑ 강세 순 + 뉴스 한 줄). `/api/stocknews/{stock,keyword,movers?sort=up|down|value}` → `intelligence/news_ledger.py`(`news_ledger.db`·`kr_theme_finance.db`·`kr_heatmap_groups.json`·`mk_cards.db`·봇/리나 상태 파일 읽기 전용). 12-13 아라 리뷰 반영: 수기·뉴스 따로 한도+필터, 옛 사명(`ALIASES`), 종목 상태 한 줄, 테마 배지. |
+| [paste_view.py](file:///home/free4tak/k-bot/stock_bot/interface/paste_view.py) ★12-15 | `/paste` | 📥 붙여넣기(대장 — 장 끝나고 2분): ① 키움 [0700] 인포스탁 오전장/오후장 특징주 본문 → 미리보기 표 → 저장(`news_ledger.db:manual_feature`, 같은 날·코드 중복 막음) ② 세이브티커 마감 리포트 → 날짜(본문 '26년 12월 14일' → 없으면 어젯밤 미국 장) → `~/다운로드/YYYYMMDD마감.txt`(날씨판이 읽는 자리, 같은 날짜 있으면 덮어쓰기 확인·옛 파일 .old). 저장은 `DASHBOARD_PIN`(브라우저 기억). 뒷단 `intelligence/paste_ingest.py`. **손님 :5100엔 없음**(시험으로 확인). |
 | [calendar_view.py](file:///home/free4tak/k-bot/stock_bot/interface/calendar_view.py) | `/calendar` | `event_hub.calendar_data()` 기반 1년치 이벤트 달력(별점 `★`, 그날 반응 `📊`, 반복 주기 색상, 분야, 앞으로 30일, 미리 사기 창 `WINDOWS`). ★12-12 달력 위 '이달의 단골 테마' 카드 — `/api/calendar`의 `season`(`intelligence/season_themes.month_2026`, 보는 달 따라 바뀜, 방향타). |
 | [discord_feed.py](file:///home/free4tak/k-bot/stock_bot/interface/discord_feed.py) | `/feed`, `/api/feed` | Discord REST API로 **키키·리나·산야** 3채널 최근 100건씩 읽어 시간순 통합(20초 캐시), `⚙️ 시스템 / 💹 종목 / 🌐 시황 / 💬 기타` 자동 분류. |
 | [bot_overview.py](file:///home/free4tak/k-bot/stock_bot/interface/bot_overview.py) | `/bots`, `/engines`, `NAV` | `/bots`(🧭 지도 + 📜 변경이력 `CHANGELOG_KO.md` + `git log`), `/engines`(엔진 대항전 UI), 그리고 6개 뷰에 주입하는 **공통 상단 네비게이션 `NAV`**(`1~8`, `n/p`, `◀/▶`) 정의. |
@@ -142,6 +143,7 @@ flowchart TB
 | | `/api/lowpbr_live` | GET | `low_pbr_watch` + 김태성(`semi_pick`) + 5일전 종가 + 한투 `for_quotes()` | **120초 캐시** + `no-store` |
 | **후보 지금 등락** ★12-13 | `/api/picks_live` | GET | 고무공·반도체·반작용 카드 종목(`picks_codes`) `get_multi_price` — 세션별 NXT/KRX, 60초 캐시 | `Cache-Control: no-store` |
 | **종목 뉴스 이력** | `/stocknews` · `/api/stocknews/<stock|keyword|movers>?q=` | GET | `stocknews_view.HTML` + `NAV` / `news_ledger.resolve·history·keyword·movers` | `Cache-Control: no-store` |
+| **붙여넣기** ★12-15 | `/paste` · `/api/paste/<features|close>/<preview|save>` | GET · POST | `paste_view.HTML` + `NAV` / `paste_ingest.parse_features·save_features·guess_close_date·save_close` | save는 PIN 필수 |
 | **이벤트 달력** | `/calendar` | GET | `calendar_view.HTML` + `NAV` | `Cache-Control: no-store` |
 | | `/api/calendar` | GET | `event_hub.calendar_data()` (`money_weather.db:events`) | `Cache-Control: no-store` |
 

@@ -926,6 +926,59 @@ def api_calendar():
     return r
 
 
+@app.route("/paste")
+def paste_page():
+    """★ 12-15 대장 '세이브 마감·특징주를 대시보드에 붙여 넣을 공간' — 대장 대시보드에만(손님 :5100엔 없음)"""
+    import paste_view
+    import bot_overview
+    from flask import make_response
+    r = make_response(paste_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/paste/<kind>/<step>", methods=["POST"])
+def api_paste(kind, step):
+    """특징주(features)·마감 리포트(close) — preview는 자르기만, save는 PIN 맞을 때만 저장."""
+    import paste_ingest
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("text") or "")[:400000]
+    try:
+        if step == "save" and not _pin_ok(data):
+            return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+        if kind == "features":
+            date = str(data.get("date") or datetime.date.today().isoformat())
+            rows = paste_ingest.parse_features(text)
+            if step == "preview":
+                have = set()
+                try:
+                    c = sqlite3.connect(f"file:{paste_ingest.LEDGER_DB}?mode=ro", uri=True, timeout=5)
+                    have = {r[0] for r in c.execute("SELECT code FROM manual_feature WHERE date=?", (date,))}
+                    c.close()
+                except Exception:
+                    pass
+                out = [{**r, "dup": r["code"] in have} for r in rows]
+                return jsonify({"rows": out, "dup": sum(1 for r in out if r["dup"])})
+            res = paste_ingest.save_features(rows, date)
+            return jsonify({"ok": True, **res})
+        if kind == "close":
+            guessed = paste_ingest.guess_close_date(text)
+            try:
+                day = datetime.date.fromisoformat(str(data.get("date") or ""))
+            except ValueError:
+                day = None
+            if step == "preview":
+                d = guessed or day or paste_ingest.default_close_date(text)
+                how = "본문 날짜" if guessed else ("직접 고른 날짜" if day else "어젯밤 미국 장(주말 건너뜀)")
+                return jsonify({"date": d.isoformat(), "how": how, "guessed": bool(guessed), "chars": len(text.strip()),
+                                "exists": [os.path.basename(p) for p in paste_ingest.close_exists(d)]})
+            day = day or guessed or paste_ingest.default_close_date(text)
+            return jsonify(paste_ingest.save_close(text, day, overwrite=bool(data.get("overwrite"))))
+        return jsonify({"error": "없는 칸"})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)[:200]})
+
+
 @app.route("/api/feed")
 def api_feed():
     import discord_feed

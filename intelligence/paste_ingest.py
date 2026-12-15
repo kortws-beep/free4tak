@@ -1,0 +1,150 @@
+"""
+paste_ingest.py — 대시보드 '📥 붙여넣기' 화면의 뒷단 (2026-12-15, 대장)
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+대장: "세이브 마감 자료하고 특징주 자료를 대시보드에 붙여 넣을 공간을 만들면 내가 바로 거기로 붙여 넣으면 되잖아"
+  ① 인포스탁 특징주 — 키움 HTS [0700] 종합시황뉴스의 '오전장/오후장 특징주★(코스피/코스닥)' 본문을 붙여 넣으면
+     종목마다 (이름 · 코드 · 한 줄 이유 + ▷상세)로 잘라 intelligence/news_ledger.db manual_feature(대장 2년치 특징주 장부)에 이어 붙임.
+     한투·키움 API는 제목만 줘서(본문 못 받음) 대장이 장 끝나고 2분 붙여넣기 → 프로그램이 자름(AI 안 씀, 무료).
+     같은 날·같은 종목코드는 두 번 안 들어감.
+  ② 세이브티커 마감 리포트 — 붙여 넣으면 ~/다운로드/YYYYMMDD마감.txt(미국 장 날짜)로 저장 → 날씨판(saveticker_files)이 원래 읽던 자리.
+     날짜는 본문 '26년 12월 14일'에서 먼저 찾고, 없으면 '어젯밤 미국 장'(주말 건너뜀). ★ 12-15 대장이 주말 끼어 12일로 저장한 실수가 계기.
+매매와 무관(기록만).
+"""
+import datetime
+import os
+import re
+import sqlite3
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_BASE = os.path.dirname(_HERE)
+LEDGER_DB = os.path.join(_HERE, "news_ledger.db")
+MASTER_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
+
+HEAD_RE = re.compile(r"제목\s*:\s*(.+?특징주[^\n]*)")
+CODE_LINE = re.compile(r"^\s*(?:(?P<name>[^\n()▷]{1,40}?)\s*)?\((?P<code>[0-9A-Z]{6})\)\s*(?P<head>.*)$")
+SKIP = re.compile(r"^\s*(특징종목\s*이슈요약|특징종목|이슈요약|\(인포스탁 제공\)|Copyright|ⓒ)")
+
+
+def _label(head: str) -> str:
+    """'오전장 특징주★(코스피)' → '오전장(코스피)'."""
+    h = head.replace("★", "").replace("특징주", "").strip()
+    return re.sub(r"\s+", "", h)
+
+
+def parse_features(text: str) -> list:
+    """붙여 넣은 글 → [{name, code, head, reason, label}] — 'reason' = 한 줄 이유 + ▷상세(줄 이어 붙임).
+    형식: [제목 : 오전장 특징주★(코스피)] · 종목명 줄 · '(코드) 한 줄 이유' 줄 · ▷상세 줄들 (이름과 코드가 한 줄이어도 됨)."""
+    lines = [ln.strip() for ln in (text or "").replace("\r", "").split("\n")]
+    lines = [ln for ln in lines if ln and not SKIP.match(ln)]
+    heads, starts = {}, []                  # heads: 줄 번호 → 구역 이름 / starts: (이름 줄, 코드 줄, 이름, 코드, 한 줄 이유)
+    for i, s in enumerate(lines):
+        h = HEAD_RE.search(s)
+        if h:
+            heads[i] = _label(h.group(1))
+            continue
+        m = CODE_LINE.match(s)
+        if not m or s.startswith("▷"):
+            continue
+        name = (m.group("name") or "").strip()
+        ni = i
+        if not name and i > 0 and i - 1 not in heads and not lines[i - 1].startswith("▷"):
+            name, ni = lines[i - 1], i - 1           # 이름이 바로 윗줄
+        if name:
+            starts.append((ni, i, re.sub(r"\s+", " ", name), m.group("code"), m.group("head").strip()))
+    out = []
+    for k, (ni, ci, name, code, head) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
+        label = next((heads[j] for j in sorted(heads, reverse=True) if j < ni), "")
+        body = [lines[j] for j in range(ci + 1, end) if j not in heads]
+        if not head and body and not body[0].startswith("▷"):
+            head, body = body[0], body[1:]           # 한 줄 이유가 코드 아랫줄로 떨어진 복사본
+        out.append({"name": name, "code": code, "head": head, "label": label,
+                    "reason": re.sub(r"\s+", " ", (head + " " + " ".join(body)).strip())})
+    return out
+
+
+def _master_name(code: str, db: str = None) -> str:
+    db = db or MASTER_DB
+    try:
+        c = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        r = c.execute("SELECT name FROM kr_stock_master WHERE code=?", (code,)).fetchone()
+        c.close()
+        return r[0] if r else ""
+    except Exception:
+        return ""
+
+
+def save_features(rows: list, date: str, db: str = None, master_db: str = None) -> dict:
+    """→ {saved, skipped(이미 있던 같은 날·코드), names}. date = 'YYYY-MM-DD'(특징주가 나온 장 날짜)."""
+    if not re.match(r"\d{4}-\d{2}-\d{2}$", date or ""):
+        raise ValueError("날짜 형식(YYYY-MM-DD)")
+    db = db or LEDGER_DB          # ★ 기본값을 부를 때 읽음(시험이 경로를 바꾸면 그쪽으로 — 진짜 장부에 새지 않게)
+    c = sqlite3.connect(db, timeout=10)
+    try:
+        have = {r[0] for r in c.execute("SELECT code FROM manual_feature WHERE date=? AND code IS NOT NULL", (date,))}
+        nxt = (c.execute("SELECT MAX(row_no) FROM manual_feature").fetchone()[0] or 0) + 1
+        saved, skipped, names = 0, 0, []
+        for r in rows:
+            if r["code"] in have:
+                skipped += 1
+                continue
+            have.add(r["code"])
+            nm = _master_name(r["code"], master_db) or r["name"]
+            src = f"대장 키움 인포스탁 {r.get('label') or ''} 특징주(대시보드 붙여넣기)".replace("  ", " ")
+            c.execute("INSERT INTO manual_feature VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (nxt, date, "정규장", nm, r["code"], None, None, r["reason"], None, src))
+            nxt += 1
+            saved += 1
+            names.append(nm)
+        c.commit()
+        return {"saved": saved, "skipped": skipped, "names": names}
+    finally:
+        c.close()
+
+
+# ── ② 세이브티커 마감 리포트 ─────────────────────────────
+def guess_close_date(text: str):
+    """본문 '26년 12월 14일' / '2026. 12. 14' → date 또는 None (리포트 머리 쪽만 봄)."""
+    t = (text or "")[:600]
+    m = re.search(r"마감\s*리포트[^\n]*?(\d{2,4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일", t) \
+        or re.search(r"(\d{2,4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일", t)
+    if not m:
+        return None
+    y = int(m.group(1))
+    y = y + 2000 if y < 100 else y
+    try:
+        return datetime.date(y, int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def default_close_date(text: str, today: datetime.date = None) -> datetime.date:
+    import saveticker_files
+    return guess_close_date(text) or saveticker_files.prev_us_day(today or datetime.date.today())
+
+
+def close_exists(day: datetime.date, pdf_dir: str = None) -> list:
+    import saveticker_files
+    pdf_dir = pdf_dir or saveticker_files.PDF_DIR
+    return [p for d, p in saveticker_files.close_files(pdf_dir) if d == day]
+
+
+def save_close(text: str, day: datetime.date, pdf_dir: str = None, overwrite: bool = False) -> dict:
+    """~/다운로드/YYYYMMDD마감.txt 저장. 같은 날짜 마감 파일이 이미 있으면 overwrite=True일 때만."""
+    import saveticker_files
+    pdf_dir = pdf_dir or saveticker_files.PDF_DIR
+    text = (text or "").strip()
+    if len(text) < 200:
+        return {"ok": False, "msg": "글이 너무 짧아요(마감 리포트 전체를 붙여 주세요)"}
+    have = close_exists(day, pdf_dir)
+    if have and not overwrite:
+        return {"ok": False, "exists": [os.path.basename(p) for p in have],
+                "msg": f"{day:%m-%d} 마감 파일이 이미 있어요 — 덮어쓰려면 '덮어쓰기'"}
+    path = os.path.join(pdf_dir, f"{day:%Y%m%d}마감.txt")
+    for p in have:                              # 덮어쓰기: 같은 날짜 옛 파일(odt 등)은 치워서 둘이 섞이지 않게
+        if p != path:
+            os.replace(p, p + ".old")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    return {"ok": True, "path": os.path.basename(path), "msg": f"✅ {day:%m-%d}(미국 장) 마감 리포트 저장 — 날씨판이 읽음"}
