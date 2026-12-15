@@ -369,7 +369,8 @@ def run_batch(day: str = None, codes: list = None, src: str = "am", get=None, db
     day = day or datetime.date.today().isoformat()
     groups = _groups()
     mem = _membership(groups)
-    codes = codes or list(dict.fromkeys(list(mem) + _pick_codes()))
+    # ★ 12-16 아라 안건 19-0: SK하이닉스 등 S7 대형주가 관심그룹에 없어 계산에서 빠졌음 → 대형주 8종목 기본 포함
+    codes = codes or list(dict.fromkeys(list(mem) + _pick_codes() + sorted(_s7())))
     parsed = {}
     for code in codes:
         try:

@@ -76,8 +76,9 @@ class Engine(unittest.TestCase):
 
     def test_batch_group_median_and_keep_am(self):
         grp = {"new": [["000010", "a"]], "반도체_소재부품": [[f"0000{i:02d}", f"s{i}"] for i in range(10, 16)]}
-        F._groups, old_pick = (lambda: grp), F._pick_codes
+        F._groups, old_pick, old_s7 = (lambda: grp), F._pick_codes, F._s7
         F._pick_codes = lambda: []
+        F._s7 = lambda: set()
         mcaps = {f"0000{i:02d}": f"{(i - 8) * 100}억" for i in range(10, 16)}      # 시총 200~700억, 영업이익 20 → 10~35배
 
         def get(url):
@@ -102,6 +103,7 @@ class Engine(unittest.TestCase):
         finally:
             F._groups = lambda: json.load(open(os.path.join(_B, "intelligence", "kr_heatmap_groups.json"))).get("groups", {})
             F._pick_codes = old_pick
+            F._s7 = old_s7
 
 
     def test_big_cap_and_eod_fill(self):                  # ★ 12-15 아라 검토 ①② — 대형주 배수 · 봇 자기 장부에서 오늘 매수

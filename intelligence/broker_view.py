@@ -145,9 +145,10 @@ def backfill(codes: list, months: int = 12, until: str = None, kis: Kis = None, 
 
 
 def universe() -> list:
-    """💎 적정주가와 같은 대상(관심그룹 + 오늘의 후보)."""
+    """💎 적정주가와 같은 대상(관심그룹 + 오늘의 후보 + S7 대형주)."""
     import fair_value
-    return list(dict.fromkeys([c for v in fair_value._groups().values() for c, _ in v] + fair_value._pick_codes()))
+    return list(dict.fromkeys([c for v in fair_value._groups().values() for c, _ in v] + fair_value._pick_codes()
+                              + sorted(fair_value._s7())))          # ★ 12-16 S7 대형주(하이닉스 등)도
 
 
 if __name__ == "__main__":
