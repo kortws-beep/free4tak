@@ -162,7 +162,8 @@ if __name__ == "__main__":
 
 
 # ── 평가서용 요약(읽기) ─────────────────────────────────
-RANK = {"매도": 0, "SELL": 0, "REDUCE": 0, "중립": 1, "HOLD": 1, "NEUTRAL": 1, "MARKETPERFORM": 1, "보유": 1,
+# ★ 12-15 아라: Underperform 빠져 있었음(NotRated는 순위 없음 → '의견 없음'으로 따로 셈)
+RANK = {"매도": 0, "SELL": 0, "REDUCE": 0, "UNDERPERFORM": 0, "중립": 1, "HOLD": 1, "NEUTRAL": 1, "MARKETPERFORM": 1, "보유": 1,
         "매수": 2, "BUY": 2, "OUTPERFORM": 2, "TRADING BUY": 2, "강력매수": 3, "STRONG BUY": 3}
 
 
@@ -211,7 +212,31 @@ def summary(code: str, day: str = None, db: str = None) -> dict:
             if lo <= age <= hi:
                 w[broker] = (d, opn, tgt, k)
         return w
-    w180, w30, w60 = latest(0, 180), latest(0, 30), latest(31, 60)
+    def change(lo, hi):
+        """★ 12-15 아라: 창 안 '최신 1건'의 분류만 보면 30일 안 상향 뒤 '유지' 리포트가 상향을 덮음
+        → 증권사별 (창 시작 전 마지막 목표가·의견) vs (창 안 최신 목표가·의견)으로 비교."""
+        out = {}
+        for d, broker, opn, tgt, _ in cl:
+            age = (D - datetime.date.fromisoformat(d)).days
+            if age > hi:
+                if age <= hi + 180:
+                    out.setdefault(broker, {})["base"] = (opn, tgt)
+            elif age >= lo:
+                out.setdefault(broker, {})["new"] = (opn, tgt)
+        res = {}
+        for b, v in out.items():
+            if "new" not in v:
+                continue
+            if "base" not in v:
+                res[b] = "init"
+                continue
+            (o0, t0), (o1, t1) = v["base"], v["new"]
+            a, z = rank(o1), rank(o0)
+            res[b] = ("up" if t1 >= t0 * 1.05 or (a is not None and z is not None and a > z)
+                      else "dn" if t1 <= t0 * 0.95 or (a is not None and z is not None and a < z) else "keep")
+        return res
+    w180 = latest(0, 180)
+    c30, c60 = change(0, 30), change(31, 60)
     out = {"n": len(w180)}
     if est:
         out.update(est_date=est[0], op_this_e=est[1], op_next_e=est[2], this_label=est[3], next_label=est[4])
@@ -221,10 +246,10 @@ def summary(code: str, day: str = None, db: str = None) -> dict:
     ranks = [rank(v[1]) for v in w180.values()]
     newest = max(w180.items(), key=lambda kv: kv[1][0])
     out.update(avg=round(sum(tg) / len(tg)), hi=max(tg), lo=min(tg), buy=sum(1 for r in ranks if r is not None and r >= 2),
-               hold=sum(1 for r in ranks if r == 1), sell=sum(1 for r in ranks if r == 0),
+               hold=sum(1 for r in ranks if r == 1), sell=sum(1 for r in ranks if r == 0), unrated=sum(1 for r in ranks if r is None),
                latest_date=newest[1][0], latest_broker=newest[0], latest_target=newest[1][2],
-               up30=sum(1 for v in w30.values() if v[3] == "up"), dn30=sum(1 for v in w30.values() if v[3] == "dn"),
-               up_prev=sum(1 for v in w60.values() if v[3] == "up"),
+               up30=sum(1 for k in c30.values() if k == "up"), dn30=sum(1 for k in c30.values() if k == "dn"),
+               up_prev=sum(1 for k in c60.values() if k == "up"),
                brokers=sorted(([b, v[0], v[1], v[2]] for b, v in w180.items()), key=lambda x: x[1], reverse=True))
     # ★ 12-15 1차 검증: 30일 안 2곳↑ 상향 + 그 전 달에도 상향 몰림 = '상향 끝물'(이후 20일 평균 -9%) → '이미 늦었을 수 있음'
     out["crowded"] = out["up30"] >= 2 and out["dn30"] == 0 and out["up_prev"] >= 2

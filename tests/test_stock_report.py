@@ -35,6 +35,13 @@ class T(unittest.TestCase):
         self.assertEqual(s["op_next_e"], 150.0)
         self.assertEqual(B.summary("999999", "2026-12-15", db_with([]))["n"], 0)
 
+    def test_up_not_hidden_by_keep(self):                 # ★ 12-15 아라: 30일 안 상향 뒤 '유지' 리포트가 상향을 덮으면 안 됨
+        rows = [("2026-10-01", "A", "BUY", 10000), ("2026-12-01", "A", "BUY", 12000), ("2026-12-10", "A", "BUY", 12000),
+                ("2026-10-02", "B", "Underperform", 9000), ("2026-12-11", "B", "NotRated", 9000)]
+        s = B.summary("000001", "2026-12-15", db_with(rows))
+        self.assertEqual((s["up30"], s["dn30"]), (1, 0))                  # A 상향(10000→12000)이 12-10 '유지'에 안 덮임 · B는 NotRated(순위 없음)라 상향 아님
+        self.assertEqual((s["sell"], s["unrated"]), (0, 1))
+
     def test_build_reasons_and_agree(self):
         bv = {"n": 5, "buy": 5, "hold": 0, "sell": 0, "avg": 15000, "lo": 12000, "hi": 18000, "up30": 0, "dn30": 0,
               "crowded": False, "op_this_e": 100.0, "op_next_e": 160.0, "next_label": "2027.12E"}

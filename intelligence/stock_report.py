@@ -26,7 +26,8 @@ def build(code: str, fv: dict = None, bv: dict = None, day: str = None) -> dict:
     # ── 증권사 평가 ──
     if n:
         dist = " · ".join(x for x in (f"매수 {bv.get('buy', 0)}" if bv.get("buy") else "", f"중립 {bv.get('hold', 0)}" if bv.get("hold") else "",
-                                       f"매도 {bv.get('sell', 0)}" if bv.get("sell") else "") if x)
+                                       f"매도 {bv.get('sell', 0)}" if bv.get("sell") else "",
+                                       f"의견 없음 {bv.get('unrated', 0)}" if bv.get("unrated") else "") if x)
         (good if n >= 3 and bv.get("buy", 0) >= n * 0.7 else info).append(f"증권사 {n}곳이 봄(최근 6개월) — {dist}")
         g = _pct(bv.get("avg"), price)
         if g is not None:
