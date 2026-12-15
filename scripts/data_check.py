@@ -76,6 +76,8 @@ CATALOG = [
     ("intelligence/sector_engine.db", "seen", "last_seen", 5, "섹터 엔진 — 들어온 종목(후보·리나 등록, 11-29~)"),
     ("intelligence/money_weather.db", "events", "created_at", 60, "이벤트 달력(실적·IPO·FOMC·금통위·규칙 달력·세이브티커·MTN — 출처 필수, 11-28 주기·섹터 칸)"),
     ("intelligence/money_weather.db", "board_daily", "date", 5, "날씨판 1차(07:10) 기록 — 키키 관제 근거"),
+    ("intelligence/broker_view.db", "estimate", "snap_date", 3, "한투 종목 추정실적 매일 찍기(12-15~)"),
+    ("intelligence/broker_view.db", "opinion", "date", 10, "한투 증권사별 투자의견(12-15 1년치 채움)"),
     ("intelligence/fair_value.db", "fair_value_daily", "date", 3, "💎 적정주가 3눈금(12-15~, 거래일 06:30 리나)"),
     ("intelligence/money_weather.db", "intraday_weather", "date", None, "장중 날씨 판정 '걸렸을 것' 기록(12-15~, 관찰 — 안 걸린 날은 줄 없음)"),
     ("intelligence/money_weather.db", "midday_check", "date", 5, "2차 점검(11:50) 미국 야간선물·오전 흐름 기록"),

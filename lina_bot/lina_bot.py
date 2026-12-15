@@ -2861,6 +2861,12 @@ async def fair_value_loop():
             src = "am" if hhmm < "0900" else "late"      # 장중에 리나가 다시 켜져 늦게 돈 건 아침 원본과 구분(2단계 검증용)
             r = await asyncio.to_thread(fair_value.run_batch, today, None, src)
             print(f"💎 [적정주가] {today} 계산({src}) {r['n']}종목 · 업종 배수 {r['groups']}개")
+            try:                                          # ★ 12-15 대장 '얹혀가기' — 한투 증권사 의견·추정실적 쌓기(같은 대상, 매매 안 씀)
+                import broker_view
+                b = await asyncio.to_thread(broker_view.run_daily, broker_view.universe(), today)
+                print(f"🏦 [증권사 눈높이] 새 의견 {b['opinions']}줄 · 추정실적 {b['estimates']}종목")
+            except Exception as e:
+                print(f"⚠️ [증권사 눈높이] 오류: {e}")
         if _fv_state["eod"] != today and hhmm >= "1605":
             _fv_state["eod"] = today
             n = await asyncio.to_thread(fair_value.eod_fill, today)
