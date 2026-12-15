@@ -425,7 +425,7 @@ def api_positions():
         try:
             from kis_api import KisAPI
             mk, _ = anchor_session(datetime.datetime.now().strftime("%H%M"))
-            _POS_Q.update(t=now, q=KisAPI.for_quotes().get_multi_price(sorted({r["code"] for r in rows}), pause=0.05, market=mk) or {})
+            _POS_Q.update(t=now, q=multi_price(KisAPI.for_quotes(), sorted({r["code"] for r in rows}), mk) or {})
         except Exception:
             _POS_Q["t"] = now
     return jsonify(positions_rows(get_all_positions(), ds, _POS_Q["q"], ss))
@@ -610,6 +610,16 @@ def api_picks():
 _ANCHOR_LIVE = {"t": 0.0, "data": None}
 
 
+def multi_price(api, codes: list, mk: str) -> dict:
+    """★ 12-15 프리장·애프터(NX)에 NXT 없는 종목은 시세 0 → 그 종목만 KRX(정규장 종가)로 채움."""
+    q = api.get_multi_price(codes, pause=0.2, market=mk) if codes else {}
+    if mk == "NX":
+        miss = [c for c in codes if not (q.get(c) or {}).get("price")]
+        if miss:
+            q.update({c: v for c, v in api.get_multi_price(miss, pause=0.2, market="J").items() if (v or {}).get("price")})
+    return q
+
+
 def anchor_session(hhmm: str) -> tuple:
     """(한투 시장 구분, 설명) — 프리장·애프터는 NXT 시세, 정규장은 KRX."""
     if "0800" <= hhmm < "0900":
@@ -631,7 +641,7 @@ def api_anchor_live():
         from kis_api import KisAPI
         mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
         try:
-            q = KisAPI.for_quotes().get_multi_price(us_pairs.anchor_codes(), pause=0.2, market=mk)
+            q = multi_price(KisAPI.for_quotes(), us_pairs.anchor_codes(), mk)
             data = {"session": label, "at": datetime.datetime.now().strftime("%H:%M"),
                     "q": {c: {"chg": v.get("chg"), "price": v.get("price")} for c, v in q.items() if v.get("price")}}
         except Exception as e:
@@ -667,7 +677,7 @@ def api_picks_live():
         mk, label = anchor_session(datetime.datetime.now().strftime("%H%M"))
         try:
             codes = picks_codes(morning_picks.load())
-            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.2, market=mk) if codes else {}
+            q = multi_price(KisAPI.for_quotes(), codes, mk)
             data = {"session": label, "at": datetime.datetime.now().strftime("%H:%M"),
                     "q": {c: {"chg": v.get("chg"), "price": v.get("price")} for c, v in q.items() if v.get("price")}}
         except Exception as e:
@@ -775,7 +785,7 @@ def api_mk_cards():
         picks = mk_cards.repeated()          # ★ 12-09 대장 "2회 이상만" — 최근 10방송일 2번 이상 추천된 종목
         try:
             codes = sorted({p["code"] for p in picks if p.get("code")})
-            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk) if codes else {}
+            q = multi_price(KisAPI.for_quotes(), codes, mk)
             data = {"rows": mkcard_rows(picks, q), "session": label, "at": datetime.datetime.now().strftime("%H:%M")}
         except Exception as e:
             data = {"rows": mkcard_rows(picks, {}), "session": label, "err": str(e)[:200]}
@@ -914,7 +924,7 @@ def api_lowpbr_live():
         try:
             rows = low_pbr_watch.current()
             codes = [r[0] for r in rows]
-            q = KisAPI.for_quotes().get_multi_price(codes, pause=0.05, market=mk)
+            q = multi_price(KisAPI.for_quotes(), codes, mk)
             hi, fin, ready = _lowpbr_kim(codes)
             data = dict(lowpbr_rows(rows, q, hi=hi, fin=fin, prev=low_pbr_watch.last_close(), codes_ready=ready,
                                     c5=_close_5d([r[1] for r in rows])), hot=HOT_5D,

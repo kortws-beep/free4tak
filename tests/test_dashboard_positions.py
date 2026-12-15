@@ -35,5 +35,24 @@ class T(unittest.TestCase):
              "counter": {"good": [{"code": "084370"}, {"code": ""}]}}
         self.assertEqual(D.picks_codes(d), ["425420", "084370", "457370"])
 
+    def test_multi_price_krx_fallback(self):   # ★ 12-15 프리장·애프터에 NXT 없는 종목은 KRX로 채움(리나 화면 17종목 빈칸)
+        try:
+            import dashboard as D
+        except Exception as e:
+            self.skipTest(str(e))
+        calls = []
+
+        class Api:
+            def get_multi_price(self, codes, pause=0, market="J"):
+                calls.append((market, tuple(codes)))
+                if market == "NX":
+                    return {"005930": {"price": 100}, "000001": {"price": 0}}
+                return {c: {"price": 50} for c in codes}
+        q = D.multi_price(Api(), ["005930", "000001", "000002"], "NX")
+        self.assertEqual({c: v["price"] for c, v in q.items()}, {"005930": 100, "000001": 50, "000002": 50})
+        self.assertEqual(calls[1], ("J", ("000001", "000002")))
+        calls.clear(); D.multi_price(Api(), ["005930"], "J")
+        self.assertEqual(len(calls), 1)                                   # 정규장엔 한 번만
+
 if __name__ == "__main__":
     unittest.main()

@@ -107,6 +107,13 @@ def _prices(codes: list) -> dict:
         hh = datetime.datetime.now().strftime("%H%M")      # ★ 12-10 아라 대시보드 지도 4: 장외엔 KRX 종가로 멈춰 보였음 → 프리장·애프터는 NXT
         mk = "NX" if ("0800" <= hh < "0900" or "1530" <= hh < "2000") else "J"
         px = _api.get_multi_price(codes, market=mk) if codes else {}
+        if mk == "NX":
+            # ★ 12-15 대장 "등록하다 보니 많은 종목이 수량 등이 사라졌다" — NXT에 없는 종목은 프리장·애프터 시세가 0이라
+            #   지금가·손익이 빈칸(26종목 중 17개) → 그 종목만 KRX 시세(정규장 종가)로 채움
+            miss = [c for c in codes if not (px.get(c) or {}).get("price")]
+            if miss:
+                kr = _api.get_multi_price(miss, market="J")
+                px.update({c: {**v, "krx": True} for c, v in kr.items() if (v or {}).get("price")})
         _cache.update(t=time.time(), px=px)
     except Exception as e:
         print(f"⚠️ [리나보기] 시세 조회 실패: {e}")
