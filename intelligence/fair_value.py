@@ -1,0 +1,375 @@
+"""
+fair_value.py — 적정주가 3눈금 (2026-12-15, 대장·아라 설계, 누리 검토 합의)
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+대장: "고평가인지 저평가인지 참고 지표" — 한 가지 공식 대신 세 가지 잣대를 나란히(3눈금):
+  ① 영업이익 배수 = 장사 실력 기준: 기준 영업이익 × 업종 배수(우리 관심그룹 흑자 종목 '시총÷영업이익' 중앙값)
+       · 기준 영업이익: 올해 증권사 추정 → 없으면 최근 4분기 합 → 없으면 작년 실적
+       · 성장 보정: 이익 +30~+100%면 배수 ×1.2 / -20% 이하면 ×0.8 / ★ +100% 넘으면 보정 안 함(사이클 꼭지 착시 — 아라 합의)
+       · 적자·지주사·증권·보험금융은 계산 안 함
+  ② 약식 S-RIM = 자산 + 초과이익: BPS × (1 + (ROE − 9)/100 × 0.8 / 0.29)  ★ 네이버 ROE는 % 숫자(15) → /100 (아라 단위 정정)
+  ③ 증권사 목표주가 평균(네이버, 작성일 함께) — 커버리지 없는 중소형주는 빈칸
+  → 세 눈금의 현재가 대비 괴리(%) + 종합 딱지(🟢 저평가 · 🟡 적정 · 🟡 확인 · 🔴 고평가 · ⚪ 산출제외) + 주의 배지
+     (⚠️ 부채 200%↑ · 📉 감익 · 🔺 이익 급증(사이클 꼭지 주의, 예: 삼성전자 2026 추정 383조 = 작년의 9배) · 🏛️ 지주사)
+매일 06:30 리나가 관심그룹 + 오늘의 후보를 한 번 계산(src='am' — 아침 원본), 16:05 봇이 산 종목 중 빈 것 채움(src='eod'),
+대시보드에서 처음 찾는 종목은 그 자리에서(src='now'). 저장: intelligence/fair_value.db fair_value_daily.
+참고 지표일 뿐 매매에 안 씀(봇 거름망은 기록 쌓아 12-19 평가 뒤 결정). 네이버는 지금 값만 줘서 과거 백테스트는 불가 — 오늘부터 쌓아 검증.
+"""
+import datetime
+import json
+import os
+import re
+import sqlite3
+import statistics
+import time
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_BASE = os.path.dirname(_HERE)
+DB = os.path.join(_HERE, "fair_value.db")
+UA = {"User-Agent": "Mozilla/5.0"}
+FIN_URL = "https://m.stock.naver.com/api/stock/{}/finance/{}"
+INTEG_URL = "https://m.stock.naver.com/api/stock/{}/integration"
+
+K, W = 9.0, 0.8                      # S-RIM 요구수익률 9% · 초과이익 지속계수 0.8
+MULT_MIN, MULT_MAX, MULT_N = 3.0, 35.0, 5
+NON_SECTOR = {"new", "isee5", "SUB"}                   # 섞인 목록 — 업종 배수에서 뺌
+NO_OP = {"지주사", "증권", "방패_보험금융"}             # 연결 영업이익 착시 — 눈금① 안 함
+FIN_GROUPS = {"증권", "방패_보험금융"}                  # 부채비율 배지 안 붙임
+LOW = {"철강", "조선", "조선_기자재엔진", "해운", "건설_기계", "자동차_부품", "방패_통신담배", "방패_식음료", "방패_유통패션", "통신"}
+HIGH = {"방산", "우주", "로봇_휴머노이드", "로봇_피지컬AI자동화", "보안", "게임", "엔터", "바이오_신약", "바이오_대형비만"}
+
+
+def fallback_mult(groups: list) -> float:
+    for g in groups:
+        if g in HIGH:
+            return 18.0
+    for g in groups:
+        if g in LOW:
+            return 7.0
+    return 10.0
+
+
+def _num(v):
+    try:
+        s = str(v).replace(",", "").replace("배", "").replace("원", "").replace("%", "").strip()
+        return float(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def mcap_eok(v):
+    """'1,024조 2,680억' → 10242680(억), '1,849억' → 1849."""
+    s = str(v or "").replace(",", "").replace(" ", "")
+    m = re.match(r"(?:(\d+)조)?(?:(\d+)억)?", s)
+    if not m or not (m.group(1) or m.group(2)):
+        return None
+    return int(m.group(1) or 0) * 10000 + int(m.group(2) or 0)
+
+
+def srim(bps: float, roe: float):
+    """약식 S-RIM 주당 적정가 — ROE는 % 숫자(15 = 15%)."""
+    if not bps or bps <= 0 or roe is None or roe <= 0:
+        return None
+    return bps * (1 + (roe - K) / 100 * W / (1 + K / 100 - W))
+
+
+def _rows(annual: dict) -> tuple:
+    info = (annual or {}).get("financeInfo") or {}
+    keys = [(t["key"], t.get("isConsensus") == "Y") for t in info.get("trTitleList") or []]
+    rows = {r.get("title"): {k: _num((r["columns"].get(k) or {}).get("value")) for k, _ in keys}
+            for r in info.get("rowList") or []}
+    return keys, rows
+
+
+def parse(annual: dict, quarter: dict, integ: dict) -> dict:
+    """네이버 연간·분기 재무 + 종목 요약 → 계산 재료."""
+    import semi_pick
+    fin = semi_pick.parse_fin(annual, quarter)
+    keys, rows = _rows(annual)
+    act = [k for k, c in keys if not c]
+    con = [k for k, c in keys if c]
+    out = {}
+    if fin.get("cons") and fin.get("op_this") is not None:
+        out["op_base"], out["op_src"] = fin["op_this"], f"{fin.get('y_this', '')} 증권사 추정"
+        out["op_yoy"] = fin.get("op_yoy")
+    elif fin.get("op_ttm") is not None:
+        out["op_base"], out["op_src"] = fin["op_ttm"], "최근 4분기 합"
+        last = fin.get("op_last")
+        out["op_yoy"] = (fin["op_ttm"] / last - 1) * 100 if last and last > 0 else None
+    elif fin.get("op_last") is not None:
+        out["op_base"], out["op_src"], out["op_yoy"] = fin["op_last"], f"{fin.get('y_last', '')} 실적", None
+    roe = rows.get("ROE") or {}
+    rc = [roe.get(k) for k in con if roe.get(k) is not None]
+    if rc:
+        out["roe"], out["roe_src"] = rc[0], "올해 추정"
+    else:
+        ra = [roe.get(k) for k in act if roe.get(k) is not None][-3:]
+        if ra:
+            ws = [1, 2, 3][-len(ra):]
+            out["roe"], out["roe_src"] = sum(r * w for r, w in zip(ra, ws)) / sum(ws), f"최근 {len(ra)}년 가중"
+    debt = [(rows.get("부채비율") or {}).get(k) for k in act]
+    debt = [d for d in debt if d is not None]
+    out["debt"] = debt[-1] if debt else None
+    t = {x.get("code"): x.get("value") for x in (integ or {}).get("totalInfos") or []}
+    out["price"] = _num(t.get("lastClosePrice"))
+    out["mcap"] = mcap_eok(t.get("marketValue"))
+    bps = _num(t.get("bps"))
+    if not bps:
+        b = [(rows.get("BPS") or {}).get(k) for k in act]
+        b = [x for x in b if x]
+        bps = b[-1] if b else None
+    out["bps"] = bps
+    ci = (integ or {}).get("consensusInfo") or {}
+    out["target"] = _num(ci.get("priceTargetMean"))
+    out["cons_date"] = ci.get("createDate") or ""
+    out["recomm"] = _num(ci.get("recommMean"))
+    out["name"] = (integ or {}).get("stockName") or ""
+    return out
+
+
+def fetch(code: str, get=None) -> dict:
+    import requests
+    get = get or (lambda url: requests.get(url, headers=UA, timeout=8).json())
+    return parse(get(FIN_URL.format(code, "annual")), get(FIN_URL.format(code, "quarter")), get(INTEG_URL.format(code)))
+
+
+def group_multiples(parsed: dict, groups: dict) -> dict:
+    """{그룹: (흑자 종목 시총÷영업이익 중앙값, 표본 수)} — 표본 5개↑, 3~35배만."""
+    out = {}
+    for g, members in groups.items():
+        if g in NON_SECTOR or g in NO_OP:
+            continue
+        ms = []
+        for code, _ in members:
+            p = parsed.get(code) or {}
+            op, mc = p.get("op_base"), p.get("mcap")
+            if op and op > 0 and mc:
+                m = mc / op
+                if MULT_MIN <= m <= MULT_MAX:
+                    ms.append(m)
+        if len(ms) >= MULT_N:
+            out[g] = (statistics.median(ms), len(ms))
+    return out
+
+
+def multiple_for(code_groups: list, gm: dict) -> tuple:
+    """(배수, 기준 설명) — 소속 업종 그룹들 배수의 중앙값, 없으면 업종 기본 배수."""
+    sec = [g for g in code_groups if g not in NON_SECTOR]
+    ms = [(g, gm[g][0]) for g in sec if g in gm]
+    if ms:
+        return statistics.median(m for _, m in ms), "·".join(g for g, _ in ms) + " 중앙값"
+    return fallback_mult(sec), "업종 기본 배수"
+
+
+def adj_mult(m: float, yoy) -> tuple:
+    """성장 보정 — +30~+100% ×1.2 · -20%↓ ×0.8 · +100% 넘으면 보정 안 함(🔺 사이클 꼭지 주의)."""
+    if yoy is None:
+        return m, ""
+    if yoy > 100:
+        return m, "🔺"
+    if yoy >= 30:
+        return m * 1.2, "×1.2"
+    if yoy <= -20:
+        return m * 0.8, "×0.8"
+    return m, ""
+
+
+def grade(gaps: list) -> str:
+    g = [x for x in gaps if x is not None]
+    if not g:
+        return "⚪ 산출제외"
+    pos, neg = sum(1 for x in g if x >= 20), sum(1 for x in g if x <= -20)
+    med = statistics.median(g)
+    if pos >= 2 and neg == 0:
+        return "🟢 저평가"
+    if neg > len(g) / 2 or (med <= -20 and pos == 0):
+        return "🔴 고평가"
+    if (pos and neg) or (len(g) >= 2 and max(g) - min(g) >= 50) or (len(g) == 1 and g[0] >= 20):
+        return "🟡 확인"
+    return "🟡 적정"
+
+
+def evaluate(code: str, p: dict, code_groups: list, gm: dict) -> dict:
+    """한 종목 계산 결과(저장할 한 줄)."""
+    price, mc = p.get("price"), p.get("mcap")
+    r = {"code": code, "name": p.get("name", ""), "grp": "·".join(g for g in code_groups if g not in NON_SECTOR),
+         "price": price, "mkt_cap": mc, "op_base": p.get("op_base"), "op_src": p.get("op_src", ""), "op_yoy": p.get("op_yoy"),
+         "bps": p.get("bps"), "roe_base": p.get("roe"), "fv_cons": p.get("target"), "cons_date": p.get("cons_date", ""),
+         "recomm": p.get("recomm"), "debt_ratio": p.get("debt"), "op_mult": None, "mult_basis": "", "fv_op": None}
+    flags = []
+    no_op = any(g in NO_OP for g in code_groups)
+    m, basis = multiple_for(code_groups, gm)
+    m2, how = adj_mult(m, p.get("op_yoy"))
+    if not no_op and price and mc and p.get("op_base") and p["op_base"] > 0:
+        r["op_mult"], r["mult_basis"] = round(m2, 2), basis + (f" {how}" if how and how != "🔺" else "")
+        r["fv_op"] = price * (p["op_base"] * m2) / mc
+    r["fv_srim"] = srim(p.get("bps"), p.get("roe"))
+    gaps = {}
+    for k in ("op", "srim", "cons"):
+        fv = r.get(f"fv_{k}")
+        gaps[k] = round((fv / price - 1) * 100, 1) if fv and price else None
+        r[f"gap_{k}"] = gaps[k]
+    vals = [v for v in gaps.values() if v is not None]
+    r["gap_med"] = round(statistics.median(vals), 1) if vals else None
+    r["grade"] = grade(list(gaps.values()))
+    if p.get("debt") and p["debt"] > 200 and not any(g in FIN_GROUPS for g in code_groups):
+        flags.append("⚠️ 부채")
+    yoy = p.get("op_yoy")
+    if yoy is not None and yoy > 100:
+        flags.append("🔺 이익 급증")
+    elif yoy is not None and yoy < -10:
+        flags.append("📉 감익")
+    if "지주사" in code_groups:
+        flags.append("🏛️ 지주사")
+    r["flags"] = " ".join(flags)
+    for k in ("fv_op", "fv_srim", "fv_cons"):
+        if r[k] is not None:
+            r[k] = round(r[k])
+    return r
+
+
+COLS = ("date", "code", "name", "grp", "price", "mkt_cap", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op",
+        "bps", "roe_base", "fv_srim", "fv_cons", "cons_date", "recomm", "debt_ratio", "gap_op", "gap_srim", "gap_cons",
+        "gap_med", "grade", "flags", "src", "updated_at")
+
+
+def _conn(db: str = None):
+    c = sqlite3.connect(db or DB, timeout=10)
+    c.execute(f"CREATE TABLE IF NOT EXISTS fair_value_daily ({', '.join(COLS)}, PRIMARY KEY(date, code))")
+    c.execute("CREATE TABLE IF NOT EXISTS group_mult (date TEXT, grp TEXT, mult REAL, n INTEGER, PRIMARY KEY(date, grp))")
+    return c
+
+
+def _save(c, day: str, rows: list, src: str):
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    for r in rows:
+        vals = [day] + [r.get(k) for k in COLS[1:-2]] + [src, now]
+        # 아침 원본(am)은 덮어쓰지 않음 — 2단계 검증 때 미래 정보 섞이지 않게(아라 합의)
+        c.execute(f"INSERT OR IGNORE INTO fair_value_daily VALUES ({','.join('?' * len(COLS))})", vals)
+
+
+def _groups() -> dict:
+    try:
+        with open(os.path.join(_HERE, "kr_heatmap_groups.json"), encoding="utf-8") as f:
+            return json.load(f).get("groups") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _membership(groups: dict) -> dict:
+    mem = {}
+    for g, members in groups.items():
+        for code, _ in members:
+            mem.setdefault(code, []).append(g)
+    return mem
+
+
+def _pick_codes() -> list:
+    try:
+        import morning_picks
+        d = morning_picks.load()
+    except Exception:
+        return []
+    out = [r.get("code") for r in (d.get("rubber") or [])]
+    for k in ("semi", "counter"):
+        for part in ("good", "all_good", "swap", "watch", "new"):
+            out += [r.get("code") for r in ((d.get(k) or {}).get(part) or []) if isinstance(r, dict)]
+    return [c for c in dict.fromkeys(out) if c]
+
+
+def run_batch(day: str = None, codes: list = None, src: str = "am", get=None, db: str = None, pause: float = 0.15) -> dict:
+    """관심그룹 전 종목 + 오늘의 후보 → 계산·저장. → {n, groups}"""
+    day = day or datetime.date.today().isoformat()
+    groups = _groups()
+    mem = _membership(groups)
+    codes = codes or list(dict.fromkeys(list(mem) + _pick_codes()))
+    parsed = {}
+    for code in codes:
+        try:
+            parsed[code] = fetch(code, get)
+        except Exception as e:
+            print(f"⚠️ [적정주가] {code} 조회 실패: {e}")
+        if pause:
+            time.sleep(pause)
+    gm = group_multiples(parsed, groups)
+    c = _conn(db)
+    try:
+        for g, (m, n) in gm.items():
+            c.execute("INSERT OR REPLACE INTO group_mult VALUES (?,?,?,?)", (day, g, round(m, 2), n))
+        _save(c, day, [evaluate(code, p, mem.get(code, []), gm) for code, p in parsed.items()], src)
+        c.commit()
+    finally:
+        c.close()
+    return {"n": len(parsed), "groups": len(gm)}
+
+
+def _latest_gm(c) -> dict:
+    d = c.execute("SELECT MAX(date) FROM group_mult").fetchone()[0]
+    return {g: (m, n) for g, m, n in c.execute("SELECT grp, mult, n FROM group_mult WHERE date=?", (d,))} if d else {}
+
+
+def one(code: str, day: str = None, get=None, db: str = None, src: str = "now") -> dict:
+    """한 종목 — 오늘 저장된 줄이 있으면 그것, 없으면 지금 계산해 저장(업종 배수는 가장 최근 계산 것)."""
+    day = day or datetime.date.today().isoformat()
+    c = _conn(db)
+    try:
+        r = c.execute("SELECT * FROM fair_value_daily WHERE date=? AND code=?", (day, code)).fetchone()
+        if r:
+            return dict(zip(COLS, r))
+        p = fetch(code, get)
+        row = evaluate(code, p, _membership(_groups()).get(code, []), _latest_gm(c))
+        _save(c, day, [row], src)
+        c.commit()
+        return {**row, "date": day, "src": src}
+    finally:
+        c.close()
+
+
+def many(codes: list, day: str = None, db: str = None) -> dict:
+    """{code: 줄} — 저장된 것만(오늘 것, 없으면 최근 5일 안 가장 최근). 화면용·빠름."""
+    day = day or datetime.date.today().isoformat()
+    since = (datetime.date.fromisoformat(day) - datetime.timedelta(days=5)).isoformat()
+    if not codes:
+        return {}
+    c = _conn(db)
+    try:
+        q = ",".join("?" * len(codes))
+        out = {}
+        for r in c.execute(f"SELECT * FROM fair_value_daily WHERE code IN ({q}) AND date BETWEEN ? AND ? ORDER BY date",
+                           list(codes) + [since, day]):
+            out[r[1]] = dict(zip(COLS, r))
+        return out
+    finally:
+        c.close()
+
+
+def eod_fill(day: str = None, get=None, db: str = None) -> int:
+    """16:05 — 오늘 봇이 산 종목 중 아침 계산에 없던 것 채움(src='eod', 2단계 검증용)."""
+    day = day or datetime.date.today().isoformat()
+    try:
+        m = sqlite3.connect(f"file:{os.path.join(_BASE, 'master_trades.db')}?mode=ro", uri=True, timeout=5)
+        codes = [r[0] for r in m.execute("SELECT DISTINCT code FROM master_trades WHERE bot_type IN ('sbot','daybot') "
+                                         "AND substr(buy_time,1,10)=?", (day,))]
+        m.close()
+    except Exception as e:
+        print(f"⚠️ [적정주가] 오늘 매수 종목 조회 실패: {e}")
+        return 0
+    have = set(many(codes, day, db))
+    todo = [x for x in codes if x not in have or many([x], day, db)[x]["date"] != day]
+    n = 0
+    for code in todo:
+        try:
+            one(code, day, get, db, src="eod")
+            n += 1
+        except Exception as e:
+            print(f"⚠️ [적정주가] {code} 보충 실패: {e}")
+    return n
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, _HERE)
+    if len(sys.argv) > 2 and sys.argv[1] == "one":
+        print(json.dumps(one(sys.argv[2]), ensure_ascii=False, indent=1))
+    else:
+        print(run_batch())

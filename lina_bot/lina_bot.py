@@ -2843,6 +2843,37 @@ async def before_morning_picks_loop():
     await client.wait_until_ready()
 
 
+# ★ 12-15 대장·아라 — 💎 적정주가 3눈금(intelligence/fair_value.py): 거래일 06:30 관심그룹+오늘의 후보 한 번(src='am' 아침 원본),
+#   16:05 봇이 오늘 산 종목 중 빈 것 채움(src='eod'). 대시보드 🎯 후보·📰 종목·손님 화면 참고 지표(매매 안 씀).
+_fv_state = {"am": "", "eod": ""}
+
+
+@tasks.loop(minutes=1)
+async def fair_value_loop():
+    if not _is_trading_day():
+        return
+    today = datetime.date.today().isoformat()
+    hhmm = datetime.datetime.now(KST).strftime("%H%M")
+    try:
+        import fair_value
+        if _fv_state["am"] != today and "0630" <= hhmm < "1530":
+            _fv_state["am"] = today
+            src = "am" if hhmm < "0900" else "late"      # 장중에 리나가 다시 켜져 늦게 돈 건 아침 원본과 구분(2단계 검증용)
+            r = await asyncio.to_thread(fair_value.run_batch, today, None, src)
+            print(f"💎 [적정주가] {today} 계산({src}) {r['n']}종목 · 업종 배수 {r['groups']}개")
+        if _fv_state["eod"] != today and hhmm >= "1605":
+            _fv_state["eod"] = today
+            n = await asyncio.to_thread(fair_value.eod_fill, today)
+            print(f"💎 [적정주가] {today} 봇 매수 종목 보충 {n}개")
+    except Exception as e:
+        print(f"⚠️ [적정주가] 오류: {e}")
+
+
+@fair_value_loop.before_loop
+async def before_fair_value_loop():
+    await client.wait_until_ready()
+
+
 _event_hub_state = {"last": 0.0, "seed_day": ""}
 
 
@@ -3687,6 +3718,8 @@ async def on_ready():
             capitulation_alert_loop.start()
         if not morning_picks_loop.is_running():
             morning_picks_loop.start()       # ★ 11-26 09:10 오늘의 후보(고무공·반도체·방패)
+        if not fair_value_loop.is_running():
+            fair_value_loop.start()          # ★ 12-15 💎 적정주가 3눈금 06:30·16:05
         if not neolttwigi_loop.is_running():
             neolttwigi_loop.start()          # ★ 11-20 널뛰기장 매수 후보 알림
         if not event_hub_loop.is_running():

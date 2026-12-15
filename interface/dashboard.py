@@ -592,8 +592,9 @@ def picks_page():
     """오늘의 후보 — 고무공·반도체·방패, 리나 09:10 계산(2026-11-26)"""
     import picks_view
     import bot_overview
+    import fv_card
     from flask import make_response
-    r = make_response(picks_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r = make_response(fv_card.inject(picks_view.HTML).replace("<body>", "<body>" + bot_overview.NAV, 1))   # ★ 12-15 💎·📒 한 줄
     r.headers["Cache-Control"] = "no-store"
     return r
 
@@ -673,6 +674,61 @@ def api_picks_live():
             data = {"session": label, "err": str(e)[:200], "q": {}}
         _PICKS_LIVE.update(t=now, data=data)
     r = jsonify(_PICKS_LIVE["data"])
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+_PICKS_EXTRA = {"t": 0.0, "data": None}
+FV_PUBLIC = ("date", "code", "name", "grp", "price", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op", "bps",
+             "roe_base", "fv_srim", "fv_cons", "cons_date", "debt_ratio", "gap_op", "gap_srim", "gap_cons", "gap_med", "grade", "flags")
+
+
+def picks_extra_data(codes: list, today: str = None, ledger_db: str = None, fv_db: str = None) -> dict:
+    """★ 12-15 대장 '오늘의 후보에 특징을 넣어 주면 신뢰성' — 후보 종목별 💎 적정주가(저장된 것) + 📒 최근 14일 특징주(최대 3개).
+    손님 화면도 같은 함수 — 공개 정보만(우리 보유·등록·장부 출처 문구 없음)."""
+    import fair_value
+    today = today or datetime.date.today().isoformat()
+    fv = fair_value.many(codes, today, fv_db) if codes else {}
+    feats = {}
+    if codes:
+        try:
+            import news_ledger
+            c = sqlite3.connect(f"file:{ledger_db or news_ledger.DB_PATH}?mode=ro", uri=True, timeout=5)
+            since = (datetime.date.fromisoformat(today) - datetime.timedelta(days=14)).isoformat()
+            q = ",".join("?" * len(codes))
+            for d, code, reason in c.execute(f"SELECT date, code, reason FROM manual_feature WHERE code IN ({q}) AND date >= ? "
+                                             f"ORDER BY date DESC, row_no", list(codes) + [since]):
+                lst = feats.setdefault(code, [])
+                if len(lst) < 3:
+                    lst.append({"date": d, "head": (reason or "").split("▷")[0].strip()[:80], "reason": (reason or "")[:900]})
+            c.close()
+        except Exception as e:
+            print(f"⚠️ [후보 특징주] {e}")
+    out = {}
+    for code in codes:
+        x = {}
+        if code in fv:
+            x["fv"] = {k: fv[code].get(k) for k in FV_PUBLIC}
+        if code in feats:
+            x["feat"] = feats[code]
+        if x:
+            out[code] = x
+    return out
+
+
+@app.route("/api/picks_extra")
+def api_picks_extra():
+    """🎯 후보 종목 줄 아래 '💎 딱지 + 📒 특징주 한 줄' — 5분 캐시(손님 화면도 이 함수를 빌려 씀)."""
+    import time as _t
+    now = _t.time()
+    if _PICKS_EXTRA["data"] is None or now - _PICKS_EXTRA["t"] > 300:
+        try:
+            import morning_picks
+            data = {"d": picks_extra_data(picks_codes(morning_picks.load()))}
+        except Exception as e:
+            data = {"d": {}, "err": str(e)[:200]}
+        _PICKS_EXTRA.update(t=now, data=data)
+    r = jsonify(_PICKS_EXTRA["data"])
     r.headers["Cache-Control"] = "no-store"
     return r
 
@@ -871,8 +927,11 @@ def stocknews_page():
     """★ 12-13 대장 '오늘은 종목' — 종목 뉴스 이력·키워드 검색·강세+뉴스(대장 엑셀 두 개를 화면으로)"""
     import stocknews_view
     import bot_overview
+    import fv_card
     from flask import make_response
-    r = make_response(stocknews_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    html = stocknews_view.HTML.replace("</style>", fv_card.CSS + "</style>", 1).replace(
+        "</body>", "<script>" + fv_card.FV_JS + "</script></body>", 1)          # ★ 12-15 💎 적정주가 3눈금 카드
+    r = make_response(html.replace("<body>", "<body>" + bot_overview.NAV, 1))
     r.headers["Cache-Control"] = "no-store"
     return r
 
@@ -887,6 +946,12 @@ def api_stocknews(kind):
             code, name = m[0] if m else ("", "")
             d = {"matches": m, "code": code, "name": name, "items": news_ledger.history(code, name) if name else [],
                  "status": news_ledger.status(code)}
+            if code:
+                try:                                   # ★ 12-15 💎 적정주가 3눈금(오늘 계산이 없으면 지금 계산해 저장)
+                    import fair_value
+                    d["fv"] = fair_value.one(code)
+                except Exception as e:
+                    d["fv_err"] = str(e)[:120]
         elif kind == "keyword":
             d = {"items": news_ledger.keyword(q)}
         elif kind == "movers":
@@ -999,7 +1064,7 @@ if __name__ == "__main__":
     try:                                   # ★ 12-09 손님(큰형님) 화면 :5100 — 후보만, 대장 보유 뺌, IP 허용 목록(interface/guest_dashboard.py)
         import guest_dashboard
         guest_dashboard.start(handlers={"anchor": api_anchor_live, "lowpbr": api_lowpbr_live, "mk": api_mk_cards,
-                                        "picks": api_picks_live})        # ★ 12-13 손님 화면도 세 카드 지금 등락
+                                        "picks": api_picks_live, "extra": api_picks_extra})   # ★ 12-15 💎·📒        # ★ 12-13 손님 화면도 세 카드 지금 등락
     except Exception as _e:
         print(f"⚠️ 손님 화면 못 띄움: {_e}")
     print(f"   접속: http://0.0.0.0:5000")

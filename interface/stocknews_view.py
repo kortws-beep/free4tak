@@ -66,6 +66,7 @@ function drawHist(){const el=document.getElementById('hist');const d=H;if(!d)ret
  const list=d.items.filter(x=>F==='all'||(F==='manual'?x.kind==='manual':x.kind==='news'));
  el.innerHTML=`<b>${esc(d.name)}</b> <span class="meta">${d.code||'(상장폐지·옛 종목)'} · 기록 ${d.items.length}건(대장 수기 ${n} · 뉴스 ${d.items.length-n})</span>
   <div class="st">${(st.groups||[]).length?`관심그룹 <b>${st.groups.map(esc).join(' · ')}</b>`:'관심그룹 밖'} · ${st.cards?`📺 최근 2주 유튜브 카드 <b>${st.cards}번</b>`:'📺 유튜브 카드 없음'} · ${(st.held||[]).length?`🟢 보유/등록 <b>${st.held.map(esc).join(' · ')}</b>`:'보유 없음'}</div>
+  ${d.fv?fvCard(d.fv):(d.fv_err?`<div class="meta">💎 적정주가 못 구함: ${esc(d.fv_err)}</div>`:'')}
   <div class="flt">${[['all','전체'],['manual','대장 수기'],['news','한투 뉴스']].map(([k,v])=>`<button data-f="${k}" class="${F===k?'on':''}">${v}</button>`).join('')}</div>`+rows(list,false);
  el.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{F=b.dataset.f;drawHist()});bindTxt(el)}
 function findStock(code){const q=code||document.getElementById('qs').value.trim();if(!q)return;

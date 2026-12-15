@@ -104,7 +104,8 @@ def _no_store(r):
 @app.route("/")
 def page():
     import guest_view
-    return _no_store(app.make_response(guest_view.HTML))
+    import fv_card
+    return _no_store(app.make_response(fv_card.inject(guest_view.HTML)))      # ★ 12-15 대장 "내가 보는 거와 같이" 💎·📒
 
 
 @app.route("/api/picks")
@@ -136,6 +137,11 @@ def api_mk_cards():
 @app.route("/api/picks_live")
 def api_picks_live():
     return _H["picks"]() if "picks" in _H else abort(404)
+
+
+@app.route("/api/picks_extra")
+def api_picks_extra():
+    return _H["extra"]() if "extra" in _H else abort(404)
 
 
 _STARTED = {"srv": None}
