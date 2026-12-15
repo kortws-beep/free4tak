@@ -46,7 +46,7 @@ OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
 # ── DB 경로 ────────────────────────────────────────────────────
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AI_CACHE_DB     = os.path.join(_BASE, "bots",          "sbot_ai_cache.db")
-SBOT_TRADE_DB   = os.path.join(_BASE, "data",          "sbot_trade_history.db")
+SBOT_TRADE_DB   = os.path.join(_BASE, "sbot_trade_history.db")      # ★ 12-16 아라: 예전엔 data/(5월에 만든 빈 파일)을 가리켜 매번 헛걸음 뒤 다음 후보로 넘어갔음
 NEWS_DB         = os.path.join(_BASE, "intelligence",  "news_sentiment.db")
 
 
@@ -310,7 +310,7 @@ class SwingAnalyzer:
                            ELSE 0 END) as score,
                        COUNT(*) as cnt
                 FROM news_sentiment
-                WHERE date >= date('now', 'localtime', '-3 days')
+                WHERE date >= strftime('%Y%m%d', 'now', 'localtime', '-3 days')   -- ★ 12-16 아라: 날짜가 YYYYMMDD라 date()(YYYY-MM-DD)와 글자 비교가 늘 참 → '3일'이 전체 기간이었음
                 GROUP BY keyword
                 HAVING cnt >= 5
                 ORDER BY score DESC
