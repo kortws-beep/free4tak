@@ -41,5 +41,11 @@ class Brief(unittest.TestCase):
         self.assertEqual(rows, [("2026-11-03", "- 전력기기: 수주잔고 역대 최고")])
 
 
+class Experts(unittest.TestCase):
+    def test_known_expert_in_prompt(self):          # ★ 12-16 대장: 'IBK투자증권 함정남' 맞음 — 다음부터 추정 표시 없이
+        p = M.expert_prompt("함정남 애널리스트", "2026-12-16")
+        self.assertIn("IBK투자증권 함정남", p)
+
+
 if __name__ == "__main__":
     unittest.main()
