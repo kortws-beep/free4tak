@@ -25,6 +25,7 @@ CATALOG = [
     ("intelligence/mtn_screen.db", "screens", "date", 3, "MTN 아침 화면 판독(표·자막·묶음 표)"),
     ("intelligence/mk_cards.db", "cards", "date", 3, "매경 일발장전 화면 추천 카드(추천/성과, 12-07~)"),
     ("intelligence/manual_daily.db", "kiwoom_daily", "date", None, "대장 키움 수동매매 당일 내역(캡처 옮김, 12-10~)"),
+    ("intelligence/manual_daily.db", "eval_picks", "date", None, "평가서 보고 산 종목 실전 검증 장부(12-15~, 대장 말로)"),
     ("intelligence/ai_usage.db", "calls", "ts", 3, "AI 호출 토큰 계량기(기능·모델·입출력 토큰, 12-08~)"),
     ("intelligence/us_intraday.db", "ticks", "ts", 3, "우리 장중 미국(QQQ·SMH·NQ)·아시아·한국 1분 기록(12-07~)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
