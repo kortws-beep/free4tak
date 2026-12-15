@@ -18,16 +18,17 @@ CSS = """
 FV_JS = r"""
 const _w=v=>v==null?'-':Math.round(v).toLocaleString()+'원';
 const _g=v=>v==null?'':` <span class="${v>0?'gp':(v<0?'gm':'')}">(${v>0?'+':''}${(+v).toFixed(1)}%)</span>`;
+const _r=(raw,rel)=>raw==null?'':_g(raw)+(rel!=null&&rel!==raw?` <span class="m">평균 대비 ${rel>0?'+':''}${(+rel).toFixed(0)}%</span>`:'');
 function fvBadge(f){if(!f)return '';const g=(f.grade||'').split(' ');
- return `${g[0]||''} ${g.slice(1).join(' ')}${f.gap_med!=null?_g(f.gap_med):''}${f.flags?' '+f.flags:''}`}
+ return `${g[0]||''} ${g.slice(1).join(' ')}${f.gap_med!=null?` <span class="m">평균 대비</span>${_g(f.gap_med)}`:''}${f.flags?' '+f.flags:''}`}
 function fvCard(f){if(!f)return '';const e=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
- const op=f.fv_op!=null?`${_w(f.fv_op)}${_g(f.gap_op)} <span class="m">— ${e(f.op_src)} 영업이익 ${f.op_base!=null?Math.round(f.op_base).toLocaleString()+'억':''} × ${f.op_mult}배(${e(f.mult_basis)})</span>`
+ const op=f.fv_op!=null?`${_w(f.fv_op)}${_r(f.gap_op,f.rel_op)} <span class="m">— ${e(f.op_src)} 영업이익 ${f.op_base!=null?Math.round(f.op_base).toLocaleString()+'억':''} × ${f.op_mult}배(${e(f.mult_basis)})</span>`
   :'<span class="m">계산 안 함(적자·지주사·금융이거나 이익 정보 없음)</span>';
- const sr=f.fv_srim!=null?`${_w(f.fv_srim)}${_g(f.gap_srim)} <span class="m">— BPS ${_w(f.bps)} · ROE ${(+f.roe_base).toFixed(1)}%</span>`
+ const sr=f.fv_srim!=null?`${_w(f.fv_srim)}${_r(f.gap_srim,f.rel_srim)} <span class="m">— BPS ${_w(f.bps)} · ROE ${(+f.roe_base).toFixed(1)}%</span>`
   :'<span class="m">계산 안 함(ROE 0 이하·자본 정보 없음)</span>';
- const cs=f.fv_cons!=null?`${_w(f.fv_cons)}${_g(f.gap_cons)} <span class="m">— ${e(f.cons_date)} 기준 평균</span>`:'<span class="m">증권사 목표가 없음(커버리지 밖)</span>';
+ const cs=f.fv_cons!=null?`${_w(f.fv_cons)}${_r(f.gap_cons,f.rel_cons)} <span class="m">— ${e(f.cons_date)} 기준 평균</span>`:'<span class="m">증권사 목표가 없음(커버리지 밖)</span>';
  return `<div class="fvc"><div class="h">💎 적정주가 3눈금 · ${fvBadge(f)}</div>
- <div class="m">${e(f.date)} 계산 · 기준가 ${_w(f.price)}(계산 때 가격) · 참고 지표(매매 신호 아님)</div>
+ <div class="m">${e(f.date)} 계산 · 기준가 ${_w(f.price)}(계산 때 가격) · 참고 지표(매매 신호 아님)<br>딱지는 '평균 대비'로 판정 — 눈금마다 원래 기울기가 달라서(S-RIM은 늘 낮게, 증권사 목표가는 늘 높게)</div>
  ① 영업이익 배수: ${op}<br>② 자산+초과이익(S-RIM): ${sr}<br>③ 증권사 목표가: ${cs}
  ${(f.flags||'').includes('🔺')?'<div class="m">🔺 이익이 작년의 두 배 넘게 느는 중 — 사이클 꼭지일 땐 배수가 가장 싸 보임(주의)</div>':''}</div>`}
 """

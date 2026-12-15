@@ -13,6 +13,9 @@ fair_value.py — 적정주가 3눈금 (2026-12-15, 대장·아라 설계, 누�
      (⚠️ 부채 200%↑ · 📉 감익 · 🔺 이익 급증(사이클 꼭지 주의, 예: 삼성전자 2026 추정 383조 = 작년의 9배) · 🏛️ 지주사)
 매일 06:30 리나가 관심그룹 + 오늘의 후보를 한 번 계산(src='am' — 아침 원본), 16:05 봇이 산 종목 중 빈 것 채움(src='eod'),
 대시보드에서 처음 찾는 종목은 그 자리에서(src='now'). 저장: intelligence/fair_value.db fair_value_daily.
+★ 12-15 대장 "S-RIM 괴리감이 상당히 크네": 눈금마다 타고난 기울기가 다름(첫 계산 366종목 괴리 중앙값 ① -4% · ② S-RIM -28%
+  — 사실상 'PBR이 ROE에 비해 비싼가'라 성장·테마주는 늘 비싸 보임 · ③ 목표가 +52% — 증권사 낙관·시장 빠져도 목표가 그대로)
+  → 딱지는 '그날 그 눈금 전체 중앙값 대비'(rel_*)로 판정, 화면엔 원래 괴리와 '평균 대비'를 같이(gauge_bias 표에 날짜별 중앙값).
 참고 지표일 뿐 매매에 안 씀(봇 거름망은 기록 쌓아 12-19 평가 뒤 결정). 네이버는 지금 값만 줘서 과거 백테스트는 불가 — 오늘부터 쌓아 검증.
 """
 import datetime
@@ -178,6 +181,8 @@ def grade(gaps: list) -> str:
     g = [x for x in gaps if x is not None]
     if not g:
         return "⚪ 산출제외"
+    if len(g) == 1:                                       # ★ 12-15 눈금 하나뿐이면 단정 안 함(위·아래 똑같이)
+        return "🟡 확인" if abs(g[0]) >= 20 else "🟡 적정"
     pos, neg = sum(1 for x in g if x >= 20), sum(1 for x in g if x <= -20)
     med = statistics.median(g)
     if pos >= 2 and neg == 0:
@@ -230,22 +235,72 @@ def evaluate(code: str, p: dict, code_groups: list, gm: dict) -> dict:
 
 COLS = ("date", "code", "name", "grp", "price", "mkt_cap", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op",
         "bps", "roe_base", "fv_srim", "fv_cons", "cons_date", "recomm", "debt_ratio", "gap_op", "gap_srim", "gap_cons",
-        "gap_med", "grade", "flags", "src", "updated_at")
+        "gap_med", "grade", "flags", "src", "updated_at", "rel_op", "rel_srim", "rel_cons")
+GAUGES = ("op", "srim", "cons")
 
 
 def _conn(db: str = None):
     c = sqlite3.connect(db or DB, timeout=10)
     c.execute(f"CREATE TABLE IF NOT EXISTS fair_value_daily ({', '.join(COLS)}, PRIMARY KEY(date, code))")
+    have = {r[1] for r in c.execute("PRAGMA table_info(fair_value_daily)")}
+    for col in COLS:                                     # ★ 12-15 칸 추가(rel_*) — 예전 표에도 붙임
+        if col not in have:
+            c.execute(f"ALTER TABLE fair_value_daily ADD COLUMN {col}")
     c.execute("CREATE TABLE IF NOT EXISTS group_mult (date TEXT, grp TEXT, mult REAL, n INTEGER, PRIMARY KEY(date, grp))")
+    c.execute("CREATE TABLE IF NOT EXISTS gauge_bias (date TEXT, gauge TEXT, median REAL, n INTEGER, PRIMARY KEY(date, gauge))")
     return c
+
+
+def _select(c, where: str, args: list) -> list:
+    return [dict(zip(COLS, r)) for r in c.execute(f"SELECT {', '.join(COLS)} FROM fair_value_daily WHERE {where}", args)]
 
 
 def _save(c, day: str, rows: list, src: str):
     now = datetime.datetime.now().isoformat(timespec="seconds")
     for r in rows:
-        vals = [day] + [r.get(k) for k in COLS[1:-2]] + [src, now]
+        vals = {**{k: r.get(k) for k in COLS}, "date": day, "src": src, "updated_at": now}
         # 아침 원본(am)은 덮어쓰지 않음 — 2단계 검증 때 미래 정보 섞이지 않게(아라 합의)
-        c.execute(f"INSERT OR IGNORE INTO fair_value_daily VALUES ({','.join('?' * len(COLS))})", vals)
+        c.execute(f"INSERT OR IGNORE INTO fair_value_daily ({', '.join(COLS)}) VALUES ({','.join('?' * len(COLS))})",
+                  [vals[k] for k in COLS])
+
+
+def apply_bias(r: dict, bias: dict) -> dict:
+    """원래 괴리 → '그 눈금 전체 중앙값 대비'(rel_*) · 딱지·대표값(gap_med)은 rel로."""
+    rel = {}
+    for k in GAUGES:
+        g = r.get(f"gap_{k}")
+        rel[k] = round(g - bias.get(k, 0.0), 1) if g is not None else None
+        r[f"rel_{k}"] = rel[k]
+    vals = [v for v in rel.values() if v is not None]
+    r["gap_med"] = round(statistics.median(vals), 1) if vals else None
+    r["grade"] = grade(list(rel.values()))
+    return r
+
+
+def rebias(day: str, db: str = None) -> dict:
+    """그날 저장된 줄들로 눈금별 중앙값을 다시 구해 rel_*·딱지를 고침 → {눈금: 중앙값}."""
+    c = _conn(db)
+    try:
+        rows = _select(c, "date=?", [day])
+        bias = {}
+        for k in GAUGES:
+            v = [r[f"gap_{k}"] for r in rows if r.get(f"gap_{k}") is not None]
+            if len(v) >= 30:                             # 표본 적으면(온디맨드 몇 개뿐) 보정 안 함
+                bias[k] = round(statistics.median(v), 1)
+                c.execute("INSERT OR REPLACE INTO gauge_bias VALUES (?,?,?,?)", (day, k, bias[k], len(v)))
+        for r in rows:
+            apply_bias(r, bias)
+            c.execute("UPDATE fair_value_daily SET rel_op=?, rel_srim=?, rel_cons=?, gap_med=?, grade=? WHERE date=? AND code=?",
+                      (r["rel_op"], r["rel_srim"], r["rel_cons"], r["gap_med"], r["grade"], day, r["code"]))
+        c.commit()
+        return bias
+    finally:
+        c.close()
+
+
+def _latest_bias(c) -> dict:
+    d = c.execute("SELECT MAX(date) FROM gauge_bias").fetchone()[0]
+    return {g: m for g, m in c.execute("SELECT gauge, median FROM gauge_bias WHERE date=?", (d,))} if d else {}
 
 
 def _groups() -> dict:
@@ -300,7 +355,8 @@ def run_batch(day: str = None, codes: list = None, src: str = "am", get=None, db
         c.commit()
     finally:
         c.close()
-    return {"n": len(parsed), "groups": len(gm)}
+    bias = rebias(day, db)
+    return {"n": len(parsed), "groups": len(gm), "bias": bias}
 
 
 def _latest_gm(c) -> dict:
@@ -313,11 +369,11 @@ def one(code: str, day: str = None, get=None, db: str = None, src: str = "now") 
     day = day or datetime.date.today().isoformat()
     c = _conn(db)
     try:
-        r = c.execute("SELECT * FROM fair_value_daily WHERE date=? AND code=?", (day, code)).fetchone()
+        r = _select(c, "date=? AND code=?", [day, code])
         if r:
-            return dict(zip(COLS, r))
+            return r[0]
         p = fetch(code, get)
-        row = evaluate(code, p, _membership(_groups()).get(code, []), _latest_gm(c))
+        row = apply_bias(evaluate(code, p, _membership(_groups()).get(code, []), _latest_gm(c)), _latest_bias(c))
         _save(c, day, [row], src)
         c.commit()
         return {**row, "date": day, "src": src}
@@ -335,9 +391,8 @@ def many(codes: list, day: str = None, db: str = None) -> dict:
     try:
         q = ",".join("?" * len(codes))
         out = {}
-        for r in c.execute(f"SELECT * FROM fair_value_daily WHERE code IN ({q}) AND date BETWEEN ? AND ? ORDER BY date",
-                           list(codes) + [since, day]):
-            out[r[1]] = dict(zip(COLS, r))
+        for r in _select(c, f"code IN ({q}) AND date BETWEEN ? AND ? ORDER BY date", list(codes) + [since, day]):
+            out[r["code"]] = r
         return out
     finally:
         c.close()

@@ -680,7 +680,8 @@ def api_picks_live():
 
 _PICKS_EXTRA = {"t": 0.0, "data": None}
 FV_PUBLIC = ("date", "code", "name", "grp", "price", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op", "bps",
-             "roe_base", "fv_srim", "fv_cons", "cons_date", "debt_ratio", "gap_op", "gap_srim", "gap_cons", "gap_med", "grade", "flags")
+             "roe_base", "fv_srim", "fv_cons", "cons_date", "debt_ratio", "gap_op", "gap_srim", "gap_cons", "gap_med", "grade", "flags",
+             "rel_op", "rel_srim", "rel_cons")
 
 
 def picks_extra_data(codes: list, today: str = None, ledger_db: str = None, fv_db: str = None) -> dict:

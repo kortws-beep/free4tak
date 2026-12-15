@@ -49,6 +49,8 @@ class Unit(unittest.TestCase):
     def test_grade(self):
         self.assertEqual(F.grade([30, 25, None]), "🟢 저평가")
         self.assertEqual(F.grade([30, None, None]), "🟡 확인")               # 눈금 하나만 +20%↑
+        self.assertEqual(F.grade([-30, None, None]), "🟡 확인")              # 하나만 -20%↓도 단정 안 함
+        self.assertEqual(F.grade([None, 5, None]), "🟡 적정")
         self.assertEqual(F.grade([-30, -25, 5]), "🔴 고평가")
         self.assertEqual(F.grade([40, -25, 0]), "🟡 확인")                   # 눈금끼리 엇갈림
         self.assertEqual(F.grade([5, -10, 12]), "🟡 적정")
@@ -88,7 +90,7 @@ class Engine(unittest.TestCase):
         db = os.path.join(tempfile.mkdtemp(), "f.db")
         try:
             r = F.run_batch("2026-12-15", get=get, db=db, pause=0)
-            self.assertEqual(r, {"n": 6, "groups": 1})
+            self.assertEqual(r, {"n": 6, "groups": 1, "bias": {}})              # 6종목뿐이라 눈금 보정 없음(30개↑만)
             c = sqlite3.connect(db)
             m = c.execute("SELECT mult, n FROM group_mult WHERE grp='반도체_소재부품'").fetchone()
             self.assertEqual(m, (22.5, 6))                                    # 10·15·20·25·30·35 중앙값
@@ -100,6 +102,20 @@ class Engine(unittest.TestCase):
         finally:
             F._groups = lambda: json.load(open(os.path.join(_B, "intelligence", "kr_heatmap_groups.json"))).get("groups", {})
             F._pick_codes = old_pick
+
+
+    def test_bias(self):                                  # ★ 12-15 대장 'S-RIM 괴리감' — 눈금별 그날 중앙값 대비로 딱지
+        r = F.apply_bias({"gap_op": 0.0, "gap_srim": -28.0, "gap_cons": 52.0}, {"op": 0.0, "srim": -28.0, "cons": 52.0})
+        self.assertEqual((r["rel_srim"], r["rel_cons"], r["gap_med"], r["grade"]), (0.0, 0.0, 0.0, "🟡 적정"))
+        r = F.apply_bias({"gap_op": 30.0, "gap_srim": -5.0, "gap_cons": None}, {"op": 0.0, "srim": -28.0})
+        self.assertEqual((r["rel_srim"], r["grade"]), (23.0, "🟢 저평가"))     # S-RIM -5%는 평소(-28%)보다 23%p 쌈
+        db = os.path.join(tempfile.mkdtemp(), "b.db")
+        c = F._conn(db)
+        rows = [{"code": f"{i:06d}", "gap_op": float(i), "gap_srim": float(i) - 30, "gap_cons": None} for i in range(40)]
+        F._save(c, "2026-12-15", rows, "am"); c.commit(); c.close()
+        bias = F.rebias("2026-12-15", db)
+        self.assertEqual(bias, {"op": 19.5, "srim": -10.5})                  # 30개 넘는 눈금만, 목표가 없음은 보정 안 함
+        self.assertEqual(F.many(["000039"], "2026-12-15", db)["000039"]["rel_op"], 19.5)
 
 
 class Screens(unittest.TestCase):
