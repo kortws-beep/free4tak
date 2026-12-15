@@ -84,7 +84,7 @@ flowchart TB
 | [live_record.py](file:///home/free4tak/k-bot/stock_bot/intelligence/live_record.py) | **공용 끊김복구 영상·음성 녹화기** | `yt-dlp` + `ffmpeg`로 최대 8회 재시도하며 남은 시간만큼 이어 녹화 후 `_concat`(`-f mpegts`) 병합. `youtube_live_monitor`, `yt_av_test`, `mtn_video_capture` 공용. |
 | [yt_av_test.py](file:///home/free4tak/k-bot/stock_bot/intelligence/yt_av_test.py) | **방송 화면 하단 카드 해독기** | `720p` 영상 5초 간격 캡처 → 하단 45%(`0.55*h`)만 잘라 4스레드 Haiku 5.5로 매수가·목표가·손절가·출연자 추출(`mk_cards`에서 호출). |
 | [whisper_loader.py](file:///home/free4tak/k-bot/stock_bot/core/whisper_loader.py) | **GPU/CPU 안전 로더** | `nvidia/cublas`/`cudnn` `.so`를 `RTLD_GLOBAL` 사전 로드 후 1초 무음 추론 통과 시 GPU(`small float16`) 사용, 실패 시 CPU `int8`(`8`스레드 제한 — 72코어 과부하 방지). |
-| [name_fix.py](file:///home/free4tak/k-bot/stock_bot/intelligence/name_fix.py) | **음성 오인식 종목명 보정기** | 자모 분해 + 레벤슈타인 거리 `<= 2` + 테마(`kr_theme_finance.db`) 맥락으로 Haiku가 실제 상장종목 복원(`mtn_morning_brief` 사용). |
+| [name_fix.py](file:///home/free4tak/k-bot/stock_bot/intelligence/name_fix.py) | **음성 오인식 종목명 보정기** (대장 확인분 `KNOWN`은 AI 없이 바로 · ★12-16 `KEEP`: 네이버처럼 한글로 부르는 게 자연스러운 이름은 꼬리표만 뗌) | 자모 분해 + 레벤슈타인 거리 `<= 2` + 테마(`kr_theme_finance.db`) 맥락으로 Haiku가 실제 상장종목 복원(`mtn_morning_brief` 사용). |
 
 ### B-2. DB & 디스크 보관
 - **`intelligence/youtube_picks.db`** (`WAL`): `youtube_picks`(`UNIQUE(video_id, stock_name)`), `youtube_picks_archive`(25일 경과 이관), `telegram_buzz`. (소비처: `sbot` `candidate_pool`, 산야)

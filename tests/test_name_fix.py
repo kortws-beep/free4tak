@@ -58,6 +58,12 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(ch), [("사면", "삼현"), ("탄일전기", "산일전기")])
         self.assertEqual(N._replace("주식을 사면 좋다", "사면", "삼현"), "주식을 사면 좋다")   # 꼬리표 없는 단어 속은 그대로
 
+    def test_keep_korean_name(self):                   # ★ 12-16 '네이버'(마스터 NAVER)는 고치지 않고 꼬리표만 뗌 — 요약에 '네이버→?' 붙던 것
+        def ask(p):
+            return json.dumps([{"name": "네이버(확인 필요)", "ctx": "AI"}], ensure_ascii=False) if p.startswith("아래 증권") else "{}"
+        out, ch = N.fix("- AI 에이전트: 네이버(확인 필요) '버드' 출시, 네이버 약세", ask=ask, names=NAMES + ["NAVER"])
+        self.assertEqual((out, ch), ("- AI 에이전트: 네이버 '버드' 출시, 네이버 약세", []))
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")

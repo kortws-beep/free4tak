@@ -27,6 +27,8 @@ KNOWN = {"사면": "삼현", "CNS": "LG씨엔에스", "LG CNS": "LG씨엔에스"
          "디비하이텍": "DB하이텍", "DND": "디앤디파마텍", "G2G": "지투지바이오", "NQ화이트해트": "엔키화이트햇",
          "신성에스텍": "신성에스티",
          "에스페리스": "엑스페릭스"}                  # ★ 12-15 대장 확인(핵융합 인수설)
+# ★ 12-16 마스터엔 영문인데 방송·글에선 한글로 부르는 게 자연스러운 이름 — 고치지 않고 꼬리표만 뗌(요약에 '네이버→?'가 붙었음)
+KEEP = {"네이버": "NAVER"}
 TAG = "(확인 필요)"
 
 
@@ -158,6 +160,9 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
         todo = []
         for it in found:
             nm = it["name"].strip().strip("*").replace(TAG, "").strip()      # ★ 12-15 꼬리표째 뽑혀 와도 이름만
+            if nm in KEEP and is_real(KEEP[nm], names):
+                text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm, text)
+                continue
             if not nm or is_real(nm, names) or nm in {t["name"] for t in todo}:
                 continue
             kn = KNOWN.get(nm) or KNOWN.get(nm.replace(" ", ""))
