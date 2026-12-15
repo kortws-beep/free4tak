@@ -132,6 +132,21 @@ def parse(annual: dict, quarter: dict, integ: dict) -> dict:
     return out
 
 
+def use_broker_target(code: str, p: dict, day: str = None, bv_db: str = None) -> dict:
+    """★ 12-15 ③ 목표가 = 한투 증권사별 최신 1건(최근 6개월) 평균 — 네이버 평균은 옛 높은 목표가가 섞임(삼성전자 46만 vs 최근 27만).
+    한투 커버가 없으면 네이버 그대로."""
+    try:
+        import broker_view
+        s = broker_view.summary(code, day, bv_db)
+    except Exception:
+        s = {"n": 0}
+    if s.get("n"):
+        p["target"], p["cons_date"], p["cons_src"] = s["avg"], s.get("latest_date", ""), f"한투 {s['n']}곳"
+    elif p.get("target"):
+        p["cons_src"] = "네이버"
+    return p
+
+
 def fetch(code: str, get=None) -> dict:
     import requests
     get = get or (lambda url: requests.get(url, headers=UA, timeout=8).json())
@@ -216,7 +231,8 @@ def evaluate(code: str, p: dict, code_groups: list, gm: dict) -> dict:
     r = {"code": code, "name": p.get("name", ""), "grp": "·".join(g for g in code_groups if g not in NON_SECTOR),
          "price": price, "mkt_cap": mc, "op_base": p.get("op_base"), "op_src": p.get("op_src", ""), "op_yoy": p.get("op_yoy"),
          "bps": p.get("bps"), "roe_base": p.get("roe"), "fv_cons": p.get("target"), "cons_date": p.get("cons_date", ""),
-         "recomm": p.get("recomm"), "debt_ratio": p.get("debt"), "op_mult": None, "mult_basis": "", "fv_op": None}
+         "recomm": p.get("recomm"), "debt_ratio": p.get("debt"), "op_mult": None, "mult_basis": "", "fv_op": None,
+         "cons_src": p.get("cons_src", "")}
     flags = []
     no_op = any(g in NO_OP for g in code_groups)
     m, basis = (BIG_MULT, "대형주 기본 배수") if is_big(code, mc) else multiple_for(code_groups, gm)
@@ -251,7 +267,7 @@ def evaluate(code: str, p: dict, code_groups: list, gm: dict) -> dict:
 
 COLS = ("date", "code", "name", "grp", "price", "mkt_cap", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op",
         "bps", "roe_base", "fv_srim", "fv_cons", "cons_date", "recomm", "debt_ratio", "gap_op", "gap_srim", "gap_cons",
-        "gap_med", "grade", "flags", "src", "updated_at", "rel_op", "rel_srim", "rel_cons")
+        "gap_med", "grade", "flags", "src", "updated_at", "rel_op", "rel_srim", "rel_cons", "cons_src")
 GAUGES = ("op", "srim", "cons")
 
 
@@ -357,7 +373,7 @@ def run_batch(day: str = None, codes: list = None, src: str = "am", get=None, db
     parsed = {}
     for code in codes:
         try:
-            parsed[code] = fetch(code, get)
+            parsed[code] = use_broker_target(code, fetch(code, get), day)
         except Exception as e:
             print(f"⚠️ [적정주가] {code} 조회 실패: {e}")
         if pause:
@@ -388,7 +404,7 @@ def one(code: str, day: str = None, get=None, db: str = None, src: str = "now") 
         r = _select(c, "date=? AND code=?", [day, code])
         if r:
             return r[0]
-        p = fetch(code, get)
+        p = use_broker_target(code, fetch(code, get), day)
         row = apply_bias(evaluate(code, p, _membership(_groups()).get(code, []), _latest_gm(c)), _latest_bias(c))
         _save(c, day, [row], src)
         c.commit()

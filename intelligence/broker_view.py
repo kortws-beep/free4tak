@@ -159,3 +159,73 @@ if __name__ == "__main__":
         print("과거 의견", backfill(universe()), "줄")
     else:
         print(run_daily(universe()))
+
+
+# ── 평가서용 요약(읽기) ─────────────────────────────────
+RANK = {"매도": 0, "SELL": 0, "REDUCE": 0, "중립": 1, "HOLD": 1, "NEUTRAL": 1, "MARKETPERFORM": 1, "보유": 1,
+        "매수": 2, "BUY": 2, "OUTPERFORM": 2, "TRADING BUY": 2, "강력매수": 3, "STRONG BUY": 3}
+
+
+def rank(s):
+    return RANK.get(str(s or "").strip().upper(), RANK.get(str(s or "").strip()))
+
+
+def _classify(rows: list) -> list:
+    """같은 증권사 직전 리포트 대비: up(목표가 +5%↑·의견 상향) / dn / keep / init(처음·180일 공백)."""
+    out, last = [], {}
+    for d, broker, opn, prev_opn, tgt in rows:
+        p = last.get(broker)
+        k = "init"
+        if p and (datetime.date.fromisoformat(d) - datetime.date.fromisoformat(p[0])).days <= 180:
+            a, b = rank(opn), rank(p[1])
+            if tgt >= p[2] * 1.05 or (a is not None and b is not None and a > b):
+                k = "up"
+            elif tgt <= p[2] * 0.95 or (a is not None and b is not None and a < b):
+                k = "dn"
+            else:
+                k = "keep"
+        last[broker] = (d, opn, tgt)
+        out.append((d, broker, opn, tgt, k))
+    return out
+
+
+def summary(code: str, day: str = None, db: str = None) -> dict:
+    """증권사 평가 요약 — 최근 180일 증권사별 최신 1건 기준. 커버 없으면 {'n': 0}."""
+    day = day or datetime.date.today().isoformat()
+    D = datetime.date.fromisoformat(day)
+    try:
+        c = sqlite3.connect(f"file:{db or DB}?mode=ro", uri=True, timeout=5)
+        rows = c.execute("SELECT date, broker, opinion, prev_opinion, target FROM opinion WHERE code=? AND date<=? AND target>0 "
+                         "ORDER BY date", (code, day)).fetchall()
+        est = c.execute("SELECT snap_date, op_this_e, op_next_e, this_label, next_label FROM estimate WHERE code=? AND snap_date<=? "
+                        "ORDER BY snap_date DESC LIMIT 1", (code, day)).fetchone()
+        c.close()
+    except sqlite3.Error:
+        return {"n": 0}
+    cl = _classify(rows)
+
+    def latest(lo, hi):
+        w = {}
+        for d, broker, opn, tgt, k in cl:
+            age = (D - datetime.date.fromisoformat(d)).days
+            if lo <= age <= hi:
+                w[broker] = (d, opn, tgt, k)
+        return w
+    w180, w30, w60 = latest(0, 180), latest(0, 30), latest(31, 60)
+    out = {"n": len(w180)}
+    if est:
+        out.update(est_date=est[0], op_this_e=est[1], op_next_e=est[2], this_label=est[3], next_label=est[4])
+    if not w180:
+        return out
+    tg = [v[2] for v in w180.values()]
+    ranks = [rank(v[1]) for v in w180.values()]
+    newest = max(w180.items(), key=lambda kv: kv[1][0])
+    out.update(avg=round(sum(tg) / len(tg)), hi=max(tg), lo=min(tg), buy=sum(1 for r in ranks if r is not None and r >= 2),
+               hold=sum(1 for r in ranks if r == 1), sell=sum(1 for r in ranks if r == 0),
+               latest_date=newest[1][0], latest_broker=newest[0], latest_target=newest[1][2],
+               up30=sum(1 for v in w30.values() if v[3] == "up"), dn30=sum(1 for v in w30.values() if v[3] == "dn"),
+               up_prev=sum(1 for v in w60.values() if v[3] == "up"),
+               brokers=sorted(([b, v[0], v[1], v[2]] for b, v in w180.items()), key=lambda x: x[1], reverse=True))
+    # ★ 12-15 1차 검증: 30일 안 2곳↑ 상향 + 그 전 달에도 상향 몰림 = '상향 끝물'(이후 20일 평균 -9%) → '이미 늦었을 수 있음'
+    out["crowded"] = out["up30"] >= 2 and out["dn30"] == 0 and out["up_prev"] >= 2
+    return out

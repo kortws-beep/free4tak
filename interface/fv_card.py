@@ -29,12 +29,23 @@ function fvCard(f){if(!f)return '';const e=s=>String(s??'').replace(/[&<>]/g,c=>
  const cs=f.fv_cons!=null?`${_w(f.fv_cons)}${_r(f.gap_cons,f.rel_cons)} <span class="m">— ${e(f.cons_date)} 기준 평균</span>`:'<span class="m">증권사 목표가 없음(커버리지 밖)</span>';
  return `<div class="fvc"><div class="h">💎 적정주가 3눈금 · ${fvBadge(f)}</div>
  <div class="m">${e(f.date)} 계산 · 기준가 ${_w(f.price)}(계산 때 네이버 가격 — 장중 급등락 반영 안 됨) · 참고 지표(매매 신호 아님)<br>딱지는 '평균 대비'로 판정 — 눈금마다 원래 기울기가 달라서(S-RIM은 늘 낮게, 증권사 목표가는 늘 높게)</div>
- ① 영업이익 배수: ${op}<br>② 자산+초과이익(S-RIM): ${sr}<br>③ 증권사 목표가: ${cs}
+ ① 영업이익 배수: ${op}<br>② 자산+초과이익(S-RIM): ${sr}<br>③ 증권사 목표가${f.cons_src?'('+e(f.cons_src)+')':''}: ${cs}
  ${f.gap_op!=null&&f.gap_op>300?'<div class="m">⚡ 영업이익 적정가가 현재가의 4배 넘음 — 이익 급변(기저효과·사이클)일 때 나오는 극단값, 그대로 믿지 말 것</div>':''}
  ${(f.flags||'').includes('🔺')?'<div class="m">🔺 이익이 작년의 두 배 넘게 느는 중 — 사이클 꼭지일 땐 배수가 가장 싸 보임(주의)</div>':''}</div>`}
 """
 
-EXTRA_JS = FV_JS + r"""
+REP_JS = r"""
+function repLine(r){if(!r)return '';return `🧾 ✅${(r.good||[]).length} ⚠️${(r.warn||[]).length}`}
+function repCard(r){if(!r)return '';const e=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+ const li=(a,ic)=>(a||[]).map(x=>`<div>${ic} ${e(x)}</div>`).join('');
+ const bt=(r.brokers||[]).length?`<details><summary class="m">증권사별 최근 의견 ${r.brokers.length}곳</summary>`+
+  r.brokers.map(b=>`<div class="m">${e(b[1])} ${e(b[0])} ${e(b[2])} ${(+b[3]).toLocaleString()}원</div>`).join('')+'</details>':'';
+ return `<div class="fvc"><div class="h">🧾 객관 평가서 — 증권사 평가 × 우리 3눈금</div>
+ ${r.agree?`<div><b>${e(r.agree)}</b></div>`:''}${li(r.good,'✅')}${li(r.warn,'⚠️')}${li(r.info,'·')}${bt}
+ <div class="m">참고 근거(매매 신호 아님) — 증권사 목표가는 최근 6개월 증권사별 최신 1건(한투)</div></div>`}
+"""
+
+EXTRA_JS = FV_JS + REP_JS + r"""
 (function(){let tries=0;
  function run(){const els=[...document.querySelectorAll('.pl[data-c]')];
   if(!els.length){if(++tries<20)setTimeout(run,500);return}
@@ -42,9 +53,9 @@ EXTRA_JS = FV_JS + r"""
    const D=X.d||{},e=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
    els.forEach(el=>{const x=D[el.dataset.c];const row=el.closest('.row');if(!x||!row||row.nextElementSibling?.classList.contains('fx'))return;
     const ft=(x.feat||[])[0];
-    const line=[x.fv?fvBadge(x.fv):'',ft?`📒 ${e(ft.date.slice(5))} ${e(ft.head)}`:''].filter(Boolean).join(' · ');
+    const line=[x.fv?fvBadge(x.fv):'',x.rep?repLine(x.rep):'',ft?`📒 ${e(ft.date.slice(5))} ${e(ft.head)}`:''].filter(Boolean).join(' · ');
     if(!line)return;
-    const det=(x.fv?fvCard(x.fv):'')+(x.feat||[]).map(f=>`<div>📒 <b>${e(f.date)}</b> ${e(f.reason)}</div>`).join('');
+    const det=(x.rep?repCard(x.rep):'')+(x.fv?fvCard(x.fv):'')+(x.feat||[]).map(f=>`<div>📒 <b>${e(f.date)}</b> ${e(f.reason)}</div>`).join('');
     row.insertAdjacentHTML('afterend',`<div class="fx">${line}<div class="fd">${det}</div></div>`);
     row.nextElementSibling.onclick=function(){this.classList.toggle('open')};});
   }).catch(()=>{});}

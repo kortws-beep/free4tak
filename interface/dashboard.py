@@ -681,7 +681,7 @@ def api_picks_live():
 _PICKS_EXTRA = {"t": 0.0, "data": None}
 FV_PUBLIC = ("date", "code", "name", "grp", "price", "op_base", "op_src", "op_yoy", "op_mult", "mult_basis", "fv_op", "bps",
              "roe_base", "fv_srim", "fv_cons", "cons_date", "debt_ratio", "gap_op", "gap_srim", "gap_cons", "gap_med", "grade", "flags",
-             "rel_op", "rel_srim", "rel_cons")
+             "rel_op", "rel_srim", "rel_cons", "cons_src")
 
 
 def picks_extra_data(codes: list, today: str = None, ledger_db: str = None, fv_db: str = None) -> dict:
@@ -706,10 +706,21 @@ def picks_extra_data(codes: list, today: str = None, ledger_db: str = None, fv_d
         except Exception as e:
             print(f"⚠️ [후보 특징주] {e}")
     out = {}
+    try:
+        import stock_report
+    except Exception:
+        stock_report = None
     for code in codes:
         x = {}
         if code in fv:
             x["fv"] = {k: fv[code].get(k) for k in FV_PUBLIC}
+        if stock_report:
+            try:                                       # ★ 12-15 🧾 평가서(증권사 공개 평가 + 우리 눈금 — 손님 화면에도 같은 것)
+                rep = stock_report.build(code, fv.get(code), day=today)
+                if rep["good"] or rep["warn"] or rep.get("bv", {}).get("n"):
+                    x["rep"] = rep
+            except Exception as e:
+                print(f"⚠️ [평가서] {code}: {e}")
         if code in feats:
             x["feat"] = feats[code]
         if x:
@@ -931,7 +942,7 @@ def stocknews_page():
     import fv_card
     from flask import make_response
     html = stocknews_view.HTML.replace("</style>", fv_card.CSS + "</style>", 1).replace(
-        "</body>", "<script>" + fv_card.FV_JS + "</script></body>", 1)          # ★ 12-15 💎 적정주가 3눈금 카드
+        "</body>", "<script>" + fv_card.FV_JS + fv_card.REP_JS + "</script></body>", 1)   # ★ 12-15 💎 3눈금 · 🧾 평가서
     r = make_response(html.replace("<body>", "<body>" + bot_overview.NAV, 1))
     r.headers["Cache-Control"] = "no-store"
     return r
@@ -953,6 +964,11 @@ def api_stocknews(kind):
                     d["fv"] = fair_value.one(code)
                 except Exception as e:
                     d["fv_err"] = str(e)[:120]
+                try:                                   # ★ 12-15 🧾 종목 객관 평가서(증권사 평가 × 우리 3눈금)
+                    import stock_report
+                    d["report"] = stock_report.build(code, d.get("fv"))
+                except Exception as e:
+                    d["report_err"] = str(e)[:120]
         elif kind == "keyword":
             d = {"items": news_ledger.keyword(q)}
         elif kind == "movers":
