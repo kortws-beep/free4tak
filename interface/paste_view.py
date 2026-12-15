@@ -66,38 +66,49 @@ $('pf').value=$('pc').value=store('dash_pin');
 const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);$('df').value=today;
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return {ok:false,error:'서버 연결 실패 — 잠시 뒤 다시('+e+')',rows:[],dup:0,exists:[],chars:0}}}
 // ① 특징주
-let tF=null,tC=null,via='키움';
-$('tf').oninput=()=>{via='키움';$('ff').textContent='';clearTimeout(tF);tF=setTimeout(()=>$('bf').click(),600)};
+let tF=null,tC=null,via='키움',groups=null;   // groups = 한투 파일을 날짜별로 묶은 것 [{date,text,names}] (파일마다 자기 날짜로 저장)
+$('tf').oninput=()=>{via='키움';groups=null;$('ff').textContent='';clearTimeout(tF);tF=setTimeout(()=>$('bf').click(),600)};
 // ★ 한투 HTML 파일 — 한투 파일은 옛 한글 인코딩(CP949)이라 브라우저에서 UTF-8 먼저, 안 되면 euc-kr로 풀어 서버로
-async function loadFiles(fl){const files=[];
- for(const f of fl){if(!/[.]html?$/i.test(f.name))continue;const b=await f.arrayBuffer();let t;
+// ★ 12-16 여러 개 올리면 하나만 들어가던 버그: 브라우저 파일 목록은 읽는 사이 비워짐(고르기 칸 초기화·끌어놓기 끝) → 먼저 배열로 복사
+async function loadFiles(list){const arr=Array.from(list||[]).filter(f=>/[.]html?$/i.test(f.name));
+ if(!arr.length){$('mf').innerHTML='<span class="bad">.html 파일이 아니에요</span>';return}
+ $('mf').innerHTML='파일 '+arr.length+'개 읽는 중…';const files=[];
+ for(const f of arr){const b=await f.arrayBuffer();let t;
   try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){t=new TextDecoder('euc-kr').decode(b)}files.push({name:f.name,html:t})}
- if(!files.length){$('mf').innerHTML='<span class="bad">.html 파일이 아니에요</span>';return}
- $('mf').innerHTML='파일 읽는 중…';
  const d=await post('api/paste/features/fromhtml',{files});
- if(d.error||!d.text){$('mf').innerHTML='<span class="bad">'+esc(d.error||'파일에서 글을 못 찾았어요')+'</span>';return}
- $('tf').value=d.text;via='한투';if(d.date)$('df').value=d.date;
- $('ff').textContent='📂 한투 파일 '+files.length+'개: '+files.map(f=>f.name).join(', ')+(d.date?(' → 장 날짜 '+d.date+'(파일 이름)'):' → 날짜는 직접 확인')+
-  ((d.dates||[]).length>1?(' ⚠️ 날짜가 섞였어요('+d.dates.join(', ')+') — 같은 날짜 파일끼리 올려 주세요'):'');
+ if(d.error||!d.files){$('mf').innerHTML='<span class="bad">'+esc(d.error||'파일에서 글을 못 찾았어요')+'</span>';return}
+ const by={};d.files.forEach(f=>{const k=f.date||'';(by[k]=by[k]||{date:k,text:[],names:[]});by[k].text.push(f.text);by[k].names.push(f.name)});
+ groups=Object.values(by).sort((x,y)=>x.date<y.date?-1:1).map(g=>({date:g.date,text:g.text.join('\\n\\n'),names:g.names}));
+ via='한투';if(groups.length===1&&groups[0].date)$('df').value=groups[0].date;
+ $('tf').value=groups.map(g=>'### '+(g.date||'날짜 모름')+'\\n'+g.text).join('\\n\\n');
+ $('ff').textContent='📂 한투 파일 '+arr.length+'개 → '+groups.map(g=>(g.date||'날짜 모름(위 장 날짜 칸 사용)')+' '+g.names.length+'개').join(' · ')+
+  (groups.length>1?' — 날짜가 여러 개라 파일마다 자기 날짜로 저장해요':'');
  $('bf').click()}
-$('fi').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+$('fi').onchange=e=>{const l=Array.from(e.target.files);e.target.value='';loadFiles(l)};
 ['dragenter','dragover'].forEach(ev=>$('p-f').addEventListener(ev,e=>{e.preventDefault();$('dz').classList.add('on')}));
 ['dragleave','drop'].forEach(ev=>$('p-f').addEventListener(ev,e=>{e.preventDefault();$('dz').classList.remove('on')}));
-$('p-f').addEventListener('drop',e=>loadFiles(e.dataTransfer.files));
-['dragover','drop'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));   // 다른 곳에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게      // ★ 붙여 넣으면 저절로 미리보기
+$('p-f').addEventListener('drop',e=>loadFiles(Array.from(e.dataTransfer.files)));
+['dragover','drop'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));   // 다른 곳에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게
+function jobs(){return groups?groups.map(g=>({date:(groups.length===1||!g.date)?$('df').value:g.date,text:g.text})):[{date:$('df').value,text:$('tf').value}]}
 $('bf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
- const d=await post('api/paste/features/preview',{text:$('tf').value,date:$('df').value});
- if(d.error){$('mf').innerHTML='<span class="bad">'+esc(d.error)+'</span>';return}
- let h='<table>',lb=null;d.rows.forEach(r=>{if(r.label!==lb){lb=r.label;h+='<tr><td colspan=3 class="lb">'+esc(lb||'구역 없음')+'</td></tr>'}
-  h+='<tr class="'+(r.dup?'dup':'')+'"><td class="n">'+esc(r.name)+'</td><td class="c">'+esc(r.code)+'</td><td>'+esc(r.head)+(r.dup?' (이미 있음)':'')+'</td></tr>'});
+ let h='<table>',n=0,dup=0;const js=jobs();
+ for(const j of js){const d=await post('api/paste/features/preview',{text:j.text,date:j.date});
+  if(d.error){$('mf').innerHTML='<span class="bad">'+esc(d.error)+'</span>';return}
+  if(js.length>1)h+='<tr><td colspan=3 class="lb" style="color:var(--b)">📅 '+esc(j.date)+' — '+d.rows.length+'종목</td></tr>';
+  let lb=null;d.rows.forEach(r=>{if(r.label!==lb){lb=r.label;h+='<tr><td colspan=3 class="lb">'+esc(lb||'구역 없음')+'</td></tr>'}
+   h+='<tr class="'+(r.dup?'dup':'')+'"><td class="n">'+esc(r.name)+'</td><td class="c">'+esc(r.code)+'</td><td>'+esc(r.head)+(r.dup?' (이미 있음)':'')+'</td></tr>'});
+  n+=d.rows.length;dup+=d.dup}
  $('tbl').innerHTML=h+'</table>';
- $('mf').innerHTML=d.rows.length?('<span class="ok">'+d.rows.length+'종목 잘림</span>'+(d.dup?(' · 이미 있는 '+d.dup+'종목은 건너뜀'):'')+' — 맞으면 저장'):'<span class="bad">종목을 못 찾았어요 — 본문(종목명·(코드)·이유)이 들어갔는지 확인</span>';
+ $('mf').innerHTML=n?('<span class="ok">'+n+'종목 잘림'+(js.length>1?(' ('+js.length+'개 날짜)'):'')+'</span>'+(dup?(' · 이미 있는 '+dup+'종목은 건너뜀'):'')+' — 맞으면 저장'):'<span class="bad">종목을 못 찾았어요 — 본문(종목명·(코드)·이유)이 들어갔는지 확인</span>';
  };
 $('sf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
  if(!$('pf').value){$('mf').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
  $('mf').innerHTML='저장 중…';store('dash_pin',$('pf').value);$('pc').value=$('pf').value;
- const d=await post('api/paste/features/save',{text:$('tf').value,date:$('df').value,pin:$('pf').value,via});
- $('mf').innerHTML=d.ok?'<span class="ok">✅ '+d.saved+'종목 저장('+via+')'+(d.skipped?(' · 이미 있던 '+d.skipped+'종목 건너뜀'):'')+'</span>':'<span class="bad">'+esc(d.msg||d.error)+'</span>';
+ let saved=0,skipped=0;const done=[];
+ for(const j of jobs()){const d=await post('api/paste/features/save',{text:j.text,date:j.date,pin:$('pf').value,via});
+  if(!d.ok){$('mf').innerHTML='<span class="bad">'+esc(d.msg||d.error)+(done.length?(' (앞의 '+done.join(', ')+'는 저장됨)'):'')+'</span>';return}
+  saved+=d.saved;skipped+=d.skipped;done.push(j.date)}
+ $('mf').innerHTML='<span class="ok">✅ '+saved+'종목 저장('+via+(done.length>1?(' · '+done.join(', ')):'')+')'+(skipped?(' · 이미 있던 '+skipped+'종목 건너뜀'):'')+'</span>';
  };
 // ② 마감 리포트
 $('tc').oninput=()=>{$('oc').style.display='none';clearTimeout(tC);tC=setTimeout(()=>$('bc').click(),600)};

@@ -152,6 +152,11 @@ class Routes(unittest.TestCase):
             self.assertEqual(c.post("/api/paste/features/preview", json={"text": SAMPLE, "date": "2026-12-14"}).get_json()["dup"], 4)
             r = c.post("/api/paste/features/fromhtml", json={"files": [{"name": "20261215_144355.html", "html": HANTU_HTML}]}).get_json()
             self.assertEqual((r["date"], len(P.parse_features(r["text"]))), ("2026-12-15", 2))
+            m = c.post("/api/paste/features/fromhtml", json={"files": [{"name": "20261215_1.html", "html": HANTU_HTML},
+                                                                        {"name": "20261209_1.html", "html": HANTU_HTML},
+                                                                        {"name": "빈.html", "html": "<p></p>"}]}).get_json()
+            self.assertEqual([(f["name"], f["date"]) for f in m["files"]], [("20261215_1.html", "2026-12-15"), ("20261209_1.html", "2026-12-09")])
+            self.assertEqual(m["dates"], ["2026-12-09", "2026-12-15"])          # 여러 날짜 → 파일마다 자기 날짜(화면이 날짜별로 저장)
             r = c.post("/api/paste/features/save", json={"text": r["text"], "date": "2026-12-15", "pin": "4321", "via": "한투"}).get_json()
             self.assertEqual(r["saved"], 2)
             self.assertEqual(sqlite3.connect(db).execute("SELECT COUNT(*) FROM manual_feature WHERE source LIKE '대장 한투%'").fetchone()[0], 2)

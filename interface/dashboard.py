@@ -1037,15 +1037,15 @@ def api_paste(kind, step):
     text = str(data.get("text") or "")[:400000]
     try:
         if kind == "features" and step == "fromhtml":     # ★ 12-16 한투 HTS HTML 파일 → 글(저장 아님, PIN 없음)
-            files = data.get("files") or []
-            texts, dates = [], []
-            for f in files[:20]:
-                texts.append(paste_ingest.html_to_text(str(f.get("html") or "")[:3000000]))
-                d = paste_ingest.date_from_filename(str(f.get("name") or ""))
-                if d:
-                    dates.append(d)
-            return jsonify({"text": "\n\n".join(t for t in texts if t), "date": dates[0] if dates else "",
-                            "dates": sorted(set(dates))})
+            out = []                                          # 파일마다 자기 날짜(파일 이름) — 여러 날짜 한꺼번에 올려도 날짜별로 저장
+            for f in (data.get("files") or [])[:60]:
+                name = str(f.get("name") or "")
+                t = paste_ingest.html_to_text(str(f.get("html") or "")[:3000000])
+                if t:
+                    out.append({"name": name, "date": paste_ingest.date_from_filename(name) or "", "text": t})
+            dates = sorted({f["date"] for f in out if f["date"]})
+            return jsonify({"files": out, "text": "\n\n".join(f["text"] for f in out),
+                            "date": dates[0] if dates else "", "dates": dates})
         if step == "save" and not _pin_ok(data):
             return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
         if kind == "features":
