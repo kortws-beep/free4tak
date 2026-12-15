@@ -7,6 +7,9 @@ paste_ingest.py — 대시보드 '📥 붙여넣기' 화면의 뒷단 (2026-12-1
      종목마다 (이름 · 코드 · 한 줄 이유 + ▷상세)로 잘라 intelligence/news_ledger.db manual_feature(대장 2년치 특징주 장부)에 이어 붙임.
      한투·키움 API는 제목만 줘서(본문 못 받음) 대장이 장 끝나고 2분 붙여넣기 → 프로그램이 자름(AI 안 씀, 무료).
      같은 날·같은 종목코드는 두 번 안 들어감.
+     ★ 12-16 대장: 한투 HTS는 같은 인포스탁 특징주를 HTML로 저장 가능(키움은 안 됨) → 화면에 파일 끌어다 놓기(A).
+       html_to_text()로 글로 풀어 같은 자르기에 태움. 한투 파일은 CP949 인코딩, 파일 이름 '20261215_144355.html' = 장 날짜.
+       다음 단계(C)는 Syncthing으로 한투 저장 폴더 자동 동기화 → 서버가 폴더를 읽음.
   ② 세이브티커 마감 리포트 — 붙여 넣으면 ~/다운로드/YYYYMMDD마감.txt(미국 장 날짜)로 저장 → 날씨판(saveticker_files)이 원래 읽던 자리.
      날짜는 본문 '26년 12월 14일'에서 먼저 찾고, 없으면 '어젯밤 미국 장'(주말 건너뜀). ★ 12-15 대장이 주말 끼어 12일로 저장한 실수가 계기.
 매매와 무관(기록만).
@@ -64,6 +67,37 @@ def parse_features(text: str) -> list:
     return out
 
 
+_BLOCK_END = re.compile(r"(?i)<br\s*/?>|</p>|</tr>|</div>|</td>|</th>|</li>|</h\d>")
+
+
+def decode_html_bytes(b: bytes) -> str:
+    """한투 HTS 저장 파일은 CP949(옛 한글 인코딩) — UTF-8로 먼저 읽어 보고 안 되면 CP949."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp949", "replace")
+
+
+def html_to_text(src: str) -> str:
+    """HTML → 줄 나뉜 글(칸·줄 끝마다 줄바꿈). 특징주 자르기(parse_features)에 그대로 넣을 수 있게."""
+    import html as _html
+    t = re.sub(r"(?is)<(style|script)\b.*?</\1>", "", src or "")
+    t = _BLOCK_END.sub("\n", t)
+    t = _html.unescape(re.sub(r"<[^>]+>", "", t)).replace("\xa0", " ")
+    return "\n".join(ln.strip() for ln in t.replace("\r", "").split("\n") if ln.strip())
+
+
+def date_from_filename(name: str):
+    """'20261215_144355.html' → '2026-12-15' (한투 HTS 저장 이름). 못 찾으면 None."""
+    m = re.search(r"(20\d{2})(\d{2})(\d{2})", os.path.basename(name or ""))
+    if not m:
+        return None
+    try:
+        return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+    except ValueError:
+        return None
+
+
 def _master_name(code: str, db: str = None) -> str:
     db = db or MASTER_DB
     try:
@@ -75,7 +109,7 @@ def _master_name(code: str, db: str = None) -> str:
         return ""
 
 
-def save_features(rows: list, date: str, db: str = None, master_db: str = None) -> dict:
+def save_features(rows: list, date: str, db: str = None, master_db: str = None, via: str = "키움") -> dict:
     """→ {saved, skipped(이미 있던 같은 날·코드), names}. date = 'YYYY-MM-DD'(특징주가 나온 장 날짜)."""
     if not re.match(r"\d{4}-\d{2}-\d{2}$", date or ""):
         raise ValueError("날짜 형식(YYYY-MM-DD)")
@@ -91,7 +125,8 @@ def save_features(rows: list, date: str, db: str = None, master_db: str = None) 
                 continue
             have.add(r["code"])
             nm = _master_name(r["code"], master_db) or r["name"]
-            src = f"대장 키움 인포스탁 {r.get('label') or ''} 특징주(대시보드 붙여넣기)".replace("  ", " ")
+            how = "HTML 파일 올리기" if via == "한투" else "붙여넣기"
+            src = f"대장 {via} 인포스탁 {r.get('label') or ''} 특징주(대시보드 {how})".replace("  ", " ")
             c.execute("INSERT INTO manual_feature VALUES (?,?,?,?,?,?,?,?,?,?)",
                       (nxt, date, "정규장", nm, r["code"], None, None, r["reason"], None, src))
             nxt += 1

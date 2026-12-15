@@ -34,6 +34,15 @@ Copyright ⓒ True&Live 증시뉴스점유율1위, 인포스탁
 """
 
 
+# ★ 12-16 한투 HTS가 저장한 HTML(실제 파일 20261215_144355.html 모양 축소, CP949)
+HANTU_HTML = ("<STYLE TYPE=\"TEXT/CSS\">BODY,TABLE,TD,TR{FONT-SIZE:10PT;}</STYLE>\r\n<table><tr><td>제목 :  오후장 특징주★(코스닥)</td></tr>"
+              "<tr><td>특징종목</td><td>이슈요약</td></tr>"
+              "<tr><td>액스비스<br>(0011A0)</td><td>FC-BGA 기판용 레이저 드릴링 장비 공급 계약 체결 소식에&nbsp; 급등<br>"
+              "▷일부 언론에 따르면 단독 공급사로 채택.</td></tr>"
+              "<tr><td>우양에이치씨<br>(101970)</td><td>10억원 규모 자사주 취득 신탁계약 체결 결정에  급등<br>▷공시.</td></tr>"
+              "<tr><td>(인포스탁 제공)<br>Copyright ⓒ True&amp;Live 증시뉴스 점유율1위</td></tr></table>")
+
+
 def _ledger(path):
     c = sqlite3.connect(path)
     c.execute("CREATE TABLE manual_feature (row_no INTEGER PRIMARY KEY, date TEXT, session TEXT, name TEXT, code TEXT, "
@@ -71,6 +80,28 @@ class Features(unittest.TestCase):
         self.assertIn("오후장(코스닥)", c.execute("SELECT source FROM manual_feature WHERE code='418620'").fetchone()[0])
         with self.assertRaises(ValueError):
             P.save_features(rows, "12/14", db=db)
+
+
+    def test_hantu_html(self):
+        raw = HANTU_HTML.encode("cp949")
+        self.assertRaises(UnicodeDecodeError, raw.decode, "utf-8")
+        txt = P.html_to_text(P.decode_html_bytes(raw))
+        self.assertNotIn("FONT-SIZE", txt)
+        r = P.parse_features(txt)
+        self.assertEqual([(x["name"], x["code"], x["label"]) for x in r],
+                         [("액스비스", "0011A0", "오후장(코스닥)"), ("우양에이치씨", "101970", "오후장(코스닥)")])
+        self.assertIn("▷일부 언론에 따르면", r[0]["reason"])
+        self.assertNotIn("Copyright", r[1]["reason"])
+        self.assertEqual(P.decode_html_bytes("가".encode("utf-8")), "가")
+        self.assertEqual(P.date_from_filename("C:/x/20261215_144355.html"), "2026-12-15")
+        self.assertIsNone(P.date_from_filename("특징주.html"))
+        self.assertIsNone(P.date_from_filename("20261399_1.html"))
+        d = tempfile.mkdtemp()
+        db = os.path.join(d, "l.db")
+        _ledger(db)
+        P.save_features(r, "2026-12-15", db=db, master_db=os.path.join(d, "none.db"), via="한투")
+        c = sqlite3.connect(db)
+        self.assertIn("대장 한투 인포스탁", c.execute("SELECT source FROM manual_feature WHERE code='0011A0'").fetchone()[0])
 
 
 class Close(unittest.TestCase):
@@ -119,6 +150,11 @@ class Routes(unittest.TestCase):
             r = c.post("/api/paste/features/save", json={"text": SAMPLE, "date": "2026-12-14", "pin": "4321"}).get_json()
             self.assertEqual(r["saved"], 4)
             self.assertEqual(c.post("/api/paste/features/preview", json={"text": SAMPLE, "date": "2026-12-14"}).get_json()["dup"], 4)
+            r = c.post("/api/paste/features/fromhtml", json={"files": [{"name": "20261215_144355.html", "html": HANTU_HTML}]}).get_json()
+            self.assertEqual((r["date"], len(P.parse_features(r["text"]))), ("2026-12-15", 2))
+            r = c.post("/api/paste/features/save", json={"text": r["text"], "date": "2026-12-15", "pin": "4321", "via": "한투"}).get_json()
+            self.assertEqual(r["saved"], 2)
+            self.assertEqual(sqlite3.connect(db).execute("SELECT COUNT(*) FROM manual_feature WHERE source LIKE '대장 한투%'").fetchone()[0], 2)
             r = c.post("/api/paste/close/preview", json={"text": "SAVE 마감 리포트｜ 26년 12월 14일 (월)"}).get_json()
             self.assertEqual((r["date"], r["guessed"]), ("2026-12-14", True))
         finally:

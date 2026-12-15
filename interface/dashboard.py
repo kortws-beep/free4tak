@@ -1036,6 +1036,16 @@ def api_paste(kind, step):
     data = request.get_json(silent=True) or {}
     text = str(data.get("text") or "")[:400000]
     try:
+        if kind == "features" and step == "fromhtml":     # ★ 12-16 한투 HTS HTML 파일 → 글(저장 아님, PIN 없음)
+            files = data.get("files") or []
+            texts, dates = [], []
+            for f in files[:20]:
+                texts.append(paste_ingest.html_to_text(str(f.get("html") or "")[:3000000]))
+                d = paste_ingest.date_from_filename(str(f.get("name") or ""))
+                if d:
+                    dates.append(d)
+            return jsonify({"text": "\n\n".join(t for t in texts if t), "date": dates[0] if dates else "",
+                            "dates": sorted(set(dates))})
         if step == "save" and not _pin_ok(data):
             return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
         if kind == "features":
@@ -1051,7 +1061,8 @@ def api_paste(kind, step):
                     pass
                 out = [{**r, "dup": r["code"] in have} for r in rows]
                 return jsonify({"rows": out, "dup": sum(1 for r in out if r["dup"])})
-            res = paste_ingest.save_features(rows, date)
+            via = "한투" if data.get("via") == "한투" else "키움"
+            res = paste_ingest.save_features(rows, date, via=via)
             return jsonify({"ok": True, **res})
         if kind == "close":
             guessed = paste_ingest.guess_close_date(text)

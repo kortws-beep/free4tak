@@ -3,6 +3,7 @@ paste_view.py — 대시보드 '📥 붙여넣기' 화면 (2026-12-15, 대장)
 ================================================================
 대장: "세이브 마감 자료하고 특징주 자료를 대시보드에 붙여 넣을 공간 — 내가 바로 거기로 붙여 넣으면 되잖아"
   ① 인포스탁 특징주(키움 [0700]) → 미리보기 표 → 저장(특징주 장부)
+     ★ 12-16 한투 HTS가 저장한 HTML 파일을 끌어다 놓기(여러 개 한 번에) → 글로 풀어 같은 미리보기 (출처 '한투')
   ② 세이브티커 마감 리포트 → 날짜 자동(본문 → 없으면 어젯밤 미국 장) → ~/다운로드/YYYYMMDD마감.txt
 저장은 대시보드 PIN(브라우저가 기억). 대장 대시보드에만 있음 — 손님 화면(:5100)엔 없음.
 뒷단 = intelligence/paste_ingest.py
@@ -29,12 +30,17 @@ HTML = """<!DOCTYPE html>
  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}td{border-top:1px solid var(--bd);padding:6px 4px;vertical-align:top}
  td.n{white-space:nowrap;font-weight:700}td.c{color:var(--sub);white-space:nowrap}.lb{color:var(--y);font-size:12px;font-weight:700;padding-top:10px}
  .dup{color:var(--sub);text-decoration:line-through}
+ .drop{display:block;border:2px dashed var(--bd);border-radius:10px;padding:12px;margin-bottom:8px;text-align:center;color:var(--sub);font-size:13px;cursor:pointer}
+ .drop.on{border-color:var(--b);color:var(--tx)}.drop input{display:none}.drop b{color:var(--b)}
+ .ff{font-size:12px;color:var(--y);margin-bottom:6px}
 </style></head><body>
 <h1>📥 붙여넣기</h1>
-<div class="sub">장 끝나고 2분 — 키움 [0700] 인포스탁 특징주, 세이브티커 마감 리포트를 여기에 붙여 넣으면 장부·날씨판이 읽는 자리에 저장돼요. 저장은 대시보드 PIN(한 번 넣으면 이 기기가 기억).</div>
+<div class="sub">장 끝나고 2분 — 키움 [0700] 인포스탁 특징주(또는 한투 HTS에서 저장한 HTML 파일), 세이브티커 마감 리포트를 여기에 붙여 넣으면 장부·날씨판이 읽는 자리에 저장돼요. 저장은 대시보드 PIN(한 번 넣으면 이 기기가 기억).</div>
 <div class="tabs"><button data-t="f" class="on">📒 특징주(인포스탁)</button><button data-t="c">🌙 세이브 마감 리포트</button></div>
 
 <div id="p-f" class="card">
+ <label class="drop" id="dz"><input type="file" id="fi" accept=".html,.htm" multiple>📂 <b>한투 HTML 파일</b>을 여기로 끌어다 놓거나 눌러서 고르기 (여러 개 한 번에 OK)</label>
+ <div class="ff" id="ff"></div>
  <textarea id="tf" placeholder="키움 [0700] 종합시황뉴스 → '오전장 특징주★(코스피)'… 본문을 열어 통째로 복사해 붙여 넣기 (4개를 이어 붙여도 돼요)"></textarea>
  <div class="bar">장 날짜 <input type="date" id="df"> <button class="go" id="bf">미리보기</button>
   <input class="pin" type="password" id="pf" placeholder="PIN" inputmode="numeric"> <button class="go sv" id="sf">저장</button></div>
@@ -60,8 +66,25 @@ $('pf').value=$('pc').value=store('dash_pin');
 const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);$('df').value=today;
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return {ok:false,error:'서버 연결 실패 — 잠시 뒤 다시('+e+')',rows:[],dup:0,exists:[],chars:0}}}
 // ① 특징주
-let tF=null,tC=null;
-$('tf').oninput=()=>{clearTimeout(tF);tF=setTimeout(()=>$('bf').click(),600)};      // ★ 붙여 넣으면 저절로 미리보기
+let tF=null,tC=null,via='키움';
+$('tf').oninput=()=>{via='키움';$('ff').textContent='';clearTimeout(tF);tF=setTimeout(()=>$('bf').click(),600)};
+// ★ 한투 HTML 파일 — 한투 파일은 옛 한글 인코딩(CP949)이라 브라우저에서 UTF-8 먼저, 안 되면 euc-kr로 풀어 서버로
+async function loadFiles(fl){const files=[];
+ for(const f of fl){if(!/[.]html?$/i.test(f.name))continue;const b=await f.arrayBuffer();let t;
+  try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){t=new TextDecoder('euc-kr').decode(b)}files.push({name:f.name,html:t})}
+ if(!files.length){$('mf').innerHTML='<span class="bad">.html 파일이 아니에요</span>';return}
+ $('mf').innerHTML='파일 읽는 중…';
+ const d=await post('api/paste/features/fromhtml',{files});
+ if(d.error||!d.text){$('mf').innerHTML='<span class="bad">'+esc(d.error||'파일에서 글을 못 찾았어요')+'</span>';return}
+ $('tf').value=d.text;via='한투';if(d.date)$('df').value=d.date;
+ $('ff').textContent='📂 한투 파일 '+files.length+'개: '+files.map(f=>f.name).join(', ')+(d.date?(' → 장 날짜 '+d.date+'(파일 이름)'):' → 날짜는 직접 확인')+
+  ((d.dates||[]).length>1?(' ⚠️ 날짜가 섞였어요('+d.dates.join(', ')+') — 같은 날짜 파일끼리 올려 주세요'):'');
+ $('bf').click()}
+$('fi').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+['dragenter','dragover'].forEach(ev=>$('p-f').addEventListener(ev,e=>{e.preventDefault();$('dz').classList.add('on')}));
+['dragleave','drop'].forEach(ev=>$('p-f').addEventListener(ev,e=>{e.preventDefault();$('dz').classList.remove('on')}));
+$('p-f').addEventListener('drop',e=>loadFiles(e.dataTransfer.files));
+['dragover','drop'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));   // 다른 곳에 떨어뜨려도 브라우저가 파일을 열어 버리지 않게      // ★ 붙여 넣으면 저절로 미리보기
 $('bf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
  const d=await post('api/paste/features/preview',{text:$('tf').value,date:$('df').value});
  if(d.error){$('mf').innerHTML='<span class="bad">'+esc(d.error)+'</span>';return}
@@ -73,8 +96,8 @@ $('bf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span cla
 $('sf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
  if(!$('pf').value){$('mf').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
  $('mf').innerHTML='저장 중…';store('dash_pin',$('pf').value);$('pc').value=$('pf').value;
- const d=await post('api/paste/features/save',{text:$('tf').value,date:$('df').value,pin:$('pf').value});
- $('mf').innerHTML=d.ok?'<span class="ok">✅ '+d.saved+'종목 저장'+(d.skipped?(' · 이미 있던 '+d.skipped+'종목 건너뜀'):'')+'</span>':'<span class="bad">'+esc(d.msg||d.error)+'</span>';
+ const d=await post('api/paste/features/save',{text:$('tf').value,date:$('df').value,pin:$('pf').value,via});
+ $('mf').innerHTML=d.ok?'<span class="ok">✅ '+d.saved+'종목 저장('+via+')'+(d.skipped?(' · 이미 있던 '+d.skipped+'종목 건너뜀'):'')+'</span>':'<span class="bad">'+esc(d.msg||d.error)+'</span>';
  };
 // ② 마감 리포트
 $('tc').oninput=()=>{$('oc').style.display='none';clearTimeout(tC);tC=setTimeout(()=>$('bc').click(),600)};
