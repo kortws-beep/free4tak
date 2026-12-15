@@ -37,7 +37,7 @@ for _ep in [os.path.join(_here, ".env"), os.path.join(_base, ".env")]:
         load_dotenv(_ep)
         break
 
-from youtube_stock_monitor import DB_PATH, build_2plus_report_lines, cleanup_old_picks, REPORT_MENTION_DAYS
+from youtube_stock_monitor import DB_PATH, build_2plus_report_lines, cleanup_old_picks, REPORT_MENTION_DAYS, REPORT_MIN_COUNT
 
 
 def get_last_24h_names() -> set:
@@ -63,10 +63,10 @@ def main():
 
     report_lines = build_2plus_report_lines(names)
     if not report_lines:
-        print("😴 [유튜브 일일리포트] 2회+ 언급 종목 없음")
+        print(f"😴 [유튜브 일일리포트] {REPORT_MIN_COUNT}회+ 언급 종목 없음")
         return
 
-    msg = (f"[유튜브 일일리포트] {REPORT_MENTION_DAYS}일내 2회+ 언급 종목 ({len(report_lines)}건)\n"
+    msg = (f"[유튜브 일일리포트] {REPORT_MENTION_DAYS}일내 {REPORT_MIN_COUNT}회+ 언급 종목 ({len(report_lines)}건, 🔥=5회+)\n"
            + "\n".join(report_lines))
     try:
         from notifier import Notifier

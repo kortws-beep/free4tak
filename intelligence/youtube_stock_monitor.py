@@ -710,6 +710,9 @@ def main():
 #   공유하진 못하지만, 값은 21로 맞춤. 앞으로 sbo2의 YT_MENTION_DAYS를
 #   바꾸면 여기 REPORT_MENTION_DAYS도 같이 바꿀 것.
 REPORT_MENTION_DAYS = 21
+# ★ 12-16 대장 "산야로 오는 유튜브 2회 이상은 3회로 — 어느 정도 안정되니 많아지네" (06시 일일 39→21건)
+REPORT_MIN_COUNT = 3
+STAR_COUNT = 5        # 최소가 3회가 되면서 '3회+ 강조'는 전부 붙어 의미 없음 → 강조는 5회+
 
 
 def build_2plus_report_lines(names) -> list:
@@ -721,14 +724,14 @@ def build_2plus_report_lines(names) -> list:
     scored = []
     for name in sorted(set(names)):
         dates = get_mention_dates(name, days=REPORT_MENTION_DAYS)
-        if len(dates) >= 2:
+        if len(dates) >= REPORT_MIN_COUNT:
             first_date = dates[0][5:].replace("-", "/")  # 09/15
             scored.append((len(dates), name, first_date))
     scored.sort(key=lambda x: (-x[0], x[1]))
 
     report_lines = []
     for count, name, first_date in scored:
-        mark = "🔥" if count >= 3 else "▫️"
+        mark = "🔥" if count >= STAR_COUNT else "▫️"
         report_lines.append(f"{mark} {name} ({first_date}~, {count}회)")
     return report_lines
 
@@ -744,7 +747,7 @@ def build_2plus_report_lines(names) -> list:
 # 분리된 별도 기준 — 일일리포트는 관찰용으로 넓게, 이건 실제 수동매매
 # 참고용으로 더 좁고 신선한 신호만.
 MANUAL_REF_DAYS         = 10
-MANUAL_REF_MIN_COUNT    = 2
+MANUAL_REF_MIN_COUNT    = 3      # ★ 12-16 대장 2→3회 (실시간 산야 알림)
 MANUAL_REF_MAX_RISE_PCT = 0.20
 
 _MBN_NEWS_CACHE    = {"ts": 0.0, "names": set()}
@@ -855,7 +858,7 @@ def build_manual_ref_report_lines(names) -> list:
             reasons.append("촉매")
         if name in news_names:
             reasons.append("뉴스")
-        is_star = bool(reasons) or len(dates) >= 3
+        is_star = bool(reasons) or len(dates) >= STAR_COUNT
         scored.append((is_star, len(dates), name, first_date[5:].replace("-", "/"), reasons))
     scored.sort(key=lambda x: (not x[0], -x[1], x[2]))  # 별표 먼저, 그다음 횟수 내림차순
 
@@ -886,7 +889,7 @@ def notify_report(total_saved: list) -> int:
             from notifier import Notifier
             Notifier(name="유튜브스카우트", route="scan").send(
                 f"[유튜브] {MANUAL_REF_DAYS}일내 {MANUAL_REF_MIN_COUNT}회+ 언급 종목 "
-                f"({len(report_lines)}건, ⭐=교차확인/3회+)\n"
+                f"({len(report_lines)}건, ⭐=교차확인/5회+)\n"
                 + "\n".join(report_lines)
             )
         except Exception as e:

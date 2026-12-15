@@ -139,7 +139,7 @@ flowchart TB
 | **오늘의 후보** | `/picks` | GET | `picks_view.HTML` + `NAV` | `Cache-Control: no-store` |
 | | `/api/picks` | GET | `morning_picks.load()` (`morning_picks.json`) | `Cache-Control: no-store` |
 | | `/api/anchor_live` | GET | `us_pairs.anchor_codes()` + 한투 `for_quotes()` (`NX`/`J`) | **60초 캐시** + `no-store` |
-| | `/api/mk_cards` | GET | `mk_cards.repeated()`(최근 10방송일 2번 이상, 12-09~) + 한투 `for_quotes()` (`NX`/`J`) | **120초 캐시** + `no-store` |
+| | `/api/mk_cards` | GET | `mk_cards.repeated()`(최근 10방송일 3번 이상 — 12-09 2번 → 12-16 3번) + 한투 `for_quotes()` (`NX`/`J`) | **120초 캐시** + `no-store` |
 | | `/api/lowpbr_live` | GET | `low_pbr_watch` + 김태성(`semi_pick`) + 5일전 종가 + 한투 `for_quotes()` | **120초 캐시** + `no-store` |
 | **후보 💎·📒** ★12-15 | `/api/picks_extra` | GET | `picks_extra_data(picks_codes)` — `fair_value.many`(저장된 것만) + `manual_feature` 최근 14일 최대 3개, 5분 캐시, 공개 칸만(`FV_PUBLIC`, 장부 출처 문구 없음) — 손님 화면도 같은 함수 | `Cache-Control: no-store` |
 | **후보 지금 등락** ★12-13 | `/api/picks_live` | GET | 고무공·반도체·반작용 카드 종목(`picks_codes`) `get_multi_price` — 세션별 NXT/KRX, 60초 캐시 | `Cache-Control: no-store` |

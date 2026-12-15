@@ -19,7 +19,7 @@
 ### 리나 · 산야의 평일 하루 (시간순 이야기)
 1. **05:54 ~ 06:05 (새벽 방송 & 1차 후보 계산 → 산야 첫 배달):**
    - `05:54` 크론(`mtn_morning_brief.py`)이 MTN 아침 방송 소리를 Whisper→Sonnet으로 받아적고, `05:58` 리나가 `mtn_video_capture.py`를 띄워 화면 표/테마 목록까지 720p로 캡처해요.
-   - `06:00` 크론(`youtube_daily_digest.py`)이 전날 유튜브 추천 중 21일 내 2회+ 언급 종목을 **산야**로 보내고, 리나의 `morning_picks_loop`가 전일 종가 기준 **고무공·반도체·반작용·미국 닻**(`PRE_PARTS`)을 미리 계산해요.
+   - `06:00` 크론(`youtube_daily_digest.py`)이 전날 유튜브 추천 중 21일 내 3회+(12-16~) 언급 종목을 **산야**로 보내고, 리나의 `morning_picks_loop`가 전일 종가 기준 **고무공·반도체·반작용·미국 닻**(`PRE_PARTS`)을 미리 계산해요.
 2. **07:00 ~ 08:20 (아침 정보 폭격 → 산야 집중 배달):**
    - `07:00` 아침 뉴스 + 세이브 속보(`daily_news_report` → **산야**).
    - `07:20` 미국 닻 ±5%↑ 알림(`us_anchor_alert_loop` → **산야**, 조건 충족일만).
@@ -34,7 +34,7 @@
    - ★12-15 `06:30` `fair_value_loop`가 관심그룹+오늘의 후보 약 400종목의 **💎 적정주가 3눈금**(`intelligence/fair_value.py` → `fair_value.db`, 아침 원본 `am`·09시 넘어 돌면 `late`)을 계산하고, `16:05`엔 봇이 오늘 산 종목 중 빈 것을 채워요(`eod`). 매매엔 안 씀(대시보드 참고 지표). ★ 같은 06:30에 `broker_view.run_daily`가 한투 **증권사별 투자의견(최근 120일)·종목 추정실적(올해·내년)**을 `broker_view.db`에 쌓아요(대장 '얹혀가기' 성적표 재료).
    - 1분마다 `manual_watch_trailing_loop`가 K/D/S 등록 종목의 익절·트레일링·손절선(-15%)·널뛰기(15:10 정리)를 돌리고(알림/매도 → **리나 채널**), 3분마다 잔고를 확인해 HTS에서 이미 판 종목은 자동 해제해요.
    - `09:00~12:00` 3개월수급(`3분` → **산야**), `09:00~15:20` 한투 관심그룹 섹터(`3분` → **산야**) 및 `isee5` 급등(`1분` → **리나 채널**), `10:00~15:15` 본장 테마 순위(`15분`, `daybot` 하락장 섹터 관문), `10:00~15:35` 널뛰기장 최저점 통과 감시(`1분` → **리나 채널**), 거래원 스냅샷(`09:30~15:50` 6회)이 동시에 돌아요.
-   - 별도 서비스 `yeongam9-youtube-live`(`07~20시`)는 MTN·매경 60분 청크마다 받아쓰기 2회+ 언급, 텔레그램방 부각 종목, 장중 가격 낱말 구간 화면 카드를 추출해 **산야**로 쏘고(하루 상한 `$1.0` 도달 시에도 산야 1회 알림), 뒤에서는 D-Bus 세이브 알림 역추적(`save_alerts.py`, 24시간)과 `event_hub`(`06~23시` 30분)가 돌아요.
+   - 별도 서비스 `yeongam9-youtube-live`(`07~20시`)는 MTN·매경 60분 청크마다 받아쓰기 10일 내 3회+(12-16~) 언급, 텔레그램방 부각 종목, 장중 가격 낱말 구간 화면 카드를 추출해 **산야**로 쏘고(하루 상한 `$1.0` 도달 시에도 산야 1회 알림), 뒤에서는 D-Bus 세이브 알림 역추적(`save_alerts.py`, 24시간)과 `event_hub`(`06~23시` 30분)가 돌아요.
 5. **15:40 ~ 20:30 (장 마감 정리 & 야간 일봉/수급 구축):**
    - `15:40` 투매 비율 계산(`cap_alert_state.json`, `sbot` 안전장치용), `15:45` 외인·기관 잠정 수급, `16:05` 분봉 수집, `16:40` 질 좋은 저PBR 추적(`low_pbr_watch.db`), `18:00~23:50` 단타 국면 턴 알림(**리나 채널**), `18:30` 시장 전체 지수·투자자·선물·금투협(`market_flow`)을 쌓아요.
    - 밤 `20:10~20:30`에는 크론(`collect_daily_data.py`, `backfill_investor.py`)이 전 종목 일봉과 30일 투자자 수급을 채워 다음 날 모든 분석의 밑바탕을 완성해요.
@@ -136,7 +136,7 @@ flowchart TB
 | [mtn_video_capture.py](file:///home/free4tak/k-bot/stock_bot/intelligence/mtn_video_capture.py) | **`mb._notify()` 호출** | 리나 `05:58` subprocess. MTN 720p 화면(하단 98px 시세띠 크롭) Haiku 4병렬 판독 → `mtn_screen.db` 저장 → 요약+공급망 표 **산야**(~08:20). |
 | [mk_cards.py](file:///home/free4tak/k-bot/stock_bot/intelligence/mk_cards.py) | **`mb._notify()` 호출** | 리나 `07:50` 매경 일발장전(`07:58~08:52`) 추천 카드 + `youtube_live_monitor` 종일 매경/MTN 카드 판독(하루 상한 `$1.0` 초과 시에도 **산야** 1회 알림) → **산야**. |
 | [youtube_live_monitor.py](file:///home/free4tak/k-bot/stock_bot/intelligence/youtube_live_monitor.py) · [youtube_stock_monitor.py](file:///home/free4tak/k-bot/stock_bot/intelligence/youtube_stock_monitor.py) | **`Notifier(route="scan")` & `mk_cards.live_job`** | 상시 서비스 `yeongam9-youtube-live`(07~20시). 60분 청크마다 10일내 2회+ 언급·텔레그램방 부각 코너·장중 추천 카드를 **산야**로 전송. |
-| [youtube_daily_digest.py](file:///home/free4tak/k-bot/stock_bot/intelligence/youtube_daily_digest.py) | **`Notifier(route="scan")`** | 매일 `06:00` 크론. 25일 경과분 아카이브 후 최근 24시간 픽 중 21일내 2회+ 언급 종목을 **산야**로 전송. |
+| [youtube_daily_digest.py](file:///home/free4tak/k-bot/stock_bot/intelligence/youtube_daily_digest.py) | **`Notifier(route="scan")`** | 매일 `06:00` 크론. 25일 경과분 아카이브 후 최근 24시간 픽 중 21일내 3회+(12-16~, 🔥=5회+) 언급 종목을 **산야**로 전송. |
 | [discord_feed.py](file:///home/free4tak/k-bot/stock_bot/interface/discord_feed.py) | **산야 채널 읽기(`:84-88`)** | 대시보드 `/feed`가 `LINA_SCAN_CHANNEL_ID` 최근 100건을 `DISCORD_BOT_TOKEN_N`으로 직접 읽어 `🔎 산야` 탭에 시간순 통합 표시(20초 캐시). |
 | [heartbeat.sh](file:///home/free4tak/k-bot/stock_bot/deploy/heartbeat.sh) | **외부 Healthchecks.io → 산야** | `sbot daybot kiki lina` 생존 핑 실패/무응답 시 외부 Healthchecks.io가 대장 메일과 **산야 디스코드**로 경보(`CHANGELOG_KO.md:32`). |
 
@@ -258,7 +258,7 @@ flowchart TB
 | **07:00 / 07:20 / 07:30** | 리나 루프 | `news` / `us_anchor` / `morning` | 아침뉴스 / 미국 닻 ±5%↑ / 융합 브리핑 | **산야** / `fusion_morning.json` |
 | **07:50 ~ 07:57** | 리나 루프 | `mk_cards_daily_loop` | 매경 일발장전(`07:58~08:52`) 녹화·카드 추출 | **산야** + `mk_cards.db` |
 | **07:50 (월)** | 크론 | `update_stock_master.py` | 코스피/코스닥 전 종목 마스터 갱신 | `kr_stock_master` |
-| **07:00~20:00 (60분 청크)** | 상시 서비스 | `yeongam9-youtube-live` | 받아쓰기 2회+·텔레그램방·장중 카드(상한 `$1.0`) | **산야** + `youtube_picks/mk_cards` |
+| **07:00~20:00 (60분 청크)** | 상시 서비스 | `yeongam9-youtube-live` | 받아쓰기 3회+·텔레그램방·장중 카드(상한 `$1.0`) | **산야** + `youtube_picks/mk_cards` |
 | **08:00 ~ 19:50 (1분)** | 리나 루프 | `manual_watch_trailing` | K/D/S 자동익절·트레일링·손절선·3분 잔고정리 | **리나 채널** + 실매도(`live`) |
 | **08/10/12/14시** | 리나 루프 | `kiwoom_auto_register` | 키움 평단 -10% 안 미등록 종목 자동 등록 | **리나 채널** + `manual_watch_state` |
 | **08:00~18:30 (30분)** | 리나 루프 | `feature_news_loop` | 특징주 · 한경 컨센서스 · KIND 공시 수집 | `feature_news/hk/kind.db` |
@@ -328,7 +328,7 @@ flowchart LR
 ### 6.4 산야(`Sanya`) 배달 전체 목록표
 | 발송 시각 / 주기 | 발신 주체 | 발송 경로 | 메시지 제목 / 조건 |
 |---|---|---|---|
-| **06:00** (매일) | `youtube_daily_digest.py` | `Notifier(route="scan")` | `[유튜브 일일리포트] 21일내 2회+ 언급 종목` |
+| **06:00** (매일) | `youtube_daily_digest.py` | `Notifier(route="scan")` | `[유튜브 일일리포트] 21일내 3회+ 언급 종목` |
 | **07:00** (거래일) | `lina_bot.daily_news_report` | `_sanya(name="리나 아침뉴스")` | `📰 [대장! 07시 아침 뉴스야]` (뉴스+MTN+세이브 속보) |
 | **07:20~10:00** (거래일) | `lina_bot.us_anchor_alert_loop` | `_sanya(name="리나 미국 닻")` | `⚓ 미국 닻 알림` (`alert=True` 닻 ±5%↑ 날만) |
 | **~07:50 & ~08:20** (평일) | `mtn_morning_brief.py` (크론) | `_notify` (`route="scan"`) | `☀️ [융합 마스터 전략]` + `📺 [MTN 아침 정리]` + `🎯 오늘 이벤트 섹터` → `🎙️ [MTN 오늘 전문가 전략]` |
@@ -338,7 +338,7 @@ flowchart LR
 | **09:10+** (거래일) | `lina_bot.morning_picks_loop` | `_sanya(name="리나 오늘의 후보")` | `🎯 오늘의 후보` 요약 + `🆕 새로 💎 진입` |
 | **09:00~12:00** (3분) | `lina_bot.three_month_leader_watch` | `SCAN_CHANNEL_ID` | `🧪 [3개월수급 당일주도주]` (신규 통과 시) |
 | **09:00~15:20** (3분) | `lina_bot.sector_watch_loop` | `SCAN_CHANNEL_ID` | `09:10/10:00/11:00/13:00/14:30` `🗺️ 분야별 강도` + `🚩` +3% 돌파 |
-| **07:00~20:00** (60분 청크) | `yeongam9-youtube-live` + `mk_cards` | `Notifier(route="scan")` / `mb._notify` | `[유튜브] 10일내 2회+`, `📨 텔레그램방 부각 종목`, `📺 {채널} 추천 카드(장중)`, 하루 `$1.0` 상한 알림 |
+| **07:00~20:00** (60분 청크) | `yeongam9-youtube-live` + `mk_cards` | `Notifier(route="scan")` / `mb._notify` | `[유튜브] 10일내 3회+`(⭐=교차확인·5회+), `📨 텔레그램방 부각 종목`, `📺 {채널} 추천 카드(장중)`, 하루 `$1.0` 상한 알림 |
 | **상시 (5분 크론)** | `heartbeat.sh` → Healthchecks.io | 외부 Healthchecks 연동 | 4대 서비스(`sbot/daybot/kiki/lina`) 정지·무응답 경보 |
 
 *(비활성/수동: `day_trade_scout.py` 크론 주석, `leader_scan_watch`·`danta_scan_watch` 12-05 중단, `youtube_stock_monitor.py` 수동 VOD 실행)*

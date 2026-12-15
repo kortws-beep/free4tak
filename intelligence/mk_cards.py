@@ -176,7 +176,7 @@ def recent(days: int = 5, db=None) -> list:
     return out
 
 
-REPEAT_DAYS, REPEAT_MIN = 10, 2      # ★ 12-09 대장 "오늘의 후보 유튜브 카드는 2회 이상만 — 너무 많아"
+REPEAT_DAYS, REPEAT_MIN = 10, 3      # ★ 12-09 대장 "2회 이상만 — 너무 많아" → ★ 12-16 "어느 정도 안정되니 많아지네" 3회 이상(32→15종목)
 
 
 def repeated(days: int = REPEAT_DAYS, min_n: int = REPEAT_MIN, db=None) -> list:

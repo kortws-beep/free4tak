@@ -120,7 +120,7 @@ flowchart TB
 | 시각 / 주기 | 실행 스크립트 | 역할 & 현행 상태 |
 |---|---|---|
 | **05:54** 평일 | `intelligence/mtn_morning_brief.py` | MTN 오디오 받아쓰기·요약 → 산야 & `mtn_morning.db` |
-| **06:00** 매일 | `intelligence/youtube_daily_digest.py` | 25일 픽 정리 + 21일내 2회+ 리포트 → 산야 |
+| **06:00** 매일 | `intelligence/youtube_daily_digest.py` | 25일 픽 정리 + 21일내 3회+(12-16~, 전 2회) 리포트 → 산야 |
 | **07:50** 월 | `lina_bot/update_stock_master.py && collect_daily_data.py new` | 코스피/코스닥 전 종목 마스터 갱신 & 신규 종목 일봉 |
 | **07:50** 평일 | `intelligence/news_crawler.py` | 키워드별 네이버 뉴스 감성 수집 (`news_sentiment.db`) |
 | **08:30/45/55 & 09:15/30/45** 평일 | `intelligence/theme_open_obs.py` | 프리장·장초반 주도 테마 기록 (`theme_open_obs`, `theme_pre_top`) |

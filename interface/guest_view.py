@@ -68,7 +68,7 @@ HTML = """<!DOCTYPE html>
   · 🏛️ = 지주회사(자회사를 거느린 회사) · <b>고점</b> = 6개월 고점 대비 · 💎 −50%↓ 👀 −30~−50% 🌱 −10~−30%<br>
   · 📈 올해 영업이익 증가(증권사 추정) · 📊 추정은 없지만 실제 실적으로 증가 · 📉 감소 · ❓ 판단 못 함<br>· <b>5일</b> = 최근 5거래일 등락, 🔥 = 이미 15% 넘게 달린 종목(쫓아 사기 조심)</div></details>
   <div id="lp">불러오는 중…</div></div>
- <div class="card"><h2>📺 경제방송 추천 (매경·MTN)</h2><div class="why">매일경제TV·MTN 방송 화면에 <b>추천 카드(매수가·목표가·손절가)</b>로 뜬 종목 중 <b>최근 10방송일에 2번 이상</b> 추천된 것만</div>
+ <div class="card"><h2>📺 경제방송 추천 (매경·MTN)</h2><div class="why">매일경제TV·MTN 방송 화면에 <b>추천 카드(매수가·목표가·손절가)</b>로 뜬 종목 중 <b>최근 10방송일에 3번 이상</b> 추천된 것만</div>
   <details class="how"><summary>이게 뭔가요? (눌러서 펼치기)</summary><div>방송에서 전문가가 종목을 추천하면 화면 아래에 "매수가·목표가·손절가" 표가 떠요. 컴퓨터가 방송 화면을 보고 그 표만 옮겨 적어요(말로만 잠깐 언급한 종목은 넣지 않아요).<br>
   · <b>매수가 대비</b> = 지금 값이 전문가가 말한 매수가보다 몇 % 위·아래인지<br>· <b>남은</b> = 목표가까지 몇 % 남았나<br>· 🎯 목표 도달 / 🛑 손절선 아래 = 이미 그 선을 넘었음<br>
   여러 번(다른 전문가·다른 날) 추천될수록 방송가에서 주목하는 종목이에요. 같은 전문가가 이틀 안에 다른 방송에 나와 또 추천한 건 1번으로 세요. 아래 작은 글씨는 언제·어느 방송·누가 추천했는지예요.<br>전문가 추천도 틀릴 수 있어요. <b>매수가보다 많이 오른 뒤라면 늦었을 수 있어요.</b></div></details>
@@ -141,7 +141,7 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
  for(const r of (M.rows||[])){
   h+=`<div class="row"><span><b>${esc(r.stock)}</b> <span class="warn">${r.n}번 추천</span> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
    `<span class="small">매수가 ${r.buy?won(r.buy):esc(r.buy_raw||'-')} · 목표가 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절가 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}<br>${esc((r.picks||[]).join(' · '))}</span></div>`}
- el.innerHTML=(h||'<div class="small">최근 10방송일에 2번 이상 추천된 종목이 없어요</div>')+`<div class="small" style="margin-top:6px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 추천 카드</div>`;
+ el.innerHTML=(h||'<div class="small">최근 10방송일에 3번 이상 추천된 종목이 없어요</div>')+`<div class="small" style="margin-top:6px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 추천 카드</div>`;
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기에 실패했어요</div>';});
 // ★ 12-09 아라 대시보드 지도 메모 3: '2분마다 바뀐다'고 적었는데 자동 새로고침이 없었음 → 08~20시 2분마다
 setInterval(()=>{const h=new Date(Date.now()+9*3600e3).getUTCHours();if(h>=8&&h<20)location.reload();},120000);
