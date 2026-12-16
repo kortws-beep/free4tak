@@ -1009,6 +1009,10 @@ class DayBot:
         if _why:
             self._buy_fail(code, _why)
             return False
+        import never_buy
+        if never_buy.blocked(code):             # ★ 12-16 대장 '아무리 좋아도 사지 말자'(유한양행)
+            self._buy_fail(code, "매수 금지 종목")
+            return False
         psbl_cash = self.api.get_psbl_order_cash(code, price)
         min_cash = LAST_SLOT_MIN_CASH if (is_last_slot or amount_cap) else MIN_ANALYSIS_CASH
         if psbl_cash < min_cash:

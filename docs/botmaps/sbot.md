@@ -338,3 +338,5 @@ flowchart TD
 3. **키키·문서 연결 작은 어긋남:**
    - ℹ️ **(12-12 의도적으로 둠 — 3호 봇 때 재사용 검토, `docs/RETIRED.md` 3번)** `kiki.py`에는 `!매수`/`!s매수` 라우터가 없지만 `sbot.py:1148`엔 `pending_cmd` `"buy"` 처리가 남아 있어요.
    - `intraday_guard.py` 실제 파일 경로는 루트 `intraday_guard.json`인데 `bot_maps.py:316`에는 `core/intraday_guard.json`으로 표기돼 있어요.
+
+- ✅ 12-16 **매수 금지 종목** `core/never_buy.py`(유한양행 — 대장 "아무리 좋아도 사지 말자"): `_get_unified_candidates`에서 빼고 `_do_buy` 직전에도 막음. 같은 날 유한양행 -8.44% 손절은 12-05 고정 -10% 전(11-30) ATR 손절선 74,484가 남아 있던 것 — 남은 보유 5종목은 전부 -10% 확인.

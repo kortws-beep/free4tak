@@ -749,6 +749,11 @@ class SBot:
         성공 여부를 몰라 실패해도 "매수 완료"를 보고/주문가능금액 차감을 못 했음).
         ★ 개선: 매수 직후 self.positions 즉시 반영 → 다음 매도 체크에서 누락 방지.
         """
+        import never_buy
+        _nb = never_buy.blocked(code)
+        if _nb:                                          # ★ 12-16 매수 금지 종목 — 어느 길로 와도 마지막 안전망
+            print(f"   ⛔ [매수 금지] {code} {_nb}")
+            return False
         # ★ 11-17 실제 주문가능이 계획 금액의 절반(최대 20만) 미만이면 안 삼 — 자투리 매수로 슬롯 차지 방지
         ok, orgno, odno, qty = self.api.buy(code, price, amount, self.code_name_map,
                                             min_cash=min(int(amount * 0.5), SBOT_MIN_BUY_CASH),
@@ -1579,6 +1584,9 @@ class SBot:
             if not c.get("code"):
                 continue
             code = c["code"]
+            import never_buy
+            if never_buy.blocked(code):                  # ★ 12-16 대장 '아무리 좋아도 사지 말자'(유한양행)
+                continue
             if code not in best_by_code or self._rank_key(c) > self._rank_key(best_by_code[code]):
                 best_by_code[code] = c
 

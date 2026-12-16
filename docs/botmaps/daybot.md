@@ -386,3 +386,5 @@ flowchart TD
    - 키키 홀드 명령(`!h`, `cmd_hold`)과 10초 급등락 알림(`status_listener`)은 `daybot`을 지원하지 않아요.
 3. **인프라 문서 작은 차이:**
    - `deploy/systemd/yeongam9-daybot.service`(정본)와 루트 `yeongam9-daybot.service`(사본)의 섹션 위치가 다르고, `deploy/crontab.txt`는 11-06 스냅샷이라 12-08 신설된 `deploy/heartbeat.sh`가 아직 문서엔 없어요.
+
+- ✅ 12-16 **매수 금지 종목** `core/never_buy.py`(유한양행, 대장)를 `_do_buy_locked` 직전에 확인 → `_buy_fail('매수 금지 종목')`.
