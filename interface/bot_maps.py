@@ -168,6 +168,9 @@ MAPS = [
     {"id": "dashboard", "name": "📱 대시보드 — 상황실·손님 화면", "checked": "2026-12-09 (아라 작성 · 누리 코드 대조)"},
     # ★ 12-09 기타(섹터 감시·유튜브·core·크론·백업·은퇴 잔재) — 아라 완전 해부본(docs/botmaps/etc.md, 누리 검수)
     {"id": "etc", "name": "🧰 기타 — 섹터·유튜브·코어·크론·백업", "checked": "2026-12-09 (아라 작성 · 누리 코드 대조)"},
+    # ★ 12-16 대장 "API도 봇 지도처럼 — 봇 지도 옆에 떠억 걸어 두자" — 아라 초안 · 누리 실측·검토(docs/apimaps/)
+    {"id": "kiwoom", "name": "🔌 키움 API 지도", "checked": "2026-12-16 (아라 초안 · 누리 실측)", "dir": "apimaps"},
+    {"id": "kis", "name": "🔌 한투 API 지도", "checked": "2026-12-16 (아라 초안 · 누리 검토)", "dir": "apimaps"},
 ]
 
 
@@ -424,14 +427,15 @@ def _parts_html(bid: str) -> str:
 MD_DIR = __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))), "docs", "botmaps")
 
 
-def _md_card(bid: str) -> str:
-    """★ 12-08 아라가 쓴 '완전 해부' 지도(docs/botmaps/<봇>.md, 누리 검수본)가 있으면 그걸 그대로 보여 줌(화면에서 Markdown → 표·그림)."""
+def _md_card(bid: str, sub: str = "botmaps") -> str:
+    """★ 12-08 아라가 쓴 '완전 해부' 지도(docs/botmaps/<봇>.md, 누리 검수본)가 있으면 그걸 그대로 보여 줌(화면에서 Markdown → 표·그림).
+    ★ 12-16 API 지도는 docs/apimaps/<id>.md (sub='apimaps')."""
     import os
-    p = os.path.join(MD_DIR, f"{bid}.md")
+    p = os.path.join(os.path.dirname(MD_DIR), sub, f"{bid}.md")
     if not os.path.exists(p):
         return ""
     md = open(p, encoding="utf-8").read().replace("</script", "<\\/script")
-    return (f"<div class='card md' id='{bid}'><div class='small'>아라 작성 · 누리 검수 · 원본 docs/botmaps/{bid}.md</div>"
+    return (f"<div class='card md' id='{bid}'><div class='small'>아라 작성 · 누리 검수 · 원본 docs/{sub}/{bid}.md</div>"
             f"<div class='mdbody'></div><script type='text/markdown'>{md}</script></div>")
 
 
@@ -439,7 +443,7 @@ def cards_html() -> str:
     """용어 풀이 + 봇별 지도 카드(★ 12-09 /bots 화면 '🧭 지도' 탭에도 그대로 끼움)."""
     cards = []
     for m in MAPS:
-        mdc = _md_card(m["id"])
+        mdc = _md_card(m["id"], m.get("dir", "botmaps"))
         if mdc:
             cards.append(mdc)
             continue
