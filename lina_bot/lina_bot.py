@@ -1031,6 +1031,9 @@ def _fetch_and_summarize_bodies(sess, headers, items: list) -> list:
     return results
 
 
+LLM_MIN_TOKENS = 4000      # ★ 12-17 07시 브리핑 잘림(2500) — 소넷5 생각 토큰 몫까지 넉넉히(반복 버그 6번)
+
+
 def _call_llm(prompt: str, max_tokens: int = 1200, system: str = None) -> str:
     """Claude API 직접 호출.
     ★ 2026-09-07: 로컬 ollama 경로를 완전히 제거함 — 이 서버는 실계좌
@@ -1047,6 +1050,7 @@ def _call_llm(prompt: str, max_tokens: int = 1200, system: str = None) -> str:
         kwargs = {}
         if system:
             kwargs["system"] = system
+        max_tokens = max(int(max_tokens), LLM_MIN_TOKENS)   # ★ 12-17 바닥 — 한도는 상한일 뿐(쓴 만큼만 비용), 생각 토큰에 본문이 안 잘리게
         res = client.messages.create(
             model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5"),
             max_tokens=max_tokens,
@@ -1057,7 +1061,13 @@ def _call_llm(prompt: str, max_tokens: int = 1200, system: str = None) -> str:
         #   .content[0].text 직접 접근 대신 공용 헬퍼 사용(자세한 배경은
         #   common_utils.extract_claude_text 참고).
         from common_utils import extract_claude_text
-        return extract_claude_text(res)
+        text = extract_claude_text(res)
+        # ★ 12-17 대장 "07시 브리핑 짤린 듯" — 소넷5가 생각에 토큰을 먼저 써서 본문이 한도에 걸림(반복 버그 6번).
+        #   잘리면 조용히 보내지 말고 로그 + 글 끝에 표시(대장이 바로 알게).
+        if getattr(res, "stop_reason", "") == "max_tokens":
+            print(f"⚠️ Claude 응답이 max_tokens({max_tokens})에 걸려 잘림 — 한도 올릴 것")
+            text = (text or "").rstrip() + "\n…(⚠️ 글이 길이 한도에 걸려 여기서 잘렸어요 — 누리에게 알려 주세요)"
+        return text
     except Exception as e:
         print(f"⚠️ Claude 호출 실패({e})")
         return ""
@@ -3278,7 +3288,7 @@ async def daily_news_report():
            f"[세이브티커 속보]\n{save_lines}" if save_lines else "")
     )
     try:
-        reply_text = await asyncio.to_thread(_call_llm, prompt, max_tokens=2500, system=SYSTEM_PROMPT)
+        reply_text = await asyncio.to_thread(_call_llm, prompt, max_tokens=8000, system=SYSTEM_PROMPT)   # ★ 12-17 2500 → 8000(뉴스 많은 날 세이브 속보 6번에서 잘림)
         if reply_text:
             await _sanya(f"📰 **[대장! 07시 아침 뉴스야]** 📰\n\n{reply_text}", "리나 아침뉴스")   # ★ 12-06 리포트 → 산야
             print(f"✅ 07시 뉴스 브리핑 전송 완료!")

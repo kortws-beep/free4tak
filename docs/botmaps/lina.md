@@ -421,3 +421,5 @@ flowchart LR
    - ✅ **(12-09 고침 — notifier가 길면 줄 단위로 나눠 여러 번 보냄)** **1,900자 잘림 위험:** `_sanya()`와 `mtn_morning_brief._notify()`는 1,800자 분할(`split_msg`)을 하지만, `youtube_stock_monitor.notify_report`(`:858`), `youtube_live_monitor._handle_telegram_buzz`(`:348`), `youtube_daily_digest`(`:73`), `day_trade_scout`(`:179`)는 분할 없이 `Notifier.send()`를 불러 1,900자가 넘으면 `... (잘림)` 처리될 수 있어요.
    - ✅ **(12-10 고침 — 카드 알림은 `mk_cards.notify`(이름 '유튜브카드')로)** **로그 출처명 차용:** `mk_cards.py:366`과 `youtube_live_monitor.py:397`이 전송 편의상 `mtn_morning_brief._notify`를 호출해 콘솔/실패 로그의 `Notifier.name`이 `[MTN아침]`으로 찍혀요.
    - **`07:30` 융합 폴백 경로:** `lina_bot.py:3137`에서 `fusion_morning.json` 저장 실패 시 `_sanya()`가 아닌 리나 본 채널로 직접 발송돼요.
+
+- ✅ 12-17 `_call_llm` 한도 바닥 `LLM_MIN_TOKENS=4000` + `stop_reason == max_tokens`면 로그·글 끝 잘림 표시 · 07시 아침 뉴스 8,000(그날 세이브 속보 6번에서 잘렸음).
