@@ -21,6 +21,7 @@ import datetime
 import subprocess
 import tempfile
 import threading
+import sqlite3
 
 _here = os.path.dirname(os.path.abspath(__file__))
 _base = os.path.dirname(_here)
@@ -133,10 +134,38 @@ def week_days(today: str) -> str:
     return " ".join(f"{(d0 + datetime.timedelta(i)):%m/%d}({'월화수목금토일'[(d0 + datetime.timedelta(i)).weekday()]})" for i in range(7))
 
 
-def build_prompt(text: str, today: str) -> str:
+LOG_DB = os.path.join(_base, "lina_bot", "three_month_leader_log.db")
+
+
+def kr_facts(today: str, db: str = None) -> str:
+    """★ 12-17 대장 '전일 국장 부분 오타' — 요약이 받아쓰기 숫자를 믿어 코스피 +0.59%를 +0.9%, 4,900선을 5,900선으로 씀.
+    우리 DB(리나 18:30 수집 — 네이버, KRX 기준)의 전 거래일 지수·수급을 사실표로 줘서 숫자는 이걸 쓰게."""
+    try:
+        c = sqlite3.connect(f"file:{db or LOG_DB}?mode=ro", uri=True, timeout=5)
+        d = c.execute("SELECT MAX(date) FROM market_index WHERE date < ?", (today,)).fetchone()[0]
+        if not d:
+            return ""
+        L = [f"[우리 데이터 — 전 거래일 {d} 국장 사실표(받아쓰기 숫자보다 우선)]"]
+        for idx, nm in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥")):
+            r = c.execute("SELECT open, high, low, close, chg FROM market_index WHERE date=? AND idx=?", (d, idx)).fetchone()
+            if r and r[3]:
+                L.append(f"- {nm} 종가 {r[3]:,.2f} ({r[4]:+.2f}%) · 시가 {r[0]:,.2f} · 고가 {r[1]:,.2f} · 저가 {r[2]:,.2f}")
+        for mk, nm in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥"), ("FUT", "코스피200 선물")):
+            r = c.execute("SELECT personal, foreign_, institution FROM market_investor WHERE date=? AND market=?", (d, mk)).fetchone()
+            if r:
+                L.append(f"- {nm} 순매수(억원, KRX 18:30 기준): 개인 {r[0]:+,.0f} · 외국인 {r[1]:+,.0f} · 기관 {r[2]:+,.0f}")
+        c.close()
+        return "\n".join(L) if len(L) > 1 else ""
+    except Exception as e:
+        print(f"⚠️ [MTN 요약] 국장 사실표 못 읽음: {e}", flush=True)
+        return ""
+
+
+def build_prompt(text: str, today: str, facts: str = "") -> str:
     return (
         f"오늘은 {today}이야. 날짜·요일은 이 달력대로만 써: {week_days(today)}. 아래는 MTN 머니투데이방송 아침 라이브(06:00~07:40 — 앞쪽은 간밤 미장 정리, 뒤쪽은 미장·국장·섹터 뉴스)를 "
         "음성인식으로 받아적은 글이야. 음성인식이라 종목명·숫자가 틀리게 적혔을 수 있어.\n\n"
+        + (f"{facts}\n\n" if facts else "") +
         f"[방송 받아쓰기]\n{text}\n\n"
         "[작성 지침]\n"
         "1. 한국어로, 두 부분으로 정리해(★ 12-14 대장·아라 — 1500자 한 통이라 뒤쪽 국장 재료·종목·이번 주 일정이 잘려 나갔음).\n"
@@ -152,6 +181,7 @@ def build_prompt(text: str, today: str) -> str:
         "★ 종목명·기관명·고유명사가 음성인식으로 어색하면(예: '디에이 데이비친', '에이징랜드', '오픈했지') 문맥상 추정명을 괄호로 적고 "
         "반드시 '(확인 필요)'를 붙여 — 확신 없으면 단정하지 마.\n"
         "5. 방송에 없는 내용은 절대 지어내지 마. 광고·시청자 안내·유료 회원/리딩 가입 홍보 같은 건 다 빼.\n"
+        "5-1. ★ 위 '국장 사실표'가 있으면 🇰🇷 전일 국장의 지수·등락률·장중 고저·수급 숫자는 **사실표 숫자로** 써(받아쓰기 숫자와 다르면 사실표가 맞음). 해석·이유는 방송 내용대로.\n"
         "6. 받아쓰기가 너무 짧거나 방송 내용이 아니면 '오늘 방송 내용을 제대로 못 받았어'라고만 해."
     )
 
@@ -170,7 +200,7 @@ def _ask(prompt: str) -> str:
 
 
 def summarize(text: str, today: str) -> str:
-    return _ask(build_prompt(text, today))
+    return _ask(build_prompt(text, today, kr_facts(today)))
 
 
 # ★ 12-16 대장 확인 — 받아쓰기로 이름이 흐린 단골 출연자(소속 · 이름). 비슷하게 들리면 이 이름으로.

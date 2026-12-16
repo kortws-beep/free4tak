@@ -47,5 +47,25 @@ class Experts(unittest.TestCase):
         self.assertIn("IBK투자증권 함정남", p)
 
 
+class Facts(unittest.TestCase):
+    def test_kr_facts(self):                        # ★ 12-17 전일 국장 숫자는 우리 DB 사실표로(받아쓰기 +0.9%·5,900선 오타)
+        import os, sqlite3, tempfile
+        db = os.path.join(tempfile.mkdtemp(), "l.db")
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE market_index (date TEXT, idx TEXT, open REAL, high REAL, low REAL, close REAL, chg REAL)")
+        c.execute("CREATE TABLE market_investor (date TEXT, market TEXT, personal REAL, foreign_ REAL, institution REAL)")
+        c.execute("INSERT INTO market_index VALUES ('2026-12-16','KOSPI',4883.31,5079.62,4862.12,5039.69,0.59)")
+        c.execute("INSERT INTO market_index VALUES ('2026-12-17','KOSPI',1,1,1,1,9.9)")          # 오늘 것은 안 씀
+        c.execute("INSERT INTO market_investor VALUES ('2026-12-16','KOSPI',-2050,-9336,2154)")
+        c.commit(); c.close()
+        f = M.kr_facts("2026-12-17", db)
+        self.assertIn("코스피 종가 5,039.69 (+0.59%)", f)
+        self.assertIn("저가 4,862.12", f)
+        self.assertIn("외국인 -9,336", f)
+        self.assertNotIn("9.90", f)
+        self.assertIn("사실표", M.build_prompt("x", "2026-12-17", f))
+        self.assertEqual(M.kr_facts("2026-12-17", db + "없음"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

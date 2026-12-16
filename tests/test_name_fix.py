@@ -64,6 +64,12 @@ class T(unittest.TestCase):
         out, ch = N.fix("- AI 에이전트: 네이버(확인 필요) '버드' 출시, 네이버 약세", ask=ask, names=NAMES + ["NAVER"])
         self.assertEqual((out, ch), ("- AI 에이전트: 네이버 '버드' 출시, 네이버 약세", []))
 
+    def test_typos_and_english(self):                 # ★ 12-17 대장 확인 — 영어 약칭·늘 틀리는 낱말
+        self.assertEqual(N.KNOWN["MOTREX"], "모트렉스")
+        self.assertEqual(N.KNOWN["하이비전시스템"], "하이비젼시스템")
+        out, _ = N.fix("12/17: 통합 대안항공 출범", ask=lambda p: "[]", names=NAMES)
+        self.assertIn("대한항공", out)
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")

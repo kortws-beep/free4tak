@@ -423,3 +423,5 @@ flowchart LR
    - **`07:30` 융합 폴백 경로:** `lina_bot.py:3137`에서 `fusion_morning.json` 저장 실패 시 `_sanya()`가 아닌 리나 본 채널로 직접 발송돼요.
 
 - ✅ 12-17 `_call_llm` 한도 바닥 `LLM_MIN_TOKENS=4000` + `stop_reason == max_tokens`면 로그·글 끝 잘림 표시 · 07시 아침 뉴스 8,000(그날 세이브 속보 6번에서 잘렸음).
+
+- ✅ 12-17 MTN 아침 요약 `kr_facts()` — 전 거래일 국장 사실표(three_month_leader_log.db market_index·market_investor, KRX 18:30)를 지시문에 넣어 숫자는 사실표 우선 · `name_fix.TYPOS`(대안항공→대한항공)·영어 약칭 KNOWN.
