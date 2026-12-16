@@ -136,6 +136,7 @@ flowchart TB
 | *(사본 잔존/실서버 삭제·중단)* | `mbngold_crawler.py`(14:30), `market_concentration.py`(30분), `update_coin_data.py`(09:05), `coin_global.py`(09:10) | 12-05·12-06 이후 실서버 중단/은퇴(주석 3종: `09:19 market_safety_stop`, `day_trade_scout`) |
 
 ### D-2. 유지보수 스크립트 & 백테스트 (`scripts/`, `backtest/`)
+- **[ara_find.py](file:///home/free4tak/k-bot/stock_bot/scripts/ara_find.py) ★12-16:** 아라(제미나이) 전용 읽기 도구 — `find 낱말`(코드·문서만, .env·토큰·venv·백업·archive 원천 제외, 키 모양 가림, 최대 200줄) · `tail logs/파일 N`(logs/ 안만, 최대 500줄) · `now`(KST). 아라 앱 권한에 이 명령만 허용(셸 `rg`는 뺌). 고치기는 누리만.
 - **[data_check.py](file:///home/free4tak/k-bot/stock_bot/scripts/data_check.py) (130줄):** `CATALOG`의 60여 개 DB 테이블 최신 날짜와 허용 경과일(`allow`) 점검 (`✅ 정상 / ⚠️ 지연 / ❌ 없음 / ⏸️ 의도적 중단`).
 - **[rotate_logs.py](file:///home/free4tak/k-bot/stock_bot/scripts/rotate_logs.py) (68줄):** `logs/*.log` 중 **50MB 이상** 또는 **30일 경과 & 1MB 이상** 파일을 `logs/archive/<이름>_YYYYMMDD.log.gz`로 copytruncate 압축(로그명별 최근 **6개** 보관).
 - **[make_review_packs.py](file:///home/free4tak/k-bot/stock_bot/scripts/make_review_packs.py) (180줄):** 6개 분야(`dbot, sbot, youtube, sector, lina, kiki`)별 `MAX_DEPTH=2` import 추적 + `.env` 값 및 토큰 정규식(`[가림]`) 마스킹 검증 후 `~/k-bot/review_packs/<날짜>/` 생성.
