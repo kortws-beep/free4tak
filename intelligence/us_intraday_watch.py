@@ -25,6 +25,17 @@ ASIA = {"^N225": "닛케이", "^TWII": "대만 가권"}
 KR = {"069500": "코스피200", "229200": "코스닥150"}
 MAIN, CONFIRM = "QQQ", "NQ=F"
 LEVELS = ((-2.0, "쉼"), (-1.0, "방어"))
+STANCE_RANK = {"쉼": 0, "방어": 1, "보통": 2, "공격": 3}     # 장중 판정은 '내리기만'(안건 17) — 지금 태세와 견줘 실전이면 바뀌었을지
+
+
+def effect_line(prev: str, lv: str) -> str:
+    """★ 12-16 대장이 '쉼'인데 '방어였을 것' 알림을 '간만에 상향'으로 읽음 → 실전이었다면 실제로 바뀌었을지 한 줄로."""
+    cur = next((k for k in STANCE_RANK if (prev or "").startswith(k)), "")
+    if not cur:
+        return ""
+    if STANCE_RANK[cur] <= STANCE_RANK[lv]:
+        return f"   → 실전이어도 그대로: 지금 태세({cur})가 이미 같거나 더 낮음(장중 판정은 내리기만 함 — 올림 아님)\n"
+    return f"   → 실전이었다면: {cur} → {lv}로 내림\n"
 CONFIRM_MIN = -0.5
 STALE_MIN = 20          # ★ 12-07 실측: 야후 NQ 선물 약 10분 지연 → 10분 기준이면 늘 '멈춤' 판정
 START, END = "0900", "1520"
@@ -299,6 +310,7 @@ class Watch:
             print(f"⚠️ [장중 날씨] 기록 실패: {e}")
         return [f"🌩️ **[장중 날씨 관찰] {at} 지금이면 '{lv}'{'이었을' if lv == '쉼' else '였을'} 것** — {why}\n   {nums}\n"
                 f"   지금 봇 태세: {prev}\n"
+                + effect_line(prev, lv) +
                 f"   (관찰 모드 — 봇은 그대로. 이번 주 쌓아 12-19·20 평가에서 실전 여부 결정)"]
 
     @staticmethod

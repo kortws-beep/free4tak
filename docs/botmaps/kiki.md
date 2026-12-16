@@ -465,3 +465,5 @@ flowchart LR
 
 7. ✅ **(12-09 고침 — 이 지도 게시·키키 옛 기능 목록 지움·리뷰 팩에 kiki_system 추가)** **대시보드 봇 지도·소개 & 리뷰 팩 동기화 필요 (`interface/bot_overview.py`, `bot_maps.py`, `scripts/make_review_packs.py`)**
    - **현상:** 대시보드 `/bots`용 `bot_overview.py:121-126`의 키키 설명이 예전 상태(`!s/!daybot/!c`, 업비트 감시) 그대로이고, `bot_maps.py`·`docs/botmaps/kiki.md`에는 키키 지도가 아직 없어요. 또한 `scripts/make_review_packs.py:44-46`의 `AREAS["kiki"]` 목록에 `interface/kiki_system.py`가 빠져 있어요.
+
+- ✅ 12-16 장중 날씨 관찰 알림에 `effect_line()` — 실전(하향만)이었다면 바뀌었을지 한 줄(쉼인 날 '방어였을 것' = 변화 없음). 안건 17 실전 전환 때 같은 문구 쓸 것.

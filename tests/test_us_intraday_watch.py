@@ -84,6 +84,10 @@ class T(unittest.TestCase):
             out.append([x for x in w.tick(self.now) if "수신" not in x])
         self.assertEqual([len(x) for x in out], [0, 0, 0, 1, 0])             # 31·32·33 세 번째에 한 번
         self.assertIn("'방어'였을 것", out[3][0])
+        self.assertIn("실전이었다면: 보통 → 방어로 내림", out[3][0])
+        self.assertIn("실전이어도 그대로", U.effect_line("쉼", "방어"))       # ★ 12-16 쉼인 날 '방어였을 것'은 올림이 아님
+        self.assertIn("실전이어도 그대로", U.effect_line("방어", "방어"))
+        self.assertEqual(U.effect_line("", "방어"), "")
         import sqlite3
         r = sqlite3.connect(os.path.join(d, "mw.db")).execute("SELECT trigger_type, prev_state, new_state, mode FROM intraday_weather").fetchall()
         self.assertEqual(r, [("A", "보통(대장 해제)", "방어", "관찰")])
