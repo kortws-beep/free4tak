@@ -55,8 +55,10 @@ class T(unittest.TestCase):
             import datetime
             d = datetime.date(int(e[:4]), int(e[4:6]), int(e[6:]))
             return [((d - datetime.timedelta(days=i)).isoformat(), 100.0, 1, 1, 1.0) for i in range(100)]
-        n = F.backfill(["A"], since="2026-06-01", db=self.db, token="x", fetch_fn=fake, sleep=lambda s: None)
-        self.assertEqual(n, 200)                                       # 100일씩 2번이면 06-01까지 닿음
+        import datetime
+        since = (datetime.date.today() - datetime.timedelta(days=199)).isoformat()   # ★ 12-18 오늘 기준(고정 날짜면 날이 지나며 3번째 호출이 생김 — 아라 발견)
+        n = F.backfill(["A"], since=since, db=self.db, token="x", fetch_fn=fake, sleep=lambda s: None)
+        self.assertEqual(n, 200)                                       # 100일씩 2번이면 오늘-199일까지 닿음
         self.assertEqual(len(calls), 2)
         self.assertLess(calls[1], calls[0])
 
