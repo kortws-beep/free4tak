@@ -2912,6 +2912,35 @@ async def before_fair_value_loop():
     await client.wait_until_ready()
 
 
+_kl_state = {"1545": "", "2005": ""}
+
+
+@tasks.loop(minutes=1)
+async def kiwoom_ledger_loop():
+    """★ 12-17 대장 "오늘 키움 성적 가져오는 거" — 키움 API(ka10074 합계·ka10170 종목별)로 장부 자동 적재 + 신용 상환 권고(수익의 1/3~1/2).
+    15:45(정규장 끝) 산야로 알림 · 20:05(NXT 애프터 끝) 최종으로 다시 저장 — 숫자가 바뀌었을 때만 한 줄 더."""
+    if not _is_trading_day():
+        return
+    today = datetime.date.today().isoformat()
+    hhmm = datetime.datetime.now(KST).strftime("%H%M")
+    for slot in ("1545", "2005"):
+        if hhmm >= slot and _kl_state[slot] != today and not (slot == "1545" and hhmm >= "2005"):
+            _kl_state[slot] = today
+            try:
+                import kiwoom_ledger
+                r = await asyncio.to_thread(kiwoom_ledger.run, today, None, None, None, slot == "2005")
+                print(f"📒 [키움 장부] {today} {slot} 실현 {r.get('pnl')} (바뀜 {r.get('changed')})")
+                if r.get("msg") and (slot == "1545" or r.get("changed")):
+                    await _sanya(r["msg"], "리나 키움 장부")
+            except Exception as e:
+                print(f"⚠️ [키움 장부] 오류: {e}")
+
+
+@kiwoom_ledger_loop.before_loop
+async def before_kiwoom_ledger_loop():
+    await client.wait_until_ready()
+
+
 _event_hub_state = {"last": 0.0, "seed_day": ""}
 
 
@@ -3756,6 +3785,8 @@ async def on_ready():
             capitulation_alert_loop.start()
         if not morning_picks_loop.is_running():
             morning_picks_loop.start()       # ★ 11-26 09:10 오늘의 후보(고무공·반도체·방패)
+        if not kiwoom_ledger_loop.is_running():
+            kiwoom_ledger_loop.start()       # ★ 12-17 키움 성적 자동 장부 15:45·20:05
         if not fair_value_loop.is_running():
             fair_value_loop.start()          # ★ 12-15 💎 적정주가 3눈금 06:30·16:05
         if not neolttwigi_loop.is_running():

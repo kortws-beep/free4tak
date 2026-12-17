@@ -149,3 +149,6 @@
 - **통합 수급 = `ka10045`**(기관·외국인), 기관 세부(사모·연기금 등) = `ka10060`/`ka10059`(KRX 쪽).
 - 바로 쓸 것: `ka10045`(12-17 수집기) · `ka10074`(키움 손익 자동 장부) · `ka10013`(신용 100일) · `ka10014`(공매도) · `ka10002`·`ka10038`(거래원).
 - 코드 주석: `core/kiwoom_api.py:340` docstring `ka10009` → 실제 `ka10008`(아라 지적, 다음에 그 파일 만질 때 고침).
+
+| `ka10170` 당일매매일지 | `/api/dostk/acnt` | `base_dt`·**`ottks_tp="2"`**(1이면 손익 칸 0)·`ch_crd_tp` | `tdy_trde_diary[]`: `stk_nm`(* = 신용)·`buy_avg_pric`·`buy_qty`·`sel_avg_pric`·`sell_qty`·`cmsn_alm_tax`·`pl_amt`·`prft_rt`·`stk_cd` | ✅ 12-17 실측 — 엠케이전자 +199,959(+3.11%) · `intelligence/kiwoom_ledger.py`에서 사용 |
+| `ka10074` (추가) | | | | ✅ 12-17부터 `intelligence/kiwoom_ledger.py`(리나 15:45·20:05)에서 사용 — 하루 합계 공식값 |
