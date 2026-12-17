@@ -29,7 +29,12 @@ KNOWN = {"사면": "삼현", "CNS": "LG씨엔에스", "LG CNS": "LG씨엔에스"
          "에스페리스": "엑스페릭스",                  # ★ 12-15 대장 확인(핵융합 인수설)
          # ★ 12-17 대장 확인(자율주행 묶음) — 영어 약칭으로 적힌 것, 정식 이름은 마스터 기준
          "MOTREX": "모트렉스", "MCNEX": "엠씨넥스", "ADTechnology": "에이디테크놀로지", "AD테크놀로지": "에이디테크놀로지",
-         "하이비전시스템": "하이비젼시스템", "TSE": "티에스이", "SOS랩": "에스오에스랩", "TLB": "티엘비"}
+         "하이비전시스템": "하이비젼시스템", "TSE": "티에스이", "SOS랩": "에스오에스랩", "TLB": "티엘비",
+         # ★ 12-18 대장 확인(MTN 2부) — 받아쓰기·구사명·약칭 → 마스터 정식 이름
+         "윈스": "윈스테크넷", "하나손보": "한화손해보험", "G2바이오": "지투지바이오",
+         "지엘파마": "지엘팜텍", "IT센글로벌": "아이티센글로벌", "EV첨단소재": "이브이첨단소재"}
+# ★ 12-18 외국계(950xxx)·당일 신규상장 등 마스터에 아직 없지만 실제 상장 확인된 이름 — '(확인 필요)' 꼬리표만 뗌
+KEEP_REAL = {"소마젠", "다비오"}
 # ★ 12-17 종목명이 아니어도 늘 틀리는 받아쓰기 낱말 — 본문에서 그대로 바꿈(AI에 안 물음)
 TYPOS = {"대안항공": "대한항공"}
 # ★ 12-16 마스터엔 영문인데 방송·글에선 한글로 부르는 게 자연스러운 이름 — 고치지 않고 꼬리표만 뗌(요약에 '네이버→?'가 붙었음)
@@ -168,6 +173,9 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
         for it in found:
             nm = it["name"].strip().strip("*").replace(TAG, "").strip()      # ★ 12-15 꼬리표째 뽑혀 와도 이름만
             if nm in KEEP and is_real(KEEP[nm], names):
+                text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm, text)
+                continue
+            if nm in KEEP_REAL:
                 text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm, text)
                 continue
             if not nm or is_real(nm, names) or nm in {t["name"] for t in todo}:

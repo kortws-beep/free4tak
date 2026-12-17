@@ -70,6 +70,20 @@ class T(unittest.TestCase):
         out, _ = N.fix("12/17: 통합 대안항공 출범", ask=lambda p: "[]", names=NAMES)
         self.assertIn("대한항공", out)
 
+    def test_known_1218_and_keep_real(self):          # ★ 12-18 대장 확인 — 보정 6건 + 마스터 미등재 실존 2건
+        for old, new in [("윈스", "윈스테크넷"), ("하나손보", "한화손해보험"), ("G2바이오", "지투지바이오"),
+                         ("지엘파마", "지엘팜텍"), ("IT센글로벌", "아이티센글로벌"), ("EV첨단소재", "이브이첨단소재")]:
+            self.assertEqual(N.KNOWN[old], new)
+        def ask(p):
+            if p.startswith("아래 증권"):
+                return json.dumps([{"name": "소마젠(확인 필요)", "ctx": "백신"},
+                                   {"name": "다비오(확인 필요)", "ctx": "신규상장"},
+                                   {"name": "지엘파마(확인 필요)", "ctx": "치매"}], ensure_ascii=False)
+            return "{}"
+        out, ch = N.fix("소마젠(확인 필요), 다비오(확인 필요), 지엘파마(확인 필요)", ask=ask, names=NAMES + ["지엘팜텍"])
+        self.assertIn("소마젠, 다비오, 지엘팜텍", out)
+        self.assertEqual(ch, [("지엘파마", "지엘팜텍")])
+
     def test_fail_safe(self):
         def boom(p):
             raise RuntimeError("x")
