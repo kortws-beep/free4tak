@@ -60,3 +60,27 @@ def pick(holdings: dict, registered: set, price=price_now, exclude: set = None) 
         if PCT_IN is None or pct >= PCT_IN:
             out.append((code, name, round(avg), qty, px, pct))
     return sorted(out, key=lambda x: -x[5])
+
+
+# ★ 12-18 대장 "리나 해제와 동시에 보유 점검(평가) 정리도 — 안 그럼 계속 쌓이기만 해"
+#   어디서 팔든(HTS·리나 자동 익절/손절·대시보드) 키움 보유에서 빠진 종목은 평가 목록(holdings_review)에서 자동 [정리].
+#   잔고 조회가 한 번 덜 오는 경우를 막으려고 2번 연속(5분 간격) 없을 때만 — 리나 해제(3분×2번)와 같은 방식.
+MISS_TO_DONE = 2
+
+
+def sold_reviews(open_codes: set, holdings: dict, misses: dict) -> list:
+    """평가 목록에 있는데 키움 보유(수량>0)에 없는 종목 → misses 누적, MISS_TO_DONE번 이어지면 정리 대상 코드 목록.
+    misses는 호출하는 쪽이 들고 있는 {code: 연속 횟수} — 다시 보이면 지움."""
+    held = {c for c, h in (holdings or {}).items() if int((h or {}).get("qty") or 0) > 0}
+    out = []
+    for c in list(misses):
+        if c in held or c not in open_codes:
+            misses.pop(c, None)
+    for c in open_codes:
+        if c in held:
+            continue
+        misses[c] = misses.get(c, 0) + 1
+        if misses[c] >= MISS_TO_DONE:
+            out.append(c)
+            misses.pop(c, None)
+    return sorted(out)

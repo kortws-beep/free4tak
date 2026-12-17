@@ -18,6 +18,21 @@ class Pick(unittest.TestCase):
         self.assertEqual([g[0] for g in K.pick(H, registered=set(), price=px, exclude={"C"})], ["F", "A", "B"])
 
 
+
+class SoldReviews(unittest.TestCase):                 # ★ 12-18 대장 "해제와 동시에 정리도"
+    def test_two_misses(self):
+        m = {}
+        held = {"A": {"qty": 10}, "B": {"qty": 0}}
+        self.assertEqual(K.sold_reviews({"A", "B", "C"}, held, m), [])              # 1번째 없음 — 아직
+        self.assertEqual(K.sold_reviews({"A", "B", "C"}, held, m), ["B", "C"])      # 2번 연속 → 정리(0주도 빠진 것)
+        self.assertEqual(m, {})
+
+    def test_reappear_resets(self):
+        m = {}
+        K.sold_reviews({"A"}, {}, m)
+        self.assertEqual(K.sold_reviews({"A"}, {"A": {"qty": 1}}, m), [])            # 잔고 한 번 덜 온 것 — 다시 보이면 초기화
+        self.assertEqual(K.sold_reviews({"A"}, {}, m), [])
+
 if __name__ == "__main__":
     unittest.main()
 

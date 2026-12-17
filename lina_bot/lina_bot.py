@@ -2825,6 +2825,15 @@ async def kiwoom_auto_register_loop():
         if not holdings:
             print("⚠️ [키움 자동등록] 잔고 조회 실패/빈값 — 오늘 건너뜀")
             return
+        # ★ 12-18 대장 "해제와 동시에 정리도" — 키움 보유에서 빠진 종목은 평가 목록(보유 점검)에서 자동 정리(2번 연속 없을 때)
+        try:
+            import holdings_review as _hr
+            _open = {r["code"] for r in _hr.items()}
+            for _c in kar.sold_reviews(_open, holdings, _kar_state.setdefault("rv_miss", {})):
+                if _hr.done(_c, "자동: 키움 보유에서 빠짐(매도) — 리나 해제와 함께"):
+                    print(f"🧹 [보유 점검] {_c} 키움 보유에서 빠짐 → 평가 목록 자동 정리")
+        except Exception as e:
+            print(f"⚠️ [보유 점검] 자동 정리 오류: {e}")
         watches = _load_manual_watches()
         registered = {k for k in watches if "@" not in k}
         skip = _kar_state["skip"] if _kar_state["skip_date"] == today else set()

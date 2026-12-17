@@ -439,3 +439,4 @@ flowchart LR
 - ✅ 12-17 ⚡단타 -8% 손절: `manual_autosell.DANTA_CUT_PCT=8`·`DANTA_CONFIRM_MIN=2`(12-17 대장 1분→2분), `w['danta_cut']`(대시보드 `/lina` 체크, `lina_watch_view.act danta_on/off` PIN) → 정규장 선 아래 1분 → `final` 전량 매도 · `lina_bot._save_manual_watch_updates`는 `USER_FIELDS`를 파일 최신 값으로 유지.
 
 - ✅ 12-17 🧭 성향 판정: `_register_manual_watch`(키움) 끝에 `_style_note` 백그라운드 → `style_check.classify`(💎 `fair_value.many`/즉석 계산·`broker_view.summary`·`kiwoom_flow`(관심 밖이면 즉석 100일)·특징주 4일 '급등·상한가'·네이버 등락률) → 리나 채널 알림 + 등록 항목 `style`·`style_why`(USER_FIELDS로 보호).
+- ✅ 12-18 `kiwoom_auto_register_loop`(5분): 키움 보유에서 빠진 종목(2번 연속, `kiwoom_auto_register.sold_reviews`)은 `holdings_review.done()` — KIWOOM CARE 평가 칸 자동 정리(대장 "해제와 동시에 정리").
