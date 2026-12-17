@@ -178,6 +178,10 @@ def regime_turn_msg(watches: dict, date: str, breadth: float, prices: dict, resu
 NUL_CUT = "1510"
           # ★ 11-20 널뛰기장 등록 종목 정리 시각(다음 거래일부터)
 STOP_ALERT_PCT = -15.0   # ★ 11-27 대장 손절선 기본값(평단 대비) — 새 등록 종목에 알림선으로 자동 설정
+# ★ 12-17 대장 "단타 성향 종목은 체크 — 체크돼 있으면 리나가 미련 없이 손절(이무기 생산 줄이기)" → -8%, 바로 실제 매도
+#   리나 등록 화면(대시보드 /lina)의 ⚡단타 체크 = w["danta_cut"]. 정규장에서만, 선 아래 1분 이어지면 전량 매도(순간 꼬리 털림 방지).
+DANTA_CUT_PCT = 8.0
+DANTA_CONFIRM_MIN = 1
 STOP_ALERT_ON = False   # ★ 12-17 대장 "이제는 손절선 알림은 없애야 해 — 알림 폭탄 올 거니까"(키움 보유 전부 자동 등록, 깊은 종목 10개 포함) · 다시 켜려면 True
 DEEP_STOP_PCT = -10.0    # ★ 12-02 이미 손절선 아래에서 등록하면(깊은 이무기) 지금가 -10%에 알림선 — 등록하자마자 울리던 것(일진전기)
 
@@ -238,6 +242,22 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
     #   이 시각 정리가 있어야 규칙이 완성됨(대장 "꼭 넣어야 이걸 만드는 이유에 부합").
     if w.get("nul") and (w.get("registered_at") or "")[:10] < datetime.date.today().isoformat() and hhmm >= nul_cut():
         act = {"type": "final", "reason": "🎢 널뛰기장 15:10 정리(오버나잇 금지)"}
+    # ★ 12-17 ⚡단타 체크 종목 — 평단 -8%(물타면 새 평단 기준) 아래가 1분 이어지면 전량 손절(신용은 신용 매도)
+    if not act and w.get("danta_cut"):
+        ep = float(w.get("entry_price") or 0)
+        line = ep * (1 - DANTA_CUT_PCT / 100) if ep else 0
+        now = datetime.datetime.now()
+        if line and price <= line:
+            seen = w.get("cut_seen") or ""
+            if seen[:10] == now.date().isoformat() and \
+                    (now - datetime.datetime.fromisoformat(seen)).total_seconds() >= DANTA_CONFIRM_MIN * 60:
+                act = {"type": "final", "reason": f"⚡ 단타 -{DANTA_CUT_PCT:g}% 손절(평단 {ep:,.0f} → 선 {line:,.0f})"}
+            elif seen[:10] != now.date().isoformat():
+                w["cut_seen"] = now.isoformat(timespec="seconds")
+                out["changed"] = True
+        elif w.get("cut_seen"):
+            w.pop("cut_seen", None)          # 선 위로 돌아오면 1분 확인 처음부터
+            out["changed"] = True
     if not act:
         return out
     if act["type"] == "start":

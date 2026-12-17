@@ -72,6 +72,19 @@ class Act(unittest.TestCase):
         from common_utils import read_state
         return set(read_state(V.STATE, default={}))
 
+    def test_danta_toggle(self):                     # ★ 12-17 ⚡단타 체크 — PIN 필요, 켜고 끄기, 화면 줄에 표시
+        from common_utils import read_state
+        self.assertFalse(V.act("052710", "danta_on", "0000")["ok"])
+        r = V.act("052710", "danta_on", "1234")
+        self.assertTrue(r["ok"]); self.assertIn("92원", r["msg"])                        # 평단 100 → -8% 92
+        self.assertTrue(read_state(V.STATE, default={})["052710"]["danta_cut"])
+        self.assertIn("⚡단타 체크", self.sent[-1])
+        row = V.row("052710", read_state(V.STATE, default={})["052710"], {"price": 95})
+        self.assertEqual((row["danta"], row["cut_line"]), (True, 92))
+        self.assertTrue(V.act("052710", "danta_off", "1234")["ok"])
+        self.assertNotIn("danta_cut", read_state(V.STATE, default={})["052710"])
+        self.assertIn("이미 해제", V.act("999999", "danta_on", "1234")["msg"])
+
     def test_pin_and_session_guard(self):
         import market_hours                       # ★ 11-19 수능일처럼 장시간이 밀리는 날 실행해도 평소 시간 기준으로 시험
         _saved, market_hours.SPECIAL_DAYS = market_hours.SPECIAL_DAYS, {}

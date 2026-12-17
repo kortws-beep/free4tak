@@ -435,3 +435,5 @@ flowchart LR
 - ✅ 12-17 🧲 키움 통합 수급: `fair_value_loop` 20:10에 `kiwoom_flow.run_daily(broker_view.universe())`(ka10045 최근 10일 덮어쓰기 → `intelligence/kiwoom_flow.db:flow`) · 평가서(`stock_report.build`) 정보 줄 🧲(외국인·기관 연속·20일·60일 저점 뒤 누적·돌아선 날).
 
 - ✅ 12-17 📒 `kiwoom_ledger_loop`(1분 루프, 거래일 15:45·20:05) → `intelligence/kiwoom_ledger.run` — 키움 ka10074·ka10170 → manual_daily.db(daily_total·kiwoom_daily), 산야로 성적·신용 상환 권고.
+
+- ✅ 12-17 ⚡단타 -8% 손절: `manual_autosell.DANTA_CUT_PCT=8`·`DANTA_CONFIRM_MIN=1`, `w['danta_cut']`(대시보드 `/lina` 체크, `lina_watch_view.act danta_on/off` PIN) → 정규장 선 아래 1분 → `final` 전량 매도 · `lina_bot._save_manual_watch_updates`는 `USER_FIELDS`를 파일 최신 값으로 유지.

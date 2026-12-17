@@ -266,3 +266,5 @@ flowchart TD
 - ✅ 12-16 `/bots` 🧭 지도에 **🔌 키움·한투 API 지도** 카드 추가(`bot_maps.MAPS`에 `dir: apimaps` — `docs/apimaps/kiwoom.md`·`kis.md`, 아라 초안·누리 실측).
 
 - ✅ 12-17 📋 `/holdings` 보유 점검(`interface/holdings_view.py` + `intelligence/holdings_review.py` → `holdings_review.db:review`) · API `/api/holdings_review[/done|/undo]` POST, PIN 필수(매번 입력, localStorage X) · 지금 시세 `multi_price` · NAV '📋 보유' · 손님 :5100 없음(시험으로 확인).
+
+- ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.

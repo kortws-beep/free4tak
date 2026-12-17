@@ -49,7 +49,9 @@ def row(key: str, w: dict, q: dict) -> dict:
     r = {"key": key, "code": code, "name": w.get("name", code), "account": _acct_label(key, w),
          "entry": entry, "price": price, "chg": q.get("chg"), "qty": qty, "rate": None, "pnl": None,
          "stage": stage, "status": "", "line": None, "gap": None, "near": False,
-         "registered": (w.get("registered_at") or "")[5:16]}
+         "registered": (w.get("registered_at") or "")[5:16],
+         "danta": bool(w.get("danta_cut")),                 # ★ 12-17 ⚡단타 체크 → 평단 -8% 자동 손절
+         "cut_line": round(entry * (1 - A.DANTA_CUT_PCT / 100)) if entry else None}
     if entry <= 0 or price <= 0:
         r["status"] = "시세 없음"
         return r
@@ -163,6 +165,23 @@ def _log(code: str, w: dict, sell_price, profit_rate):
         print(f"⚠️ [리나보기] 이력 기록 실패: {e}")
 
 
+def _set_flag(key: str, field: str, on: bool):
+    """락 잡고 최신 파일에서 한 칸만 켜고 끔(★ 12-17 ⚡단타 체크)."""
+    from common_utils import _state_lock, _read_state_raw, _write_state_raw
+    with _state_lock(STATE):
+        latest = _read_state_raw(STATE, {})
+        w = latest.get(key)
+        if not isinstance(w, dict):
+            return None
+        if on:
+            w[field] = True
+        else:
+            w.pop(field, None)
+            w.pop("cut_seen", None)
+        _write_state_raw(STATE, latest)
+        return w
+
+
 def _pop(key: str):
     """등록 해제 — 락 잡고 최신 파일에서 빼기(리나 루프의 병합 저장은 없어진 종목을 되살리지 않음)."""
     from common_utils import _state_lock, _read_state_raw, _write_state_raw
@@ -187,6 +206,14 @@ def act(key: str, action: str, pin: str, hhmm: str = None, brokers=None) -> dict
         if not isinstance(w, dict):
             return {"ok": False, "msg": "이미 해제된 종목이에요"}
         code, name = w.get("code") or key.split("@")[0], w.get("name", key)
+        if action in ("danta_on", "danta_off"):           # ★ 12-17 대장 "단타 성향 체크 → 리나가 -8%에서 미련 없이 손절"
+            on = action == "danta_on"
+            if not _set_flag(key, "danta_cut", on):
+                return {"ok": False, "msg": "이미 해제된 종목이에요"}
+            ep = float(w.get("entry_price") or 0)
+            line = f"{ep * (1 - A.DANTA_CUT_PCT / 100):,.0f}원" if ep else "평단 모름"
+            _notify(f"📱 [대시보드] {name}({code}) ⚡단타 {'체크 — 평단 -%g%%(%s) 아래 1분이면 리나가 전량 손절' % (A.DANTA_CUT_PCT, line) if on else '해제 — 자동 손절 안 함'}")
+            return {"ok": True, "msg": f"{name} ⚡단타 {'체크(-%g%% %s 손절)' % (A.DANTA_CUT_PCT, line) if on else '해제'}"}
         price = float(_prices([code]).get(code, {}).get("price") or 0) if brokers is None else 0.0
         if action == "release":
             _pop(key)
@@ -244,6 +271,7 @@ HTML = """<!DOCTYPE html>
  .rate{font-size:18px;font-weight:700}.up{color:var(--up)}.dn{color:var(--dn)}
  .r2{display:flex;justify-content:space-between;color:var(--sub);font-size:13px;margin-top:4px}
  .st{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.4}.badge{color:var(--warn);font-weight:700}
+ .danta{display:block;margin-top:8px;font-size:13px;color:#facc15}.danta input{transform:scale(1.2);margin-right:6px}
  .btns{display:flex;gap:8px;margin-top:10px}.btns button{flex:1;padding:10px;border-radius:8px;border:1px solid var(--bd);background:#232735;color:var(--tx);font-size:14px}
  .btns .sell{background:#3b1d22;border-color:#7f1d1d;color:#fecaca;font-weight:700}
  .bar{height:4px;background:var(--bd);border-radius:2px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--warn)}
@@ -273,6 +301,7 @@ async function load(){
      <span class="${c(x.pnl)}">${x.pnl==null?'수량 없음':(x.pnl>0?'+':'')+f(x.pnl)+'원'}</span></div>
     <div class="r2"><span>평단 ${f(x.entry)} · ${x.qty||'-'}주</span><span>등록 ${x.registered}</span></div>
     <div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${x.status}</div>
+    <label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 1분이면 리나가 전량 손절</label>
     ${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}
     <div class="btns"><button class="sell" onclick="go(${i},'sell')">전량 매도</button>
      <button onclick="go(${i},'release')">해제만</button></div></div>`}).join('')||'<div class="card">등록된 종목이 없어요</div>';
@@ -284,6 +313,16 @@ function pin(reset){
  return p;
 }
 let R=[];
+async function danta(i,el){                                 // ★ 12-17 ⚡단타 체크(PIN) — 실제 손절이 걸려서 한 번 더 묻기
+ const x=R[i],on=el.checked;
+ if(!confirm(on?`${x.name} ⚡단타 체크 — 평단 -8%${x.cut_line?'('+f(x.cut_line)+'원)':''} 아래로 1분 이어지면 리나가 전량 손절해요. 체크할까요?`
+              :`${x.name} ⚡단타 해제 — 자동 손절을 끌까요?`)){el.checked=!on;return}
+ let p=pin(false);if(!p){el.checked=!on;return}
+ let d=await (await fetch('api/lina/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:x.key,action:on?'danta_on':'danta_off',pin:p})})).json();
+ if(d.pin===false){p=pin(true);if(!p){el.checked=!on;return}
+  d=await (await fetch('api/lina/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:x.key,action:on?'danta_on':'danta_off',pin:p})})).json();}
+ if(!d.ok)el.checked=!on;alert((d.ok?'✅ ':'⚠️ ')+d.msg);load();
+}
 async function go(i,action){
  const x=R[i],key=x.key;
  const amt=x.qty&&x.price?' (약 '+f(x.qty*x.price)+'원, '+s(x.rate)+')':'';

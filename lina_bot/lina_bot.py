@@ -389,6 +389,9 @@ def _save_manual_watches(watches: dict):
     write_state(MANUAL_WATCH_STATE_FILE, watches)
 
 
+USER_FIELDS = ("danta_cut",)    # ★ 12-17 대시보드 리나 화면에서 대장이 켜고 끄는 칸 — 리나 루프 스냅샷이 덮어쓰지 않게
+
+
 def _save_manual_watch_updates(watches: dict, changed_codes: set):
     """★ 2026-10-06 — manual_watch_trailing_loop는 루프 시작 시점의 watches
     스냅샷을 1분 내내 들고 있다가(여러 종목 순회+await) 끝에 통째로
@@ -404,7 +407,13 @@ def _save_manual_watch_updates(watches: dict, changed_codes: set):
         latest = _read_state_raw(MANUAL_WATCH_STATE_FILE, {})
         for code in changed_codes:
             if code in latest:
-                latest[code] = watches[code]
+                merged = dict(watches[code])
+                for f in USER_FIELDS:                # ★ 12-17 대시보드에서 대장이 바꾼 칸(⚡단타 체크)은 파일 최신 값이 이김
+                    if f in latest[code]:
+                        merged[f] = latest[code][f]
+                    else:
+                        merged.pop(f, None)
+                latest[code] = merged
         _write_state_raw(MANUAL_WATCH_STATE_FILE, latest)
 
 

@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lina_bot"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core"))
 import manual_autosell as A  # noqa: E402
 
 
@@ -171,6 +172,40 @@ class KisBrokerTest(unittest.TestCase):
         self.assertEqual(api.sells, [("111111", 3, 0)])                 # 30% = 3주, 시장가(price=0)
         self.assertIn("한투(데이봇 계좌)", r["msgs"][0])
 
+
+
+class DantaCut(unittest.TestCase):              # ★ 12-17 대장 ⚡단타 체크 → 평단 -8% 아래 1분이면 전량 손절(실매도)
+    def setUp(self):
+        import market_hours
+        self.old = market_hours.SPECIAL_DAYS
+        market_hours.SPECIAL_DAYS = {}
+
+    def tearDown(self):
+        import market_hours
+        market_hours.SPECIAL_DAYS = self.old
+
+    def test_cut_after_one_minute(self):
+        import datetime
+        x, k = {**w(), "danta_cut": True}, Kiwoom()
+        r = A.handle("111111", x, 9150, "1000", "live", k)              # -8.5% 처음 — 1분 확인 시작, 주문 X
+        self.assertEqual(k.orders, []); self.assertTrue(x.get("cut_seen")); self.assertTrue(r["changed"])
+        r = A.handle("111111", x, 9300, "1000", "live", k)              # 선 위로 돌아옴 → 확인 처음부터
+        self.assertNotIn("cut_seen", x); self.assertEqual(k.orders, [])
+        A.handle("111111", x, 9150, "1001", "live", k)
+        x["cut_seen"] = (datetime.datetime.now() - datetime.timedelta(minutes=2)).isoformat(timespec="seconds")
+        r = A.handle("111111", x, 9150, "1002", "live", k)              # 1분 넘게 선 아래 → 전량 매도
+        self.assertEqual(k.orders, [("111111", 100)]); self.assertTrue(r["deregister"])
+        self.assertIn("단타 -8% 손절", " ".join(r["msgs"]))
+
+    def test_unchecked_and_off_session(self):
+        import datetime
+        x, k = w(), Kiwoom()
+        x["cut_seen"] = (datetime.datetime.now() - datetime.timedelta(minutes=5)).isoformat(timespec="seconds")
+        A.handle("111111", x, 8000, "1000", "live", k)                  # 미체크 — -20%여도 손절 안 함
+        self.assertEqual(k.orders, [])
+        y = {**w(), "danta_cut": True, "cut_seen": x["cut_seen"]}
+        A.handle("111111", y, 8000, "0830", "live", k)                  # 프리장 — 판단 안 함
+        self.assertEqual(k.orders, [])
 
 
 class StopAlertOnce(unittest.TestCase):
