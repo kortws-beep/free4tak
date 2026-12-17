@@ -1105,6 +1105,16 @@ def api_meeting_post():
     ))
 
 
+@app.route("/api/meeting/clear", methods=["POST"])
+def api_meeting_clear():
+    """★ 12-18 대장: 주제 마무리 시 archive/에 백업 후 회의실 비우기 (PIN 필수)."""
+    import meeting_room
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    return jsonify(meeting_room.clear_room())
+
+
 @app.route("/api/holdings_review", methods=["POST"])
 @app.route("/api/holdings_review/<act>", methods=["POST"])
 def api_holdings_review(act=None):

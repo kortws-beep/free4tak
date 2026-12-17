@@ -124,6 +124,48 @@ def append_message(who: str, body: str, to: str = "", path: str = None, now: dat
     return {"ok": True, "message": {"ts": ts, "who": who_c, "to": to_c, "body": body_c}}
 
 
+def clear_room(path: str = None, archive_dir: str = None, now: datetime.datetime = None) -> dict:
+    """현재 회의록을 `archive/`에 백업한 뒤 회의실을 초기화(HEADER만 남김)한다."""
+    fpath = path or MEETING_FILE
+    if not os.path.exists(fpath):
+        return {"ok": True, "archived": "", "cleared": 0, "msg": "이미 비어 있어요."}
+
+    adir = archive_dir or os.path.join(os.path.dirname(os.path.abspath(fpath)), "archive")
+    stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d_%H%M")
+    stem = os.path.splitext(os.path.basename(fpath))[0]
+
+    with open(fpath, "r+", encoding="utf-8") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            raw = f.read()
+            msgs = parse_messages(raw)
+            if not msgs:
+                return {"ok": True, "archived": "", "cleared": 0, "msg": "이미 비어 있어요."}
+            os.makedirs(adir, exist_ok=True)
+            arch_name = f"{stem}_{stamp}.md"
+            arch_path = os.path.join(adir, arch_name)
+            idx = 1
+            while os.path.exists(arch_path):
+                arch_name = f"{stem}_{stamp}_{idx:02d}.md"
+                arch_path = os.path.join(adir, arch_name)
+                idx += 1
+            with open(arch_path, "w", encoding="utf-8") as af:
+                af.write(raw)
+            f.seek(0)
+            f.truncate(0)
+            f.write(HEADER)
+            f.flush()
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+    return {
+        "ok": True,
+        "archived": arch_name,
+        "cleared": len(msgs),
+        "msg": f"✅ {len(msgs)}건 백업(archive/{arch_name}) 후 비웠어요!",
+    }
+
+
 HTML = r"""<!DOCTYPE html>
 <html lang="ko"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -139,6 +181,7 @@ HTML = r"""<!DOCTYPE html>
  .btn{padding:6px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:12px;cursor:pointer}
  .btn.on{border-color:#38bdf8;color:#38bdf8;font-weight:700}
  .btn.copy{border-color:#334155;color:#cbd5e1}
+ .btn.danger{border-color:#7f1d1d;color:#fca5a5}
  .btn:active{transform:scale(.98)}
  details.board{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;margin:8px 0}
  details.board summary{cursor:pointer;font-size:13px;color:#cbd5e1;font-weight:700}
@@ -178,6 +221,7 @@ HTML = r"""<!DOCTYPE html>
  <button class="btn" onclick="load(true)">🔄 새로고침</button>
  <button class="btn copy" onclick="copyPing('누리')">📋 누리 호출 복사</button>
  <button class="btn copy" onclick="copyPing('아라')">📋 아라 호출 복사</button>
+ <button class="btn danger" onclick="clearRoom()" title="현재 글을 archive/에 백업하고 비우기">🧹 비우기</button>
 </div>
 <details class="board"><summary>🤝 협업판 요약 (00_협업판.md 펼쳐 보기)</summary><pre id="board">불러오는 중…</pre></details>
 <div class="room" id="room"></div>
@@ -243,6 +287,17 @@ async function sendMsg(){
   if(!d.ok){toast(d.msg||'저장 실패');return;}
   $('txt').value='';toast('전송 완료!');await load(true);
  }catch(e){toast('전송 오류');}finally{$('send').disabled=false;}
+}
+async function clearRoom(){
+ const pin=$('pin').value.trim();
+ if(!pin){toast('🔒 먼저 오른쪽 아래 PIN을 넣어 주세요');return;}
+ if(!confirm('현재 회의록을 archive/에 백업하고 회의실을 비울까요?'))return;
+ try{
+  const r=await fetch('api/meeting/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin})});
+  const d=await r.json();
+  if(!d.ok){toast(d.msg||'비우기 실패');return;}
+  LAST_TOTAL=-1;toast(d.msg||'비웠어요!');await load(true);
+ }catch(e){toast('비우기 오류');}
 }
 $('txt').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();sendMsg();}});
 load(true);

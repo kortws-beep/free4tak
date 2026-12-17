@@ -52,6 +52,28 @@ class TestMeetingRoom(unittest.TestCase):
             room = M.read_room(limit=10, path=mp)
             self.assertEqual(room["total"], 1)
 
+    def test_clear_room_archives_and_resets(self):
+        with tempfile.TemporaryDirectory() as td:
+            mp = os.path.join(td, "01_회의실.md")
+            M.append_message("대장", "마무리된 안건", "@누리 @아라",
+                             path=mp, now=datetime.datetime(2026, 12, 18, 6, 0))
+            res = M.clear_room(path=mp, now=datetime.datetime(2026, 12, 18, 6, 1))
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["cleared"], 1)
+            self.assertEqual(res["archived"], "01_회의실_2026-12-18_0601.md")
+
+            arch_file = os.path.join(td, "archive", res["archived"])
+            self.assertTrue(os.path.exists(arch_file))
+            with open(arch_file, "r", encoding="utf-8") as f:
+                self.assertIn("마무리된 안건", f.read())
+
+            room = M.read_room(limit=10, path=mp)
+            self.assertEqual(room["total"], 0)
+
+            res2 = M.clear_room(path=mp, now=datetime.datetime(2026, 12, 18, 6, 1))
+            self.assertTrue(res2["ok"])
+            self.assertEqual(res2["cleared"], 0)
+
     def test_routes_pin_and_guest(self):
         """★ 누리: 읽기·쓰기 모두 PIN, 손님 화면(:5100)엔 없음."""
         sys.path.insert(0, os.path.join(_ROOT, "core"))
@@ -73,6 +95,11 @@ class TestMeetingRoom(unittest.TestCase):
                 self.assertTrue(c.post("/api/meeting/post", json={"pin": "4321", "body": "안건"}).get_json()["ok"])
                 r = c.post("/api/meeting", json={"pin": "4321"}).get_json()
                 self.assertEqual((r["ok"], r["total"]), (True, 1))
+                self.assertFalse(c.post("/api/meeting/clear", json={}).get_json()["ok"])
+                cl = c.post("/api/meeting/clear", json={"pin": "4321"}).get_json()
+                self.assertEqual((cl["ok"], cl["cleared"]), (True, 1))
+                r2 = c.post("/api/meeting", json={"pin": "4321"}).get_json()
+                self.assertEqual((r2["ok"], r2["total"]), (True, 0))
             finally:
                 M.MEETING_FILE = old[0]
                 if old[1] is None:
