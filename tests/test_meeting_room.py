@@ -52,6 +52,37 @@ class TestMeetingRoom(unittest.TestCase):
             room = M.read_room(limit=10, path=mp)
             self.assertEqual(room["total"], 1)
 
+    def test_routes_pin_and_guest(self):
+        """★ 누리: 읽기·쓰기 모두 PIN, 손님 화면(:5100)엔 없음."""
+        sys.path.insert(0, os.path.join(_ROOT, "core"))
+        sys.path.insert(0, os.path.join(_ROOT, "intelligence"))
+        try:
+            import dashboard as D
+            import guest_dashboard as G
+        except Exception as e:
+            self.skipTest(str(e))
+        old = (M.MEETING_FILE, os.environ.get("DASHBOARD_PIN"))
+        with tempfile.TemporaryDirectory() as td:
+            M.MEETING_FILE = os.path.join(td, "01_회의실.md")
+            os.environ["DASHBOARD_PIN"] = "4321"
+            try:
+                c = D.app.test_client()
+                self.assertEqual(c.get("/meeting").status_code, 200)
+                self.assertFalse(c.post("/api/meeting", json={}).get_json()["ok"])
+                self.assertFalse(c.post("/api/meeting/post", json={"body": "x"}).get_json()["ok"])
+                self.assertTrue(c.post("/api/meeting/post", json={"pin": "4321", "body": "안건"}).get_json()["ok"])
+                r = c.post("/api/meeting", json={"pin": "4321"}).get_json()
+                self.assertEqual((r["ok"], r["total"]), (True, 1))
+            finally:
+                M.MEETING_FILE = old[0]
+                if old[1] is None:
+                    os.environ.pop("DASHBOARD_PIN", None)
+                else:
+                    os.environ["DASHBOARD_PIN"] = old[1]
+        g = G.app.test_client()
+        for path in ("/meeting", "/api/meeting"):
+            self.assertEqual(g.get(path, environ_base={"REMOTE_ADDR": "100.100.1.1"}).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

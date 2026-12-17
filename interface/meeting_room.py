@@ -200,7 +200,7 @@ HTML = r"""<!DOCTYPE html>
 const $=id=>document.getElementById(id);
 let LIM=10, AUTO=true, TO='@누리 @아라', LAST_TOTAL=-1, TIMER=null;
 $('pin').value=localStorage.getItem('dash_pin')||'';
-$('pin').addEventListener('change',()=>localStorage.setItem('dash_pin',$('pin').value));
+$('pin').addEventListener('change',()=>{localStorage.setItem('dash_pin',$('pin').value);load(true)});
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>esc(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>');
 const cls=w=>w==='대장'?'boss':w==='누리'?'nuri':w==='아라'?'ara':'memo';
@@ -216,9 +216,11 @@ function copyPing(who){
 }
 async function load(scroll){
  try{
-  const r=await fetch('api/meeting?limit='+LIM,{cache:'no-store'});
+  const pin=$('pin').value.trim();
+  if(!pin){$('st').textContent='🔒 오른쪽 아래 PIN을 넣어 주세요';$('room').innerHTML='';$('board').textContent='';return;}
+  const r=await fetch('api/meeting',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,limit:LIM})});
   const d=await r.json();
-  if(!d.ok){$('st').textContent='오류';return;}
+  if(!d.ok){$('st').textContent=d.pin===false?'🔒 PIN이 틀렸어요':'오류';$('room').innerHTML='';$('board').textContent='';return;}
   $('st').textContent=`총 ${d.total}건 · ${d.now.slice(11,16)} 갱신`;
   $('board').textContent=d.board||'(협업판 없음)';
   const room=$('room');

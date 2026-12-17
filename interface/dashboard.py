@@ -1076,12 +1076,16 @@ def meeting_page():
     return r
 
 
-@app.route("/api/meeting")
+@app.route("/api/meeting", methods=["POST"])
 def api_meeting():
+    """★ 12-17 누리: 읽기도 PIN(회의에 보유 종목 이야기가 들어갈 수 있음)."""
     import meeting_room
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "pin": False, "msg": "❌ PIN을 넣어 주세요"})
     try:
-        limit = int(request.args.get("limit", "30"))
-    except ValueError:
+        limit = int(data.get("limit", 30))
+    except (TypeError, ValueError):
         limit = 30
     r = jsonify(meeting_room.read_room(limit=limit))
     r.headers["Cache-Control"] = "no-store"

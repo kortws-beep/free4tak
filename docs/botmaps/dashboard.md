@@ -269,6 +269,7 @@ flowchart TD
 
 - ✅ 12-17 📋 `/holdings` 보유 점검(`interface/holdings_view.py` + `intelligence/holdings_review.py` → `holdings_review.db:review`) · API `/api/holdings_review[/done|/undo]` POST, PIN 필수(매번 입력, localStorage X) · 지금 시세 `multi_price` · NAV '📋 보유' · 손님 :5100 없음(시험으로 확인).
 
+- ✅ 12-17 💬 `/meeting` 삼자 회의실(`interface/meeting_room.py`, 아라 작성·누리 검토) — `01_회의실.md`(아라 폴더) 덧붙이기(flock) · `POST /api/meeting`(읽기)·`/api/meeting/post`(쓰기) 둘 다 PIN · NAV 💬 회의실 · 손님 :5100 없음.
 - ✅ 12-17 🛡️ KIWOOM CARE 종목당 카드 하나(리나 실시간 + 누리·아라 평가 합침), 넓으면 카드 2단·폰 1단, 필터·정렬, 키움 외(한투 봇 계좌) 리나 등록은 맨 아래 작은 칸.
 - ✅ 12-17 🛡️ **KIWOOM CARE** `/care`: 📋 리나 + 📋 보유 점검 합침(①실시간 관리·②평가·대응, 넓으면 2단·폰은 탭), PIN 열 때마다, `/lina`·`/holdings`는 넘김, `holdings_view.py` 삭제, NAV 한 칸.
 - ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.
