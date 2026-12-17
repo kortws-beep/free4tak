@@ -143,5 +143,5 @@ def message(name: str, code: str, r: dict) -> str:
         L.append("   ⚡ 단타 신호: " + " · ".join(r["danta"]))
     if r["hold"]:
         L.append("   🟢 들고 갈 근거: " + " · ".join(r["hold"]))
-    L.append("   → ⚡단타 체크는 대시보드 📋 리나에서(평단 -8% 2분이면 자동 손절) — **대장 판단이 우선**")
+    L.append("   → ⚡단타 체크는 대시보드 🛡️ KIWOOM CARE에서(평단 -8% 2분이면 자동 손절) — **대장 판단이 우선**")
     return "\n".join(L)

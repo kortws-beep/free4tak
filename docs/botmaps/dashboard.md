@@ -81,7 +81,8 @@ flowchart TB
 | 파일명 | 담당 경로 | 핵심 설명 |
 |---|---|---|
 | [dashboard.py](file:///home/free4tak/k-bot/stock_bot/interface/dashboard.py) | `/`, `/api/*`, 서버 엔트리포인트 | Flask 앱 기동(`:5000`), 메인 요약·리스크·보유 포지션·테마 TOP5 화면(5초 폴링), 손님 서버(`:5100`) 스레드 기동, `/api/anchor_live`·`/api/mk_cards`·`/api/lowpbr_live` 실시간 시세 캐시 총괄. |
-| [lina_watch_view.py](file:///home/free4tak/k-bot/stock_bot/interface/lina_watch_view.py) | `/lina`, `/api/lina`, `/api/lina/act` | 리나 등록종목(`K/D/S`) 현황, 추적 단계(추적 전/추적 중/30% 익절 뒤), 다음 매도선까지 남은 %, 15초 시세 캐시, **`DASHBOARD_PIN` 검증 후 전량 시장가 매도/해제**. |
+| [kiwoom_care_view.py](file:///home/free4tak/k-bot/stock_bot/interface/kiwoom_care_view.py) | `/care`, `POST /api/care` | ★ 12-17 🛡️ KIWOOM CARE — 리나 등록(실시간) + 보유 점검(누리·아라 평가) 한 화면, ①/② 탭(넓으면 2단), **PIN 열 때마다**(저장 X). 데이터는 `lina_watch_view.build()` + `holdings_review.items()`를 종목코드로 합침. 버튼은 `/api/lina/act`·`/api/holdings_review/*` 재사용. `/lina`·`/holdings`는 `/care`로 넘김. |
+| [lina_watch_view.py](file:///home/free4tak/k-bot/stock_bot/interface/lina_watch_view.py) | (`/api/lina` PIN 필수), `/api/lina/act` | 리나 등록종목(`K/D/S`) 현황, 추적 단계(추적 전/추적 중/30% 익절 뒤), 다음 매도선까지 남은 %, 15초 시세 캐시, **`DASHBOARD_PIN` 검증 후 전량 시장가 매도/해제**. |
 | [picks_view.py](file:///home/free4tak/k-bot/stock_bot/interface/picks_view.py) | `/picks` | 7대 카드(`🏀 고무공`, `🔬 반도체`, `⚖️ 반작용`, `⚓ 미국 닻`, `💰 저PBR+김태성+5일등락`, `📺 유튜브 카드`, `🛡️ 방패`) 종합 화면(새로고침 기반). ★12-15 고무공·반도체·반작용 종목 줄 아래 **💎 딱지 + 📒 최근 특징주 한 줄**(누르면 3눈금·특징주 자세히, `fv_card.inject` — 손님 화면도 같음). |
 | [heatmap_view.py](file:///home/free4tak/k-bot/stock_bot/interface/heatmap_view.py) | `/map` | Squarified Treemap 섹터 전광판(30초 폴링). **12-11: finviz식 화면(빨강~회색~초록 부드러운 색, 굵은 큰 글씨, 진한 분야 머리줄).** 거래대금/시총/균등 크기, `AI 분야` vs 기타 구분선, `🟡 내 종목`, `👑 대장주`, `🇺🇸 미국 짝꿍`, `🛡️ 방패`, `🌦️ 날씨`, `?tv=1` 전광판 모드. |
 | [weather_view.py](file:///home/free4tak/k-bot/stock_bot/interface/weather_view.py) | `/weather`, `/api/weather` | 키키 자금시장 날씨판 시각화 — 1층 글로벌·2층 한국·3층 뉴스·AI 검토(`board_daily`)·3단계 분야 날씨·`sbot/daybot` 적용 태세(`!날씨해제` 여부)·21일 내 이벤트·최근 기록. |
@@ -123,7 +124,8 @@ flowchart TB
 | | `/api/resume` | POST | `unified_risk.resume_all()` | **PIN 없음** |
 | | `/api/set_limit` | POST | `unified_risk.set_daily_loss_limit()` | **PIN 없음** (기본 fallback `266000`) |
 | **리나 수동매매** | `/lina` | GET | `lina_watch_view.HTML` + `NAV` (15초 폴링) | 없음 |
-| | `/api/lina` | GET | `lina_watch_view.build()` (`manual_watch_state.json` + 한투 시세) | **15초 캐시** (`CACHE_SEC=15`) |
+| | `/api/care` | POST | `lina_watch_view.build()` + `holdings_review.items()` + 정리 기록 | **`DASHBOARD_PIN` 필수**, 15초마다(화면) |
+| | `/api/lina` | GET/POST | `lina_watch_view.build()` (`manual_watch_state.json` + 한투 시세) | **15초 캐시** · ★ 12-17부터 PIN 없으면 403 |
 | | `/api/lina/act` | POST | `lina_watch_view.act()` (전량 매도 / 해제) | **`DASHBOARD_PIN` 필수** + `_sell_lock` |
 | **메시지 피드** | `/feed` | GET | `discord_feed.HTML` + `NAV` (20초 폴링) | 없음 |
 | | `/api/feed` | GET | `discord_feed.build()` (Discord REST v10 3채널) | **20초 캐시** (`CACHE_SEC=20`) |
@@ -267,4 +269,5 @@ flowchart TD
 
 - ✅ 12-17 📋 `/holdings` 보유 점검(`interface/holdings_view.py` + `intelligence/holdings_review.py` → `holdings_review.db:review`) · API `/api/holdings_review[/done|/undo]` POST, PIN 필수(매번 입력, localStorage X) · 지금 시세 `multi_price` · NAV '📋 보유' · 손님 :5100 없음(시험으로 확인).
 
+- ✅ 12-17 🛡️ **KIWOOM CARE** `/care`: 📋 리나 + 📋 보유 점검 합침(①실시간 관리·②평가·대응, 넓으면 2단·폰은 탭), PIN 열 때마다, `/lina`·`/holdings`는 넘김, `holdings_view.py` 삭제, NAV 한 칸.
 - ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.

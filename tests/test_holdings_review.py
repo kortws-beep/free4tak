@@ -50,9 +50,28 @@ class T(unittest.TestCase):
         os.environ["DASHBOARD_PIN"] = "4321"
         try:
             c = D.app.test_client()
-            page = c.get("/holdings")
+            self.assertEqual(c.get("/holdings").status_code, 302)                       # ★ 12-17 KIWOOM CARE로 합침
+            self.assertEqual(c.get("/lina").status_code, 302)
+            page = c.get("/care")
             self.assertEqual(page.status_code, 200)
-            self.assertNotIn("대우건설", page.get_data(as_text=True))                   # 화면엔 데이터 없음(PIN 뒤에만)
+            html = page.get_data(as_text=True)
+            self.assertIn("KIWOOM CARE", html)
+            self.assertNotIn("대우건설", html)                                           # 화면엔 데이터 없음(PIN 뒤에만)
+            self.assertNotIn("localStorage", html)                                      # PIN은 열 때마다(저장 X)
+            self.assertFalse(c.post("/api/care", json={}).get_json()["ok"])
+            self.assertFalse(c.post("/api/care", json={"pin": "0"}).get_json()["ok"])
+            self.assertEqual(c.get("/api/lina").status_code, 403)                       # 예전 열린 API도 PIN 없이는 X
+            import lina_watch_view as LW
+            old_build = LW.build
+            LW.build = lambda: {"at": "17:00", "summary": {"pnl": 0, "rate": 0, "count": 1, "mode": "live", "near": 0},
+                                "rows": [{"code": "047040", "name": "대우건설", "key": "K:047040"}]}
+            try:
+                r = c.post("/api/care", json={"pin": "4321"}).get_json()
+            finally:
+                LW.build = old_build
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["lina"]["rows"][0]["review"]["split"], True)            # 평가가 리나 줄에 붙음
+            self.assertEqual(len(r["review"]), 2)
             self.assertFalse(c.post("/api/holdings_review", json={}).get_json()["ok"])
             self.assertFalse(c.post("/api/holdings_review", json={"pin": "0"}).get_json()["ok"])
             r = c.post("/api/holdings_review", json={"pin": "4321"}).get_json()
@@ -69,8 +88,9 @@ class T(unittest.TestCase):
                 os.environ["DASHBOARD_PIN"] = old_pin
         g = G.app.test_client()
         ok = {"REMOTE_ADDR": "100.100.1.1"}
-        self.assertEqual(g.get("/holdings", environ_base=ok).status_code, 404)        # 손님 화면엔 없음
-        self.assertFalse(any("holdings" in str(r) for r in G.app.url_map.iter_rules()))
+        for path in ("/holdings", "/care", "/api/care"):
+            self.assertEqual(g.get(path, environ_base=ok).status_code, 404)          # 손님 화면엔 없음
+        self.assertFalse(any("holdings" in str(r) or "care" in str(r) for r in G.app.url_map.iter_rules()))
 
 
 if __name__ == "__main__":

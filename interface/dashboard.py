@@ -494,17 +494,53 @@ def api_set_limit():
     return jsonify({"ok": ok, "msg": f"✅ 한도 {limit:,}원 설정 완료"})
 
 
-@app.route("/lina")
-def lina_page():
-    """리나 등록종목 모바일 보기(2026-10-20)"""
-    import lina_watch_view
+@app.route("/care")
+def care_page():
+    """★ 12-17 대장 '🛡️ KIWOOM CARE' — 리나 등록 + 보유 점검 한 화면(① 실시간 관리 · ② 평가·대응), 열 때마다 PIN. 손님 :5100엔 없음."""
+    import kiwoom_care_view
     import bot_overview
-    return lina_watch_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1)
+    from flask import make_response
+    r = make_response(kiwoom_care_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
 
 
-@app.route("/api/lina")
-def api_lina():
+@app.route("/lina")
+@app.route("/holdings")
+def care_old_pages():
+    """★ 12-17 예전 리나 화면·보유 점검은 KIWOOM CARE로 합침."""
+    from flask import redirect
+    return redirect("care")
+
+
+@app.route("/api/care", methods=["POST"])
+def api_care():
+    """PIN 필수 — 리나 등록(실시간) + 평가(누리·아라) + 정리 기록. 평가 줄은 종목코드로 리나 줄에 붙임."""
     import lina_watch_view
+    import holdings_review
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    try:
+        lina = lina_watch_view.build()
+        rv = holdings_review.items()
+        by = {r["code"]: r for r in rv}
+        for x in lina.get("rows") or []:
+            r = by.get(x.get("code"))
+            if r:
+                x["review"] = {k: r.get(k) for k in ("nuri_tag", "ara_tag", "split", "credit")}
+        done = sorted([d for d in holdings_review.items(include_done=True) if d.get("done_at")], key=lambda d: d["done_at"], reverse=True)
+        return jsonify({"ok": True, "lina": lina, "review": rv, "done": done})
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)[:200]})
+
+
+@app.route("/api/lina", methods=["GET", "POST"])
+def api_lina():
+    """★ 12-17 PIN 없이는 안 줌(KIWOOM CARE — 대장 보유 정보)."""
+    import lina_watch_view
+    if not _pin_ok(request.get_json(silent=True) or {}):
+        return jsonify({"ok": False, "msg": "❌ PIN 필요 — KIWOOM CARE(/care)에서 보세요"}), 403
     return jsonify(lina_watch_view.build())
 
 
@@ -1025,17 +1061,6 @@ def paste_page():
     import bot_overview
     from flask import make_response
     r = make_response(paste_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
-    r.headers["Cache-Control"] = "no-store"
-    return r
-
-
-@app.route("/holdings")
-def holdings_page():
-    """★ 12-17 대장 '📋 보유 점검' — 누리+아라 평가·정리 버튼, PIN 매번(데이터는 API가 PIN 맞을 때만). 손님 :5100엔 없음."""
-    import holdings_view
-    import bot_overview
-    from flask import make_response
-    r = make_response(holdings_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
     r.headers["Cache-Control"] = "no-store"
     return r
 
