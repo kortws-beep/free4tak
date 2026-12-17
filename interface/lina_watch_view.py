@@ -212,7 +212,7 @@ def act(key: str, action: str, pin: str, hhmm: str = None, brokers=None) -> dict
                 return {"ok": False, "msg": "이미 해제된 종목이에요"}
             ep = float(w.get("entry_price") or 0)
             line = f"{ep * (1 - A.DANTA_CUT_PCT / 100):,.0f}원" if ep else "평단 모름"
-            _notify(f"📱 [대시보드] {name}({code}) ⚡단타 {'체크 — 평단 -%g%%(%s) 아래 1분이면 리나가 전량 손절' % (A.DANTA_CUT_PCT, line) if on else '해제 — 자동 손절 안 함'}")
+            _notify(f"📱 [대시보드] {name}({code}) ⚡단타 {'체크 — 평단 -%g%%(%s) 아래 2분이면 리나가 전량 손절' % (A.DANTA_CUT_PCT, line) if on else '해제 — 자동 손절 안 함'}")
             return {"ok": True, "msg": f"{name} ⚡단타 {'체크(-%g%% %s 손절)' % (A.DANTA_CUT_PCT, line) if on else '해제'}"}
         price = float(_prices([code]).get(code, {}).get("price") or 0) if brokers is None else 0.0
         if action == "release":
@@ -301,7 +301,7 @@ async function load(){
      <span class="${c(x.pnl)}">${x.pnl==null?'수량 없음':(x.pnl>0?'+':'')+f(x.pnl)+'원'}</span></div>
     <div class="r2"><span>평단 ${f(x.entry)} · ${x.qty||'-'}주</span><span>등록 ${x.registered}</span></div>
     <div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${x.status}</div>
-    <label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 1분이면 리나가 전량 손절</label>
+    <label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 2분이면 리나가 전량 손절</label>
     ${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}
     <div class="btns"><button class="sell" onclick="go(${i},'sell')">전량 매도</button>
      <button onclick="go(${i},'release')">해제만</button></div></div>`}).join('')||'<div class="card">등록된 종목이 없어요</div>';
@@ -315,7 +315,7 @@ function pin(reset){
 let R=[];
 async function danta(i,el){                                 // ★ 12-17 ⚡단타 체크(PIN) — 실제 손절이 걸려서 한 번 더 묻기
  const x=R[i],on=el.checked;
- if(!confirm(on?`${x.name} ⚡단타 체크 — 평단 -8%${x.cut_line?'('+f(x.cut_line)+'원)':''} 아래로 1분 이어지면 리나가 전량 손절해요. 체크할까요?`
+ if(!confirm(on?`${x.name} ⚡단타 체크 — 평단 -8%${x.cut_line?'('+f(x.cut_line)+'원)':''} 아래로 2분 이어지면 리나가 전량 손절해요. 체크할까요?`
               :`${x.name} ⚡단타 해제 — 자동 손절을 끌까요?`)){el.checked=!on;return}
  let p=pin(false);if(!p){el.checked=!on;return}
  let d=await (await fetch('api/lina/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:x.key,action:on?'danta_on':'danta_off',pin:p})})).json();

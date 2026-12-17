@@ -174,7 +174,7 @@ class KisBrokerTest(unittest.TestCase):
 
 
 
-class DantaCut(unittest.TestCase):              # ★ 12-17 대장 ⚡단타 체크 → 평단 -8% 아래 1분이면 전량 손절(실매도)
+class DantaCut(unittest.TestCase):              # ★ 12-17 대장 ⚡단타 체크 → 평단 -8% 아래 2분이면 전량 손절(실매도, 12-17 대장 1분→2분)
     def setUp(self):
         import market_hours
         self.old = market_hours.SPECIAL_DAYS
@@ -192,8 +192,11 @@ class DantaCut(unittest.TestCase):              # ★ 12-17 대장 ⚡단타 체
         r = A.handle("111111", x, 9300, "1000", "live", k)              # 선 위로 돌아옴 → 확인 처음부터
         self.assertNotIn("cut_seen", x); self.assertEqual(k.orders, [])
         A.handle("111111", x, 9150, "1001", "live", k)
-        x["cut_seen"] = (datetime.datetime.now() - datetime.timedelta(minutes=2)).isoformat(timespec="seconds")
-        r = A.handle("111111", x, 9150, "1002", "live", k)              # 1분 넘게 선 아래 → 전량 매도
+        x["cut_seen"] = (datetime.datetime.now() - datetime.timedelta(seconds=90)).isoformat(timespec="seconds")
+        A.handle("111111", x, 9150, "1002", "live", k)                  # ★ 12-17 2분 확인 — 1분 30초면 아직
+        self.assertEqual(k.orders, [])
+        x["cut_seen"] = (datetime.datetime.now() - datetime.timedelta(minutes=3)).isoformat(timespec="seconds")
+        r = A.handle("111111", x, 9150, "1003", "live", k)              # 2분 넘게 선 아래 → 전량 매도
         self.assertEqual(k.orders, [("111111", 100)]); self.assertTrue(r["deregister"])
         self.assertIn("단타 -8% 손절", " ".join(r["msgs"]))
 
