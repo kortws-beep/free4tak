@@ -14,9 +14,18 @@ class StopAlert(unittest.TestCase):
     def setUp(self):
         self.old = market_hours.SPECIAL_DAYS
         market_hours.SPECIAL_DAYS = {}
+        self.old_on = A.STOP_ALERT_ON
+        A.STOP_ALERT_ON = True            # ★ 12-17 기본은 꺼짐(대장) — 켰을 때 동작은 그대로 시험
 
     def tearDown(self):
         market_hours.SPECIAL_DAYS = self.old
+        A.STOP_ALERT_ON = self.old_on
+
+    def test_off_by_default(self):        # ★ 12-17 대장 "손절선 알림 없애야 — 알림 폭탄"(키움 보유 전부 등록)
+        A.STOP_ALERT_ON = False
+        w = self._w() if hasattr(self, "_w") else {"name": "x", "entry_price": 41700, "peak_price": None, "stage": 0, "qty": 30, "qty0": 30, "stop_alert": 35445}
+        r = A.handle("356860", w, 35000.0, "1000", "1001")
+        self.assertFalse(any("손절선" in m for m in r["msgs"]))
 
     def w(self):
         return {"name": "티엘비", "entry_price": 41700, "peak_price": None, "stage": 0, "qty": 30, "qty0": 30, "stop_alert": 35445}

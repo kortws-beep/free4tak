@@ -178,6 +178,7 @@ def regime_turn_msg(watches: dict, date: str, breadth: float, prices: dict, resu
 NUL_CUT = "1510"
           # ★ 11-20 널뛰기장 등록 종목 정리 시각(다음 거래일부터)
 STOP_ALERT_PCT = -15.0   # ★ 11-27 대장 손절선 기본값(평단 대비) — 새 등록 종목에 알림선으로 자동 설정
+STOP_ALERT_ON = False   # ★ 12-17 대장 "이제는 손절선 알림은 없애야 해 — 알림 폭탄 올 거니까"(키움 보유 전부 자동 등록, 깊은 종목 10개 포함) · 다시 켜려면 True
 DEEP_STOP_PCT = -10.0    # ★ 12-02 이미 손절선 아래에서 등록하면(깊은 이무기) 지금가 -10%에 알림선 — 등록하자마자 울리던 것(일진전기)
 
 
@@ -220,7 +221,7 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
     #   손절선(stop_alert, 원)을 처음 닿거나 깨면 하루 한 번 알림만(자동 매도 X, 판단은 대장)
     sa = w.get("stop_alert")
     today = datetime.date.today().isoformat()
-    if sa and price <= sa and w.get("stop_alert_day") != today:
+    if STOP_ALERT_ON and sa and price <= sa and w.get("stop_alert_day") != today:
         w["stop_alert_day"] = today
         out["changed"] = True
         ep = w.get("entry_price")

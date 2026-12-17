@@ -429,3 +429,5 @@ flowchart LR
 - ✅ 12-17 키움 자동 등록 5분 주기(`kiwoom_auto_register.due` — 08:00~20:00, `EVERY_MIN=5`), '없음' 로그는 KAR_TIMES(08·10·12·14시)에만 · 대장 '해제 종목' 명령으로 뺀 종목은 그날 제외(`_kar_skip_add`) · 해제는 기존 리나등록 추적(잔고 2번 연속 없음).
 
 - ✅ 12-17 오후 `kiwoom_auto_register.PCT_IN = None` — 키움 보유 전부 자동 등록(대장 '리나 목록 = 잔고'), 깊은 종목은 `stop_line` 지금가 -10% 알림선만.
+
+- ✅ 12-17 손절선 알림 끔(`STOP_ALERT_ON=False`, 대장 — 보유 전부 등록이라 알림 폭탄 방지). 등록 메시지엔 '손절선 알림 꺼짐'.

@@ -176,6 +176,8 @@ class KisBrokerTest(unittest.TestCase):
 class StopAlertOnce(unittest.TestCase):
     def test_stop_alert_marks_changed_once(self):
         # ★ 12-02 일진전기: 손절선 근처에서 매분 알림 — changed가 덮어써져 stop_alert_day 저장 안 되던 버그
+        old_on, A.STOP_ALERT_ON = A.STOP_ALERT_ON, True     # ★ 12-17 기본 꺼짐 — 켰을 때 동작 시험
+        self.addCleanup(setattr, A, "STOP_ALERT_ON", old_on)
         w = {"name": "일진전기", "entry_price": 75775.0, "qty": 80, "stage": 0, "peak_price": None, "stop_alert": 64409}
         r1 = A.handle("103590", w, 64300.0, "1145", "1202")
         self.assertEqual(len(r1["msgs"]), 1)

@@ -518,7 +518,7 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
                     f"⚡ {name}({code}) **단타** 등록 [{acct}] — 평단가 {buy_price:,.0f}원 · "
                     + (f"{qty}주\n" if qty else "⚠️ 수량 미입력 — 실제 매도 모드에서도 주문 안 나가(알림만)\n") +
                     f"   +{autosell.SCALP_TP:g}%({tp_px:,.0f}원) 찍으면 30% 익절 → 나머지 {autosell.trail_desc(watches[key])} [{md}]\n"
-                    f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note}. 해제는 `해제 {name} {ACCT_LETTER.get(account, 'D')}`"
+                    f"   손절은 대장이 직접 — {(f"⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note}" if autosell.STOP_ALERT_ON else "손절선 알림 꺼짐(12-17 대장)")}. 해제는 `해제 {name} {ACCT_LETTER.get(account, 'D')}`"
                     + ("\n   (스윙 계좌 종목은 sbot이 손 안 대고 리나가 관리)" if account == "swing" else ""))
                 return
             await send_safe_message(
@@ -527,7 +527,7 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
                 + (f" · {qty}주" if qty else " · ⚠️ 수량 미입력 — 실제 매도 모드에서도 주문 안 나가(알림만)") + "\n"
                 f"   +{autosell.START_PCT:.0f}% 찍으면 추적 → 고점 -{autosell.TRAIL1_PCT:.0f}%면 전량 매도, "
                 f"+{autosell.TP1_PCT:.0f}%에 30% 익절 → 이후 고점 -{autosell.TRAIL2_PCT:.0f}%면 나머지 매도 [{md}]\n"
-                f"   손절은 대장이 직접 — ⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note} · 바꾸기 `손절 {name} 가격`. "
+                f"   손절은 대장이 직접 — {(f"⚠️ 손절선 알림 {entry['stop_alert']:,.0f}원{_stop_note}" if autosell.STOP_ALERT_ON else "손절선 알림 꺼짐(12-17 대장)")} · 바꾸기 `손절 {name} 가격`. "
                 f"현재 등록: {len(watches)}종목(`등록현황`) — 해제는 `해제 {name} {ACCT_LETTER.get(account, 'K')}`"
                 + (f"\n   🎢 **널뛰기장** — 다음 거래일 {autosell.nul_cut()[:2]}:{autosell.nul_cut()[2:]}에 남은 물량 손익 상관없이 전부 정리(오버나잇 금지). "
                    f"프리장에서 무너지면 대장이 직접 최소 손절" if nul else "")
