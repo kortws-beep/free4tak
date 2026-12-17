@@ -1065,6 +1065,42 @@ def paste_page():
     return r
 
 
+@app.route("/meeting")
+def meeting_page():
+    """★ 12-17 대장·누리·아라 💬 삼자 회의실 — 대장 대시보드에만(손님 :5100엔 없음)"""
+    import meeting_room
+    import bot_overview
+    from flask import make_response
+    r = make_response(meeting_room.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/meeting")
+def api_meeting():
+    import meeting_room
+    try:
+        limit = int(request.args.get("limit", "30"))
+    except ValueError:
+        limit = 30
+    r = jsonify(meeting_room.read_room(limit=limit))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/meeting/post", methods=["POST"])
+def api_meeting_post():
+    import meeting_room
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    return jsonify(meeting_room.append_message(
+        who=str(data.get("who") or "대장"),
+        body=str(data.get("body") or ""),
+        to=str(data.get("to") or ""),
+    ))
+
+
 @app.route("/api/holdings_review", methods=["POST"])
 @app.route("/api/holdings_review/<act>", methods=["POST"])
 def api_holdings_review(act=None):
