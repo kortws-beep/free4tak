@@ -2,11 +2,13 @@
 kiwoom_care_view.py — 🛡️ KIWOOM CARE (리나 등록 + 보유 점검을 한 화면으로) (2026-12-17, 대장)
 ================================================================
 대장: "보유하고 리나 등록 종목을 합쳐서 'KIWOOM CARE'로 — 열 때 무조건 핀번호 방식, 2단 화면으로 재편하고 1페이지나 2페이지로 볼 수
-  있게. 내용들도 합쳐 두자."
-  · 열 때마다 PIN(브라우저에 저장 안 함) — 데이터는 서버가 PIN 맞을 때만 줌(/api/care). 버튼(매도·해제·⚡단타·정리)도 그 PIN으로.
-  · ① 실시간 관리(리나): 지금가·손익·추적 단계·매도선·🧭 리나 판정·⚡단타 체크·[전량 매도]/[해제만] + 평가 한 줄(누리·아라·의견 갈림)
-  · ② 평가·대응(보유 점검): 누리 판정 · 아라 판정·대응 플랜 · 근거(💎·🧲·증권사·재료) · [정리](메모) · 🧹 정리 기록
-  · 넓은 화면은 ①·② 나란히(2단), 폰은 위 탭으로 1페이지/2페이지.
+  있게. 내용들도 합쳐 두자." + 12-17 보충: "양쪽 종목이 같잖아 — 따로 떼지 말고 합쳐서. 한투에선 단타·등록 안 함(봇만 → 정확한 분석),
+  대장이 개입하는 건 키움만 → 리나 등록 = 키움 종목뿐."
+  · 종목 하나 = 카드 하나: 지금가·손익·추적 단계·매도선 + 누리 판정 + 아라 판정·대응 플랜 + 🧭 리나 판정 + 근거(접기)
+    + ⚡단타 체크 + [전량 매도]/[해제만]/[🧹 정리]
+  · 넓은 화면은 카드 2단(1~2페이지 스크롤), 폰은 1단. 위에 필터(의견 갈림·정리 쪽·들고 감·신용·⚡단타·매도선 근접)와 정렬.
+  · 열 때마다 PIN(브라우저에 저장 안 함) — 데이터는 서버가 PIN 맞을 때만 줌(/api/care). 버튼도 그 PIN으로.
+  · 키움 아닌 리나 등록(한투 봇 계좌 — 예: 데이봇 이무기 정리용)은 맨 아래 작은 칸으로 따로.
 뒷단 = lina_watch_view.build/act · holdings_review · 대장 대시보드에만(손님 :5100엔 없음).
 """
 
@@ -24,10 +26,8 @@ HTML = """<!DOCTYPE html>
  button{background:var(--b);color:#0b0d14;border:0;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:700;cursor:pointer}
  button.ghost{background:transparent;color:var(--sub);border:1px solid var(--bd);font-weight:400}button.red{background:var(--r);color:#fff}
  .top{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;margin:8px 0}.big{font-size:20px;font-weight:700}
- .tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1;background:var(--card);color:var(--sub);border:1px solid var(--bd);font-weight:400}
- .tabs button.on{color:var(--tx);border-color:var(--tx);font-weight:700}
- .cols{display:block}.pane h2{font-size:15px;margin:6px 0}
- @media (min-width:1100px){.tabs{display:none}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pane{display:block!important}}
+ .grid{display:block}@media (min-width:1000px){.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}}
+ .card.mini{opacity:.85}h2{font-size:14px}.evl{font-size:12px;color:var(--sub);line-height:1.6;margin:4px 0;padding-left:18px}
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
  .card.near{border-color:var(--y)}.card.split{border-color:var(--y)}
  .r1,.r2{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.r2{font-size:13px;color:var(--sub);margin-top:3px}
@@ -49,75 +49,71 @@ HTML = """<!DOCTYPE html>
  .msg{margin:8px 0;font-size:14px}.bad{color:var(--r)}
 </style></head><body>
 <h1>🛡️ KIWOOM CARE</h1>
-<div class="sub">대장 키움 보유·리나 등록 한 화면 — ① 실시간 관리(리나) · ② 평가·대응(누리+아라). 목적: 이무기 생산 줄이기 · 지금 이무기 대응. PIN은 열 때마다.</div>
+<div class="sub">대장 키움 보유 = 리나 등록 — 종목마다 한 카드에 실시간(리나) + 평가·대응(누리·아라). 목적: 이무기 생산 줄이기 · 지금 이무기 대응. PIN은 열 때마다.</div>
 <div id="gate" class="gate">🔒 대시보드 PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off" autofocus>
  <button id="go">들어가기</button><div class="msg" id="gm"></div></div>
 <div id="main" style="display:none">
  <div class="top"><span class="big" id="pnl"></span><span class="small" id="meta"></span></div>
- <div class="tabs"><button data-p="1" class="on">① 실시간 관리</button><button data-p="2">② 평가·대응</button></div>
- <div class="cols">
-  <div class="pane" id="p1"><h2>① 실시간 관리 <span class="small" id="at"></span></h2><div id="l1"></div></div>
-  <div class="pane" id="p2" style="display:none"><h2>② 평가·대응 <span class="small">누리 + 아라</span></h2>
-   <div class="chips" id="chips"></div><div id="l2"></div>
-   <details><summary>🧹 정리 기록</summary><div id="dl"></div></details></div>
- </div>
+ <div class="chips" id="chips"></div>
+ <div class="chips" id="sorts"></div>
+ <div class="grid" id="list"></div>
+ <div id="other"></div>
+ <details><summary>🧹 정리 기록</summary><div id="dl"></div></details>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
 const sp=(n,d=2)=>n==null?'-':(n>0?'+':'')+n.toFixed(d)+'%';
 const c=n=>n==null?'':(n>0?'up':n<0?'dn':'');
 const MODE={paper:'🧪 연습(주문 X)',live:'💰 실제 매도',off:'🔔 알림만'};
-let PIN='',D=null,F='all',timer=null;
+let PIN='',D=null,F='all',SO='near',CARDS=[],timer=null;
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return {ok:false,msg:'서버 연결 실패('+e+')'}}}
 function lock(m){PIN='';clearInterval(timer);$('main').style.display='none';$('gate').style.display='';$('gm').innerHTML='<span class="bad">'+esc(m||'PIN이 틀렸어요')+'</span>'}
 async function load(){const d=await post('api/care',{pin:PIN});if(!d.ok){lock(d.msg);return}D=d;$('gate').style.display='none';$('main').style.display='';render()}
 $('go').onclick=()=>{PIN=$('pin').value.trim();$('pin').value='';if(!PIN){$('gm').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
- $('gm').textContent='확인 중…';load().then(()=>{clearInterval(timer);timer=setInterval(()=>{if(PIN)load()},15000)})};
+ $('gm').textContent='확인 중…';load().then(()=>{clearInterval(timer);timer=setInterval(()=>{if(PIN&&!document.querySelector('details.ev[open]'))load()},15000)})};
 $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
- $('p1').style.display=b.dataset.p==='1'?'':'none';$('p2').style.display=b.dataset.p==='2'?'':'none'});
 function cls(t){t=t||'';return t.includes('정리')&&t.includes('반등')?'t-반등':t.includes('정리')?'t-정리':t.includes('재료')?'t-재료':'t-'+t}
 function side(t){t=t||'';return t.includes('정리')?-1:(t.includes('보유')||t.includes('본전권')||t.includes('재료'))?1:0}
-function goEval(code){document.querySelectorAll('.tabs button')[1].click();const el=document.getElementById('ev-'+code);if(el){el.scrollIntoView({behavior:'smooth'});el.style.outline='2px solid #facc15';setTimeout(()=>el.style.outline='',1500)}}
-function liveCard(x,i){
- const w=x.gap==null?0:Math.max(0,Math.min(100,100-x.gap*20)),rv=x.review;
- return `<div class="card ${x.near?'near':''}">
-  <div class="r1"><div><span class="nm">${esc(x.name)}</span><span class="tg">${esc(x.account)}</span>${rv&&rv.credit?'<span class="cr">신용</span>':''}</div><div class="rate ${c(x.rate)}">${sp(x.rate)}</div></div>
-  <div class="r2"><span>${f(x.price)}원 <span class="${c(x.chg)}">(오늘 ${sp(x.chg)})</span></span><span class="${c(x.pnl)}">${x.pnl==null?'수량 없음':(x.pnl>0?'+':'')+f(x.pnl)+'원'}</span></div>
-  <div class="r2"><span>평단 ${f(x.entry)} · ${x.qty||'-'}주</span><span>등록 ${esc(x.registered)}</span></div>
-  <div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${esc(x.status)}</div>
-  ${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}
-  ${rv?`<div class="ev1" onclick="goEval('${esc(x.code)}')">📋 누리 <span class="tag ${cls(rv.nuri_tag)}">${esc(rv.nuri_tag)}</span> 아라 ${rv.ara_tag?`<span class="tag ${cls(rv.ara_tag)}">${esc(rv.ara_tag)}</span>`:'-'}${rv.split?' <span class="split-badge">⚡ 의견 갈림</span>':''} <span class="small">→ 평가 보기</span></div>`:''}
-  ${x.style?`<div class="small" style="margin-top:6px">🧭 리나 판정: <b>${esc(x.style)}</b>${x.style_why?' — '+esc(x.style_why):''}</div>`:''}
-  <label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 2분이면 리나가 전량 손절</label>
-  <div class="btns"><button class="red" onclick="act(${i},'sell')">전량 매도</button><button class="ghost" onclick="act(${i},'release')">해제만</button></div></div>`}
-function evalCard(it){
- const e=it.evidence||{},ev=[],px=it.live||it.px,pct=it.avg&&px?(px/it.avg-1)*100:null,pnl=it.avg&&px?Math.round(it.qty*(px-it.avg)):null;
+function evid(e){const ev=[];e=e||{};
  if(e.grade)ev.push(`💎 ${esc(e.grade)} ${esc(e.flags||'')} · ① ${e.gap_op==null?'-':Math.round(e.gap_op)+'%'} · ② ${e.gap_srim==null?'-':Math.round(e.gap_srim)+'%'} · ③ ${e.gap_cons==null?'-':Math.round(e.gap_cons)+'%'}${e.cons_src?' ('+esc(e.cons_src)+')':''}${e.grp?' · '+esc(e.grp):''}`);
  if(e.agree)ev.push(esc(e.agree));(e.good||[]).slice(0,3).forEach(x=>ev.push('✅ '+esc(x)));(e.warn||[]).slice(0,3).forEach(x=>ev.push('⚠️ '+esc(x)));
- if(e.flow)ev.push(esc(e.flow));(e.feats||[]).slice(0,2).forEach(x=>ev.push('📰 '+esc(x[0].slice(5))+' '+esc(x[1])));
- return `<div class="card${it.split?' split':''}" id="ev-${esc(it.code)}">
-  <div class="r1"><div><span class="nm">${esc(it.name)}</span>${it.credit?'<span class="cr">신용</span>':''}${it.split?' <span class="split-badge">⚡ 의견 갈림</span>':''}</div>
-   <div class="rate ${c(pct)}">${pct==null?'-':sp(pct,1)} <span class="small">${pnl==null?'':(pnl>=0?'+':'')+f(pnl)+'원'}</span></div></div>
-  <div class="r2"><span>${f(it.qty)}주 · 평단 ${f(it.avg)} → ${f(px)}</span><span class="small">분석 ${esc(it.base_date)}</span></div>
-  <div class="row"><span class="who">누리</span><span class="tag ${cls(it.nuri_tag)}">${esc(it.nuri_tag)}</span>${esc(it.nuri)}</div>
-  <div class="row"><span class="who">아라</span>${it.ara_tag?`<span class="tag ${cls(it.ara_tag)}">${esc(it.ara_tag)}</span>`:''}${esc(it.ara||'-')}</div>
-  <details><summary>근거 보기</summary><ul class="ev">${ev.map(x=>'<li>'+x+'</li>').join('')}</ul></details>
-  <div class="btns"><button class="ghost" onclick="doneIt('${esc(it.code)}','${esc(it.name)}')">🧹 정리(평가 목록에서 빼기)</button></div></div>`}
+ if(e.flow)ev.push(esc(e.flow));(e.feats||[]).slice(0,2).forEach(x=>ev.push('📰 '+esc(x[0].slice(5))+' '+esc(x[1])));return ev}
+// 리나 줄(키움) + 평가 줄을 종목코드로 한 카드로
+function merge(){const rv={},out=[];D.review.forEach(r=>rv[r.code]=r);const seen={};
+ D.lina.rows.forEach((x,i)=>{if(x.account!=='키움')return;seen[x.code]=1;out.push({x,i,r:rv[x.code]||null})});
+ D.review.forEach(r=>{if(!seen[r.code])out.push({x:null,i:-1,r})});
+ out.forEach(o=>{const x=o.x,r=o.r;o.code=(x||r).code;o.name=(x||r).name;o.rate=x&&x.rate!=null?x.rate:(r&&r.avg&&r.px?(r.px/r.avg-1)*100:null);
+  o.split=!!(r&&r.split);o.cut=!!(r&&(side(r.nuri_tag)<0||side(r.ara_tag)<0));o.keep=!!(r&&side(r.nuri_tag)>0&&side(r.ara_tag)>0);
+  o.credit=!!(r&&r.credit);o.danta=!!(x&&x.danta);o.near=!!(x&&x.near)});return out}
+const FL=[['all','전체',o=>1],['split','⚡ 의견 갈림',o=>o.split],['cut','🔴 정리 쪽',o=>o.cut],['keep','🟢 둘 다 들고 감',o=>o.keep],['credit','신용',o=>o.credit],['danta','⚡단타 체크',o=>o.danta],['near','⚠️ 매도선 근접',o=>o.near]];
+const SL=[['near','근접·수익 순',(a,b)=>(b.near-a.near)||((b.rate??-999)-(a.rate??-999))],['low','손실 큰 순',(a,b)=>(a.rate??999)-(b.rate??999)],['name','이름순',(a,b)=>a.name.localeCompare(b.name,'ko')]];
+function card(o,k){const x=o.x,r=o.r;
+ const price=x?x.price:(r&&r.px),qty=x&&x.qty?x.qty:(r&&r.qty),avg=x?x.entry:(r&&r.avg);
+ const pnl=x&&x.pnl!=null?x.pnl:(qty&&avg&&price?qty*(price-avg):null);
+ const w=x&&x.gap!=null?Math.max(0,Math.min(100,100-x.gap*20)):0,ev=r?evid(r.evidence):[];
+ return `<div class="card${o.near?' near':o.split?' split':''}" id="c-${esc(o.code)}">
+  <div class="r1"><div><span class="nm">${esc(o.name)}</span>${o.credit?'<span class="cr">신용</span>':''}${o.split?' <span class="split-badge">⚡ 의견 갈림</span>':''}</div><div class="rate ${c(o.rate)}">${sp(o.rate)}</div></div>
+  <div class="r2"><span>${f(price)}원${x&&x.chg!=null?` <span class="${c(x.chg)}">(오늘 ${sp(x.chg)})</span>`:''}</span><span class="${c(pnl)}">${pnl==null?'-':(pnl>0?'+':'')+f(pnl)+'원'}</span></div>
+  <div class="r2"><span>평단 ${f(avg)} · ${qty||'-'}주</span><span>${x?'등록 '+esc(x.registered):'<span class="bad">리나 미등록</span>'}</span></div>
+  ${x?`<div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${esc(x.status)}</div>${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}`:''}
+  ${r?`<div class="row"><span class="who">누리</span><span class="tag ${cls(r.nuri_tag)}">${esc(r.nuri_tag)}</span>${esc(r.nuri)}</div>
+  <div class="row"><span class="who">아라</span>${r.ara_tag?`<span class="tag ${cls(r.ara_tag)}">${esc(r.ara_tag)}</span>`:''}${esc(r.ara||'-')}</div>`:'<div class="row small">평가 없음(새 종목 — 다음 분석 때 들어가요)</div>'}
+  ${x&&x.style?`<div class="row"><span class="who">리나</span>🧭 <b>${esc(x.style)}</b>${x.style_why?' — '+esc(x.style_why):''}</div>`:''}
+  ${ev.length?`<details class="ev"><summary>근거 보기${r?' · 분석 '+esc(r.base_date):''}</summary><ul class="evl">${ev.map(t=>'<li>'+t+'</li>').join('')}</ul></details>`:''}
+  ${x?`<label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${o.i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 2분이면 리나가 전량 손절</label>`:''}
+  <div class="btns">${x?`<button class="red" onclick="act(${o.i},'sell')">전량 매도</button><button class="ghost" onclick="act(${o.i},'release')">해제만</button>`:''}${r?`<button class="ghost" onclick="doneIt('${esc(o.code)}','${esc(o.name)}')">🧹 정리</button>`:''}</div></div>`}
 function render(){
- const S=D.lina.summary,R=D.lina.rows;
+ const S=D.lina.summary;CARDS=merge();
  $('pnl').innerHTML=`<span class="${c(S.pnl)}">${(S.pnl>0?'+':'')+f(S.pnl)}원 (${sp(S.rate)})</span>`;
- $('meta').textContent=`${S.count}종목 · ${MODE[S.mode]||S.mode}${S.near?' · ⚠️ 매도선 근접 '+S.near:''} · 평가 ${D.review.length}종목(의견 갈림 ${D.review.filter(x=>x.split).length})`;
- $('at').textContent=D.lina.at+' 기준 · 15초마다';
- $('l1').innerHTML=R.map(liveCard).join('')||'<div class="card">등록된 종목이 없어요</div>';
- const all=D.review,live={};R.forEach(x=>{if(x.price)live[x.code]=x.price});all.forEach(it=>{if(live[it.code])it.live=live[it.code]});
- const L=all.filter(it=>F==='all'||(F==='split'&&it.split)||(F==='cut'&&(side(it.nuri_tag)<0||side(it.ara_tag)<0))||(F==='keep'&&side(it.nuri_tag)>0&&side(it.ara_tag)>0)||(F==='credit'&&it.credit));
- L.sort((a,b)=>((a.live||a.px)/a.avg)-((b.live||b.px)/b.avg));
- const cnt=k=>all.filter(it=>k==='split'?it.split:k==='cut'?(side(it.nuri_tag)<0||side(it.ara_tag)<0):k==='keep'?(side(it.nuri_tag)>0&&side(it.ara_tag)>0):it.credit).length;
- $('chips').innerHTML=[['all','전체'],['split','⚡ 의견 갈림'],['cut','🔴 정리 쪽'],['keep','🟢 둘 다 들고 감'],['credit','신용']].map(([k,n])=>`<button class="${F===k?'on':''}" onclick="F='${k}';render()">${n} ${k==='all'?all.length:cnt(k)}</button>`).join('');
- $('l2').innerHTML=L.map(evalCard).join('')||'<div class="small">해당 종목 없음</div>';
+ $('meta').textContent=`${CARDS.length}종목 · ${MODE[S.mode]||S.mode} · ${D.lina.at} 기준 · 15초마다`;
+ $('chips').innerHTML=FL.map(([k,n,fn])=>`<button class="${F===k?'on':''}" onclick="F='${k}';render()">${n} ${CARDS.filter(fn).length}</button>`).join('');
+ $('sorts').innerHTML='<span class="small" style="align-self:center">정렬</span>'+SL.map(([k,n])=>`<button class="${SO===k?'on':''}" onclick="SO='${k}';render()">${n}</button>`).join('');
+ const fn=FL.find(a=>a[0]===F)[2],so=SL.find(a=>a[0]===SO)[2];
+ $('list').innerHTML=CARDS.filter(fn).sort(so).map(card).join('')||'<div class="small">해당 종목 없음</div>';
+ const O=D.lina.rows.map((x,i)=>[x,i]).filter(([x])=>x.account!=='키움');
+ $('other').innerHTML=O.length?'<h2 class="small" style="margin-top:14px">한투 봇 계좌 리나 등록(대장 개입 X — 정리용)</h2>'+O.map(([x,i])=>`<div class="card mini"><div class="r1"><div><span class="nm">${esc(x.name)}</span><span class="tg">${esc(x.account)}</span></div><div class="rate ${c(x.rate)}">${sp(x.rate)}</div></div><div class="r2"><span>${f(x.price)}원 · 평단 ${f(x.entry)} · ${x.qty||'-'}주</span><span class="${c(x.pnl)}">${x.pnl==null?'':(x.pnl>0?'+':'')+f(x.pnl)+'원'}</span></div><div class="st">${esc(x.status)}</div><div class="btns"><button class="red" onclick="act(${i},'sell')">전량 매도</button><button class="ghost" onclick="act(${i},'release')">해제만</button></div></div>`).join(''):'';
  const DN=D.done||[];
  $('dl').innerHTML=DN.length?'<table>'+DN.map(d=>`<tr><td><b>${esc(d.name)}</b><br><span class="small">${esc((d.done_at||'').replace('T',' ').slice(0,16))}</span></td><td>${esc(d.done_note||'')}<br><span class="small">누리 ${esc(d.nuri_tag)} · 아라 ${esc(d.ara_tag||'-')}</span></td><td><button class="ghost" onclick="undoIt('${esc(d.code)}')">되돌리기</button></td></tr>`).join('')+'</table>':'<div class="small">아직 없음</div>';
 }
@@ -129,7 +125,7 @@ async function danta(i,el){const x=D.lina.rows[i],on=el.checked;
  if(!confirm(on?`${x.name} ⚡단타 체크 — 평단 -8%${x.cut_line?'('+f(x.cut_line)+'원)':''} 아래로 2분 이어지면 리나가 전량 손절해요. 체크할까요?`:`${x.name} ⚡단타 해제 — 자동 손절을 끌까요?`)){el.checked=!on;return}
  const d=await post('api/lina/act',{key:x.key,action:on?'danta_on':'danta_off',pin:PIN});if(d.pin===false){lock();return}
  if(!d.ok)el.checked=!on;alert((d.ok?'✅ ':'⚠️ ')+d.msg);load()}
-async function doneIt(code,name){const note=prompt(name+' 정리 — 어떻게 정리했는지 메모(예: 5,000원 반등 때 상계 정리). 비워도 돼요.','');
+async function doneIt(code,name){const note=prompt(name+' 평가 정리 — 어떻게 정리했는지 메모(예: 5,000원 반등 때 상계 정리). 비워도 돼요.\\n(평가 칸만 빠지고 리나 등록은 그대로예요)','');
  if(note===null)return;const d=await post('api/holdings_review/done',{pin:PIN,code,note});if(!d.ok){alert(d.msg||'실패');return}load()}
 async function undoIt(code){if(!confirm('정리 기록을 되돌릴까요?'))return;const d=await post('api/holdings_review/undo',{pin:PIN,code});if(!d.ok){alert(d.msg||'실패');return}load()}
 </script></body></html>

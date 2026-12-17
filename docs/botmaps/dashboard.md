@@ -81,7 +81,7 @@ flowchart TB
 | 파일명 | 담당 경로 | 핵심 설명 |
 |---|---|---|
 | [dashboard.py](file:///home/free4tak/k-bot/stock_bot/interface/dashboard.py) | `/`, `/api/*`, 서버 엔트리포인트 | Flask 앱 기동(`:5000`), 메인 요약·리스크·보유 포지션·테마 TOP5 화면(5초 폴링), 손님 서버(`:5100`) 스레드 기동, `/api/anchor_live`·`/api/mk_cards`·`/api/lowpbr_live` 실시간 시세 캐시 총괄. |
-| [kiwoom_care_view.py](file:///home/free4tak/k-bot/stock_bot/interface/kiwoom_care_view.py) | `/care`, `POST /api/care` | ★ 12-17 🛡️ KIWOOM CARE — 리나 등록(실시간) + 보유 점검(누리·아라 평가) 한 화면, ①/② 탭(넓으면 2단), **PIN 열 때마다**(저장 X). 데이터는 `lina_watch_view.build()` + `holdings_review.items()`를 종목코드로 합침. 버튼은 `/api/lina/act`·`/api/holdings_review/*` 재사용. `/lina`·`/holdings`는 `/care`로 넘김. |
+| [kiwoom_care_view.py](file:///home/free4tak/k-bot/stock_bot/interface/kiwoom_care_view.py) | `/care`, `POST /api/care` | ★ 12-17 🛡️ KIWOOM CARE — 리나 등록(실시간) + 보유 점검(누리·아라 평가)을 종목당 카드 하나로(넓으면 카드 2단·폰 1단, 필터·정렬), **PIN 열 때마다**(저장 X). 데이터는 `lina_watch_view.build()` + `holdings_review.items()`를 종목코드로 합침. 버튼은 `/api/lina/act`·`/api/holdings_review/*` 재사용. `/lina`·`/holdings`는 `/care`로 넘김. |
 | [lina_watch_view.py](file:///home/free4tak/k-bot/stock_bot/interface/lina_watch_view.py) | (`/api/lina` PIN 필수), `/api/lina/act` | 리나 등록종목(`K/D/S`) 현황, 추적 단계(추적 전/추적 중/30% 익절 뒤), 다음 매도선까지 남은 %, 15초 시세 캐시, **`DASHBOARD_PIN` 검증 후 전량 시장가 매도/해제**. |
 | [picks_view.py](file:///home/free4tak/k-bot/stock_bot/interface/picks_view.py) | `/picks` | 7대 카드(`🏀 고무공`, `🔬 반도체`, `⚖️ 반작용`, `⚓ 미국 닻`, `💰 저PBR+김태성+5일등락`, `📺 유튜브 카드`, `🛡️ 방패`) 종합 화면(새로고침 기반). ★12-15 고무공·반도체·반작용 종목 줄 아래 **💎 딱지 + 📒 최근 특징주 한 줄**(누르면 3눈금·특징주 자세히, `fv_card.inject` — 손님 화면도 같음). |
 | [heatmap_view.py](file:///home/free4tak/k-bot/stock_bot/interface/heatmap_view.py) | `/map` | Squarified Treemap 섹터 전광판(30초 폴링). **12-11: finviz식 화면(빨강~회색~초록 부드러운 색, 굵은 큰 글씨, 진한 분야 머리줄).** 거래대금/시총/균등 크기, `AI 분야` vs 기타 구분선, `🟡 내 종목`, `👑 대장주`, `🇺🇸 미국 짝꿍`, `🛡️ 방패`, `🌦️ 날씨`, `?tv=1` 전광판 모드. |
@@ -269,5 +269,6 @@ flowchart TD
 
 - ✅ 12-17 📋 `/holdings` 보유 점검(`interface/holdings_view.py` + `intelligence/holdings_review.py` → `holdings_review.db:review`) · API `/api/holdings_review[/done|/undo]` POST, PIN 필수(매번 입력, localStorage X) · 지금 시세 `multi_price` · NAV '📋 보유' · 손님 :5100 없음(시험으로 확인).
 
+- ✅ 12-17 🛡️ KIWOOM CARE 종목당 카드 하나(리나 실시간 + 누리·아라 평가 합침), 넓으면 카드 2단·폰 1단, 필터·정렬, 키움 외(한투 봇 계좌) 리나 등록은 맨 아래 작은 칸.
 - ✅ 12-17 🛡️ **KIWOOM CARE** `/care`: 📋 리나 + 📋 보유 점검 합침(①실시간 관리·②평가·대응, 넓으면 2단·폰은 탭), PIN 열 때마다, `/lina`·`/holdings`는 넘김, `holdings_view.py` 삭제, NAV 한 칸.
 - ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.
