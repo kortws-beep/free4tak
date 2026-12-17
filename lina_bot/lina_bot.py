@@ -389,7 +389,7 @@ def _save_manual_watches(watches: dict):
     write_state(MANUAL_WATCH_STATE_FILE, watches)
 
 
-USER_FIELDS = ("danta_cut",)    # ★ 12-17 대시보드 리나 화면에서 대장이 켜고 끄는 칸 — 리나 루프 스냅샷이 덮어쓰지 않게
+USER_FIELDS = ("danta_cut", "style", "style_why")    # ★ 12-17 대장 체크·성향 판정 칸 — 리나 루프 스냅샷이 덮어쓰지 않게(파일 최신 값이 이김)
 
 
 def _save_manual_watch_updates(watches: dict, changed_codes: set):
@@ -541,8 +541,29 @@ async def _register_manual_watch(channel, code: str, buy_price: float = None,
                 + (f"\n   🎢 **널뛰기장** — 다음 거래일 {autosell.nul_cut()[:2]}:{autosell.nul_cut()[2:]}에 남은 물량 손익 상관없이 전부 정리(오버나잇 금지). "
                    f"프리장에서 무너지면 대장이 직접 최소 손절" if nul else "")
             )
+            if account == "kiwoom":
+                asyncio.create_task(_style_note(channel, key, code, name))   # ★ 12-17 성향 판정(⚡단타/🟢/🟡) — 등록은 안 늦게 뒤에서
         except Exception as e:
             await send_safe_message(channel, f"❌ 등록 오류: {e}")
+
+
+async def _style_note(channel, key: str, code: str, name: str):
+    """★ 12-17 대장 "종목분석을 통과시켜 단타 성향은 알려 줘 — 내 판단이 우선": 새 등록 종목을 💎·증권사·🧲·특징주로 판정해
+    추천만 알림(체크는 대장) + 리나 화면에 보이게 등록 항목에 style·style_why 저장."""
+    try:
+        import style_check
+        from kiwoom_api import KiwoomAPI
+        tok = await asyncio.to_thread(lambda: KiwoomAPI().get_token())
+        r = await asyncio.to_thread(style_check.classify, code, None, None, None, None, None, None, tok)
+        await send_safe_message(channel, style_check.message(name, code, r))
+
+        def _put(w):
+            if key in w:
+                w[key]["style"] = r["emoji"] + " " + r["verdict"].split(" — ")[0]
+                w[key]["style_why"] = " · ".join((r["danta"] + r["hold"])[:5])
+        _mutate_manual_watches(_put)
+    except Exception as e:
+        print(f"⚠️ [성향 판정] {code} 오류: {e}")
 
 
 async def _deregister_manual_watch(channel, code: str, sell_price: float = None):

@@ -51,6 +51,7 @@ def row(key: str, w: dict, q: dict) -> dict:
          "stage": stage, "status": "", "line": None, "gap": None, "near": False,
          "registered": (w.get("registered_at") or "")[5:16],
          "danta": bool(w.get("danta_cut")),                 # ★ 12-17 ⚡단타 체크 → 평단 -8% 자동 손절
+         "style": w.get("style") or "", "style_why": w.get("style_why") or "",   # ★ 12-17 리나 성향 판정(추천 — 대장 판단 우선)
          "cut_line": round(entry * (1 - A.DANTA_CUT_PCT / 100)) if entry else None}
     if entry <= 0 or price <= 0:
         r["status"] = "시세 없음"
@@ -301,6 +302,7 @@ async function load(){
      <span class="${c(x.pnl)}">${x.pnl==null?'수량 없음':(x.pnl>0?'+':'')+f(x.pnl)+'원'}</span></div>
     <div class="r2"><span>평단 ${f(x.entry)} · ${x.qty||'-'}주</span><span>등록 ${x.registered}</span></div>
     <div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${x.status}</div>
+    ${x.style?`<div class="small" style="margin-top:6px;color:#94a3b8">🧭 리나 판정: <b>${x.style}</b>${x.style_why?' — '+x.style_why:''}</div>`:''}
     <label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 2분이면 리나가 전량 손절</label>
     ${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}
     <div class="btns"><button class="sell" onclick="go(${i},'sell')">전량 매도</button>
