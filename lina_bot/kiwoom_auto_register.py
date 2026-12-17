@@ -15,6 +15,17 @@ import re
 import urllib.request
 
 PCT_IN = -10.0
+# ★ 12-17 대장 "리나가 5분에 1번씩 키움을 둘러보고 빠진 거 등록, 없어진 거 해제" — 등록도 5분마다(08:00~20:00, NXT 애프터까지)
+#   (해제는 원래 리나등록 추적이 3분마다 잔고에서 2번 연속 없으면 함)
+EVERY_MIN = 5
+WINDOW = ("0800", "2000")
+
+
+def due(hhmm: str, last: str, now_min: int, last_min: int) -> bool:
+    """5분 주기 판단 — 창(08:00~20:00) 안이고 지난번보다 EVERY_MIN분 이상 지났으면 True. last='' 이면 처음."""
+    if not (WINDOW[0] <= hhmm < WINDOW[1]):
+        return False
+    return not last or now_min - last_min >= EVERY_MIN
 # 대장이 빼라는 종목 코드 — 리나 규칙(+5% 30% 익절) 대신 대장이 직접 관리하는 종목
 EXCLUDE = {
     "456010",   # 아이씨티케이 — 12-04 대장 "양자는 계속 관심, 50%만 들어감 → 더 빠지면 50% 추가, 수익 크면 팔고 다음"

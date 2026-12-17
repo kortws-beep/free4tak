@@ -425,3 +425,5 @@ flowchart LR
 - ✅ 12-17 `_call_llm` 한도 바닥 `LLM_MIN_TOKENS=4000` + `stop_reason == max_tokens`면 로그·글 끝 잘림 표시 · 07시 아침 뉴스 8,000(그날 세이브 속보 6번에서 잘렸음).
 
 - ✅ 12-17 MTN 아침 요약 `kr_facts()` — 전 거래일 국장 사실표(three_month_leader_log.db market_index·market_investor, KRX 18:30)를 지시문에 넣어 숫자는 사실표 우선 · `name_fix.TYPOS`(대안항공→대한항공)·영어 약칭 KNOWN.
+
+- ✅ 12-17 키움 자동 등록 5분 주기(`kiwoom_auto_register.due` — 08:00~20:00, `EVERY_MIN=5`), '없음' 로그는 KAR_TIMES(08·10·12·14시)에만 · 대장 '해제 종목' 명령으로 뺀 종목은 그날 제외(`_kar_skip_add`) · 해제는 기존 리나등록 추적(잔고 2번 연속 없음).

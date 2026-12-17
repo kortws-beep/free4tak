@@ -2759,8 +2759,16 @@ async def before_us_anchor_alert_loop():
     await client.wait_until_ready()
 
 
-_kar_state = {"date": ""}
-KAR_TIMES = ("0800", "1000", "1200", "1400")   # ★ 12-04 키움 자동등록 시각(2시간마다)
+_kar_state = {"date": "", "last": "", "last_min": 0, "skip_date": "", "skip": set()}
+KAR_TIMES = ("0800", "1000", "1200", "1400")   # ★ 12-04 키움 자동등록 시각(2시간마다) — ★ 12-17부터는 5분마다(kiwoom_auto_register.due), 이 시각엔 '없음'도 로그
+
+
+def _kar_skip_add(code: str):
+    """★ 12-17 대장이 '해제 종목'으로 손수 뺀 종목은 그날 5분 자동 등록이 다시 넣지 않게(그날만)."""
+    today = datetime.datetime.now(KST).strftime("%Y-%m-%d")
+    if _kar_state["skip_date"] != today:
+        _kar_state["skip_date"], _kar_state["skip"] = today, set()
+    _kar_state["skip"].add(str(code).split("@")[0])
 
 
 @tasks.loop(minutes=1)
@@ -2772,16 +2780,16 @@ async def kiwoom_auto_register_loop():
     now = datetime.datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
     hhmm = now.strftime("%H%M")
-    # ★ 12-04 대장 "바쁘면 깜박할 수 있으니 2시간에 한 번" — 08:00 뒤 10:00·12:00·14:00에도(장중에 새로 산 종목)
-    due = [t for t in KAR_TIMES if hhmm >= t]
-    if not due:
+    import kiwoom_auto_register as kar
+    # ★ 12-04 2시간마다 → ★ 12-17 대장 "5분에 1번씩 둘러보고 빠진 거 등록"(08:00~20:00)
+    now_min = now.hour * 60 + now.minute
+    last = _kar_state["last"] if _kar_state["last"][:10] == today else ""
+    if not kar.due(hhmm, last, now_min, _kar_state["last_min"]):
         return
-    slot = today + " " + due[-1]
-    if _kar_state["date"] == slot:
-        return
-    _kar_state["date"] = slot
+    _kar_state["last"], _kar_state["last_min"] = now.strftime("%Y-%m-%d %H:%M"), now_min
+    loud = hhmm[:4] in KAR_TIMES or not last          # '없음' 로그는 2시간마다만(5분마다 찍으면 로그가 넘침)
+    due = [hhmm]
     try:
-        import kiwoom_auto_register as kar
         from kiwoom_api import KiwoomAPI
         holdings = await asyncio.to_thread(lambda: KiwoomAPI().holdings() or {})
         if not holdings:
@@ -2789,11 +2797,14 @@ async def kiwoom_auto_register_loop():
             return
         watches = _load_manual_watches()
         registered = {k for k in watches if "@" not in k}
-        picks = await asyncio.to_thread(kar.pick, holdings, registered)
-        channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+        skip = _kar_state["skip"] if _kar_state["skip_date"] == today else set()
+        picks = await asyncio.to_thread(kar.pick, holdings, registered, kar.price_now, kar.EXCLUDE | skip)
         if not picks:
-            print(f"🔎 [키움 자동등록] {today} -10% 안 미등록 종목 없음(보유 {len(holdings)}·등록 {len(registered)})")
+            if loud:
+                print(f"🔎 [키움 자동등록] {today} {hhmm} -10% 안 미등록 종목 없음(보유 {len(holdings)}·등록 {len(registered)}"
+                      + (f"·오늘 손수 해제 {len(skip)}" if skip else "") + ")")
             return
+        channel = await client.fetch_channel(REPORT_CHANNEL_ID)
         await send_safe_message(channel, f"🤖 **[키움 자동등록 {due[-1][:2]}:{due[-1][2:]}]** 평단 -10% 안으로 들어온 미등록 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙)\n"
                                 + "\n".join(f"   • {n}({c}) {q}주 · 평단 {a:,.0f} → {px:,.0f} ({pc:+.1f}%)" for c, n, a, q, px, pc in picks))
         for c, n, a, q, px, pc in picks:
@@ -4370,6 +4381,7 @@ async def on_message(message):
             except ValueError:
                 await send_safe_message(message.channel, f"⚠️ 매도가 '{parts[2]}' 인식 실패 — 숫자만 입력해줘(평단가 없이 해제 처리할게).")
         await _deregister_manual_watch(message.channel, code, sell_price)
+        _kar_skip_add(code)          # ★ 12-17 손수 해제한 종목은 오늘 5분 자동 등록이 다시 안 넣음
         return
 
     # ── 단타 등록 (★ 10-20 대장: "하락장 쉬는 날 남은 시드로 한 종목 — 작은 수익이라도 나면 팔기") ──
