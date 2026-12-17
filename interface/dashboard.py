@@ -1029,6 +1029,52 @@ def paste_page():
     return r
 
 
+@app.route("/holdings")
+def holdings_page():
+    """★ 12-17 대장 '📋 보유 점검' — 누리+아라 평가·정리 버튼, PIN 매번(데이터는 API가 PIN 맞을 때만). 손님 :5100엔 없음."""
+    import holdings_view
+    import bot_overview
+    from flask import make_response
+    r = make_response(holdings_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/holdings_review", methods=["POST"])
+@app.route("/api/holdings_review/<act>", methods=["POST"])
+def api_holdings_review(act=None):
+    """PIN 필수 — 목록(+지금 시세) · done(정리, 메모) · undo(되돌리기)."""
+    import holdings_review
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    try:
+        if act == "done":
+            return jsonify({"ok": holdings_review.done(str(data.get("code") or ""), str(data.get("note") or ""))})
+        if act == "undo":
+            return jsonify({"ok": holdings_review.undo(str(data.get("code") or ""))})
+        if act:
+            return jsonify({"ok": False, "msg": "없는 동작"})
+        its = holdings_review.items()
+        done = [d for d in holdings_review.items(include_done=True) if d.get("done_at")]
+        done.sort(key=lambda d: d["done_at"], reverse=True)
+        live_at = ""
+        try:                                              # 지금 시세(프리·애프터는 NXT, 없으면 KRX)
+            from kis_api import KisAPI
+            mk, _label = anchor_session(datetime.datetime.now().strftime("%H%M"))
+            q = multi_price(KisAPI.for_quotes(), [i["code"] for i in its], mk)
+            for i in its:
+                p = (q.get(i["code"]) or {}).get("price")
+                if p:
+                    i["live"] = p
+            live_at = datetime.datetime.now().strftime("%H:%M") if any(i.get("live") for i in its) else ""
+        except Exception:
+            pass
+        return jsonify({"ok": True, "items": its, "done": done, "live_at": live_at})
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)[:200]})
+
+
 @app.route("/api/paste/<kind>/<step>", methods=["POST"])
 def api_paste(kind, step):
     """특징주(features)·마감 리포트(close) — preview는 자르기만, save는 PIN 맞을 때만 저장."""
