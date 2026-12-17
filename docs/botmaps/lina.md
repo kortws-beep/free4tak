@@ -431,3 +431,5 @@ flowchart LR
 - ✅ 12-17 오후 `kiwoom_auto_register.PCT_IN = None` — 키움 보유 전부 자동 등록(대장 '리나 목록 = 잔고'), 깊은 종목은 `stop_line` 지금가 -10% 알림선만.
 
 - ✅ 12-17 손절선 알림 끔(`STOP_ALERT_ON=False`, 대장 — 보유 전부 등록이라 알림 폭탄 방지). 등록 메시지엔 '손절선 알림 꺼짐'.
+
+- ✅ 12-17 🧲 키움 통합 수급: `fair_value_loop` 20:10에 `kiwoom_flow.run_daily(broker_view.universe())`(ka10045 최근 10일 덮어쓰기 → `intelligence/kiwoom_flow.db:flow`) · 평가서(`stock_report.build`) 정보 줄 🧲(외국인·기관 연속·20일·60일 저점 뒤 누적·돌아선 날).

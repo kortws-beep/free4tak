@@ -80,6 +80,7 @@ CATALOG = [
     ("intelligence/broker_view.db", "estimate", "snap_date", 3, "한투 종목 추정실적 매일 찍기(12-15~)"),
     ("intelligence/broker_view.db", "opinion", "date", 10, "한투 증권사별 투자의견(12-15 1년치 채움)"),
     ("intelligence/fair_value.db", "fair_value_daily", "date", 3, "💎 적정주가 3눈금(12-15~, 거래일 06:30 리나)"),
+    ("intelligence/kiwoom_flow.db", "flow", "date", 3, "🧲 키움 통합(KRX+NXT) 기관·외국인 수급(12-17~, 1년치 채움, 거래일 20:10 리나)"),
     ("intelligence/money_weather.db", "intraday_weather", "date", None, "장중 날씨 판정 '걸렸을 것' 기록(12-15~, 관찰 — 안 걸린 날은 줄 없음)"),
     ("intelligence/money_weather.db", "midday_check", "date", 5, "2차 점검(11:50) 미국 야간선물·오전 흐름 기록"),
     ("intelligence/money_weather.db", "sector_board", "date", 5, "분야 날씨 기록(관찰)"),

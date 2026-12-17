@@ -87,5 +87,15 @@ def build(code: str, fv: dict = None, bv: dict = None, day: str = None) -> dict:
         agree = f"⚠️ 엇갈림 — 싸다: {'·'.join(ups)} / 비싸다: {'·'.join(dns)}"
     else:
         agree = "· 뚜렷한 쏠림 없음" if dirs else ""
+    # ── 🧲 수급 연속성(★ 12-17 대장 "3축에 이어 수급의 연속성도" · 김태성 "이익 증가 OR 기관·외국인 수급 연속성") ──
+    #   키움 통합(KRX+NXT) 기관·외국인 — ✅/⚠️ 판정은 안건 19 ⑤ 수급 검증 뒤, 지금은 정보로만
+    try:
+        import kiwoom_flow
+        shares = (fv.get("mkt_cap") * 1e8 / price) if fv.get("mkt_cap") and price else None
+        fl = kiwoom_flow.line(kiwoom_flow.stats(code, day, shares=shares))
+        if fl:
+            info.append(fl)
+    except Exception:
+        pass
     return {"good": good, "warn": warn, "info": info, "agree": agree,
             "bv": {k: v for k, v in bv.items() if k != "brokers"}, "brokers": (bv.get("brokers") or [])[:12]}

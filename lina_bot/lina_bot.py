@@ -2892,6 +2892,17 @@ async def fair_value_loop():
             _fv_state["eod"] = today
             n = await asyncio.to_thread(fair_value.eod_fill, today)
             print(f"💎 [적정주가] {today} 봇 매수 종목 보충 {n}개")
+        # ★ 12-17 대장 "자료는 키움에서 — 프리·애프터도 외국인·기관 움직임" → 키움 통합(KRX+NXT) 기관·외국인 수급(ka10045)
+        #   NXT 애프터(~20:00) 끝난 뒤 20:10에 최근 10일치 덮어쓰기 · 🧲 수급 연속성(평가서)의 재료
+        if _fv_state.get("kflow") != today and hhmm >= "2010":
+            _fv_state["kflow"] = today
+            try:
+                import kiwoom_flow
+                import broker_view
+                r = await asyncio.to_thread(kiwoom_flow.run_daily, broker_view.universe())
+                print(f"🧲 [키움 통합 수급] {today} {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']}")
+            except Exception as e:
+                print(f"⚠️ [키움 통합 수급] 오류: {e}")
     except Exception as e:
         print(f"⚠️ [적정주가] 오류: {e}")
 
