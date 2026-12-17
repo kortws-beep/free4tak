@@ -2805,10 +2805,10 @@ async def kiwoom_auto_register_loop():
                       + (f"·오늘 손수 해제 {len(skip)}" if skip else "") + ")")
             return
         channel = await client.fetch_channel(REPORT_CHANNEL_ID)
-        await send_safe_message(channel, f"🤖 **[키움 자동등록 {due[-1][:2]}:{due[-1][2:]}]** 평단 -10% 안으로 들어온 미등록 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙)\n"
+        await send_safe_message(channel, f"🤖 **[키움 자동등록 {due[-1][:2]}:{due[-1][2:]}]** 리나 목록에 없는 키움 보유 {len(picks)}종목 → 리나가 맡을게(전량·일반 규칙 · 깊은 종목은 지금가 -10%에 알림선만)\n"
                                 + "\n".join(f"   • {n}({c}) {q}주 · 평단 {a:,.0f} → {px:,.0f} ({pc:+.1f}%)" for c, n, a, q, px, pc in picks))
         for c, n, a, q, px, pc in picks:
-            await _register_manual_watch(channel, c, float(a), n, q, "kiwoom", src="자동등록-10%")
+            await _register_manual_watch(channel, c, float(a), n, q, "kiwoom", src="자동등록")
     except Exception as e:
         print(f"⚠️ [키움 자동등록] 오류: {e}")
 

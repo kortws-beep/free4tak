@@ -14,7 +14,8 @@ import json
 import re
 import urllib.request
 
-PCT_IN = -10.0
+PCT_IN = None     # ★ 12-17 대장 "가지고 있는 종목 전체를 등록하고 빠지면 빼라"(저녁 키움 이력도 자동으로 가져갈 거라 목록을 잔고와 똑같이)
+                  #   — 예전 -10.0(12-01 '깊은 이무기는 올라오면 속 아파')은 풂. 깊은 종목은 리나가 지금가 -10%에 알림선(알림만, manual_autosell.stop_line)
 # ★ 12-17 대장 "리나가 5분에 1번씩 키움을 둘러보고 빠진 거 등록, 없어진 거 해제" — 등록도 5분마다(08:00~20:00, NXT 애프터까지)
 #   (해제는 원래 리나등록 추적이 3분마다 잔고에서 2번 연속 없으면 함)
 EVERY_MIN = 5
@@ -45,7 +46,7 @@ def price_now(code: str) -> float:
 
 
 def pick(holdings: dict, registered: set, price=price_now, exclude: set = None) -> list:
-    """[(code, name, avg, qty, px, pct)] — 미등록 & 평단 대비 PCT_IN% 안(이익 포함)."""
+    """[(code, name, avg, qty, px, pct)] — 미등록 키움 보유 종목(★ 12-17부터 깊이 상관없이 전부, PCT_IN=None). ETF·제외 목록·0주는 뺌."""
     exclude = EXCLUDE if exclude is None else exclude
     out = []
     for code, h in holdings.items():
@@ -56,6 +57,6 @@ def pick(holdings: dict, registered: set, price=price_now, exclude: set = None) 
         if px <= 0:
             continue
         pct = (px / avg - 1) * 100
-        if pct >= PCT_IN:
+        if PCT_IN is None or pct >= PCT_IN:
             out.append((code, name, round(avg), qty, px, pct))
     return sorted(out, key=lambda x: -x[5])

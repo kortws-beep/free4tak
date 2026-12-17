@@ -14,8 +14,8 @@ class Pick(unittest.TestCase):
              "E": {"qty": 0, "avg": 100, "name": "마"}, "F": {"qty": 2, "avg": 100, "name": "바"}}
         px = {"A": 95, "B": 89, "C": 120, "D": 99, "E": 99, "F": 99}.get
         got = K.pick(H, registered={"F"}, price=px, exclude=set())
-        self.assertEqual([(g[0], g[1]) for g in got], [("C", "다"), ("A", "가")])   # 이익 먼저, B(-11%)·D(ETF)·E(0주)·F(등록됨) 빠짐
-        self.assertEqual([g[0] for g in K.pick(H, registered=set(), price=px, exclude={"C"})], ["F", "A"])
+        self.assertEqual([(g[0], g[1]) for g in got], [("C", "다"), ("A", "가"), ("B", "나")])   # ★ 12-17 깊어도(B -11%) 등록 · D(ETF)·E(0주)·F(등록됨) 빠짐
+        self.assertEqual([g[0] for g in K.pick(H, registered=set(), price=px, exclude={"C"})], ["F", "A", "B"])
 
 
 if __name__ == "__main__":
