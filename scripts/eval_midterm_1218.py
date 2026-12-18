@@ -1,5 +1,5 @@
 """12-18 평가 중간 숫자 — 안건13(행사 창) · ④특징주 · ⑤수급 · 안건6(저PBR). 읽기 전용."""
-import sqlite3, json, re
+import sqlite3, json, re, hashlib
 import pandas as pd
 import numpy as np
 B = '/home/free4tak/k-bot/stock_bot/'
@@ -91,11 +91,11 @@ for ev, day, grp in EV:
 E = pd.DataFrame(rows)
 E['xm2'] = E.am2 - E.ix
 P("진입 D-20 시가 기준 · 평균 수익(%) · 초과 = D-20→D-2 코스닥 대비")
-P("| 묶음 | n | →D-2 | →D-1 | →D+1 | →D+5 | 초과(D-2) | D-2 승률 |")
-P("|---|---|---|---|---|---|---|---|")
+P("| 묶음 | n | →D-2 | →D-1 | →D+1 | →D+5 | 초과(D-2) | D-2 승률 | D-2 중앙값 |")
+P("|---|---|---|---|---|---|---|---|---|")
 def line(df, lab):
     if df.empty: return
-    P(f"| {lab} | {len(df)} | {df.am2.mean():+.2f} | {df.am1.mean():+.2f} | {df.ap1.mean():+.2f} | {df.ap5.mean():+.2f} | {df.xm2.mean():+.2f} | {(df.am2>0).mean()*100:.0f}% |")
+    P(f"| {lab} | {len(df)} | {df.am2.mean():+.2f} | {df.am1.mean():+.2f} | {df.ap1.mean():+.2f} | {df.ap5.mean():+.2f} | {df.xm2.mean():+.2f} | {(df.am2>0).mean()*100:.0f}% | {df.am2.median():+.2f} |")
 line(E, '전체 10창')
 line(E[E.deep], '낙폭 -30%↓(고무공)')
 line(E[~E.deep], '덜 빠짐')
@@ -103,6 +103,10 @@ for ev in E.ev.unique():
     line(E[E.ev == ev], ev)
 j = E[E.ev.str.startswith('JPM') & ~E.cdmo]
 line(j, 'JPM 신약만(CDMO 뺌)')
+for ev in E.ev.unique():
+    a_, b_ = E[(E.ev == ev) & E.deep], E[(E.ev == ev) & ~E.deep]
+    if len(a_) and len(b_):
+        P(f"   같은 창 {ev}: 고무공 {len(a_)}개 {a_.am2.mean():+.1f}% vs 덜 빠짐 {len(b_)}개 {b_.am2.mean():+.1f}%")
 P(f"\nD-10 진입 비교: →D-2 {E.bm2.mean():+.2f}% · →D+1 {E.bp1.mean():+.2f}% · 낙폭↓ →D-2 {E[E.deep].bm2.mean():+.2f}%")
 P(f"셀온(D-2 청산 vs D+1 보유) 차이: 전체 {(E.am2-E.ap1).mean():+.2f}%p · 고무공 {(E[E.deep].am2-E[E.deep].ap1).mean():+.2f}%p")
 P("※ 생물보안법(12-14~18) 구간은 이 10창에 안 들어감 — 2027-01 JPM 때 따로.")
@@ -112,7 +116,9 @@ P("\n## ④ 특징주 — 재료 종류별(대장 수기 장부 manual_feature, 
 f = pd.read_sql("select date, name, code, pct, reason from manual_feature where date >= '2024-11-21'", ro('intelligence/news_ledger.db'))
 KIND = [('실적', r'실적|영업이익|흑자|매출'), ('수주·계약', r'수주|계약|공급'), ('임상·허가', r'임상|FDA|허가|승인|기술이전|L/O|라이선스'),
         ('정책·정부', r'정부|정책|법안|규제|국회|대통령|예산|지원'), ('M&A·지분', r'인수|합병|M&A|지분|최대주주|매각'),
-        ('신규상장', r'상장|공모|IPO'), ('주주환원', r'자사주|배당|소각'), ('테마·관련주', r'관련주|테마|수혜|기대감')]
+        ('신규상장', r'상장|공모|IPO'), ('주주환원', r'자사주|배당|소각'), ('테마·관련주', r'관련주|테마|수혜|기대감'),
+        ('신기술·채택', r'개발|출시|양산|특허|납품|검증|채택|선정'), ('투자·제휴', r'투자|증설|공장|합작|MOU|협력|제휴'),
+        ('리포트·목표가', r'목표가|리포트|증권|투자의견|저평가')]   # ★ 아라 검토: '기타' 흡수용 3종
 def kind(s):
     s = str(s or '')
     for k, rx in KIND:
@@ -126,7 +132,9 @@ for r in f.itertuples():
     x = fwd(nm, r.date) if nm else None
     if not x:
         continue
-    rows.append({'k': r.k, 'hot': (r.pct or 0) >= 15, 'r5': x[5][0], 'x5': x[5][1], 'r20': x[20][0], 'x20': x[20][1]})
+    p0 = px[nm]; ds0 = list(p0.date); i0 = ds0.index(r.date)
+    day_pct = (p0.c[i0] / p0.c[i0 - 1] - 1) * 100 if i0 > 0 and p0.c[i0 - 1] else 0   # ★ 아라 검토: 장부 pct 대신 일봉 등락률
+    rows.append({'k': r.k, 'hot': day_pct >= 15, 'r5': x[5][0], 'x5': x[5][1], 'r20': x[20][0], 'x20': x[20][1]})
 F = pd.DataFrame(rows)
 P("| 재료 | n | 5일 | 초과 5일 | 20일 | 초과 20일 | 5일 승률 |")
 P("|---|---|---|---|---|---|---|")
@@ -149,17 +157,17 @@ for code, g in fl.groupby('code'):
     for t in g.itertuples():
         fs = fs + 1 if (t.frgn or 0) > 0 else 0
         is_ = is_ + 1 if (t.inst or 0) > 0 else 0
-        tag = None
-        if fs == 3 and is_ >= 3: tag = '둘 다 3일'
-        elif fs == 3: tag = '외국인 3일'
-        elif is_ == 3: tag = '기관 3일'
-        elif fs == 5: tag = '외국인 5일'
-        if tag or hash((code, t.date)) % 20 == 0:
+        tags = [tg for tg, ok in (('둘 다 3일', fs == 3 and is_ >= 3), ('외국인 3일', fs == 3), ('기관 3일', is_ == 3), ('외국인 5일', fs == 5)) if ok]
+        pick = int(hashlib.md5(f"{code}{t.date}".encode()).hexdigest(), 16) % 20 == 0   # ★ 아라 검토: 재현 가능한 기준선(신호 날 포함 전체에서 5%)
+        if tags or pick:
             x = fwd(nm, t.date)
             if not x:
                 continue
-            rec = {'tag': tag, 'r5': x[5][0], 'x5': x[5][1], 'r20': x[20][0], 'x20': x[20][1]}
-            (rows if tag else base).append(rec)
+            rec = {'r5': x[5][0], 'x5': x[5][1], 'r20': x[20][0], 'x20': x[20][1]}
+            for tg in tags:                                                    # ★ 아라 검토: elif 대신 신호마다 따로
+                rows.append({**rec, 'tag': tg})
+            if pick:
+                base.append(rec)
 Q = pd.DataFrame(rows)
 P("| 신호 | n | 5일 | 초과 5일 | 20일 | 초과 20일 | 5일 승률 |")
 P("|---|---|---|---|---|---|---|")
