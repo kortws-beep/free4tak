@@ -48,6 +48,40 @@ class T(unittest.TestCase):
         self.assertEqual(len(starts), 4)                                       # 3개월씩 4구간
         self.assertEqual(starts[0], "20260915"); self.assertLess(starts[-1], "20260101")
 
+    def test_avg3_gap3_and_report_warning(self):
+        """★ 12-19 안건 19-0: 커버 3곳↑ 최근 3곳 평균(avg3) + 15%↑ 괴리 경고 / 3곳 미만 생략."""
+        import stock_report as SR
+        c = B._conn(self.db)
+        # 커버 2곳뿐인 종목: avg3·gap3 생략
+        c.executemany("INSERT INTO opinion VALUES (?,?,?,?,?,?,?,?)", [
+            ("2026-12-10", "000660", "키움", "BUY", "BUY", 200000, 180000, ""),
+            ("2026-11-10", "000660", "하나", "BUY", "BUY", 300000, 200000, ""),
+        ])
+        # 커버 4곳(삼성전자 사례): 180일 평균 415,000 vs 최근 3곳 평균 323,333 (-22.1% → 하향 경고!)
+        c.executemany("INSERT INTO opinion VALUES (?,?,?,?,?,?,?,?)", [
+            ("2026-12-14", "005930", "키움", "BUY", "BUY", 270000, 175000, ""),
+            ("2026-11-24", "005930", "다올", "BUY", "BUY", 300000, 180000, ""),
+            ("2026-11-12", "005930", "하나", "BUY", "BUY", 400000, 190000, ""),
+            ("2026-09-20", "005930", "유안타", "BUY", "BUY", 690000, 210000, ""),
+        ])
+        c.commit()
+        c.close()
+
+        s2 = B.summary("000660", day="2026-12-19", db=self.db)
+        self.assertEqual(s2["n"], 2)
+        self.assertNotIn("avg3", s2)
+        self.assertNotIn("gap3", s2)
+
+        s4 = B.summary("005930", day="2026-12-19", db=self.db)
+        self.assertEqual(s4["n"], 4)
+        self.assertEqual(s4["avg"], 415000)
+        self.assertEqual(s4["avg3"], 323333)
+        self.assertLessEqual(s4["gap3"], -15.0)
+
+        rep = SR.build("005930", fv={"price": 175000}, bv=s4, day="2026-12-19")
+        self.assertTrue(any("최근 3곳 평균 323,333원" in x for x in rep["good"] + rep["info"] + rep["warn"]))
+        self.assertTrue(any("목표가 하향 중" in x for x in rep["warn"]))
+
 
 if __name__ == "__main__":
     unittest.main()

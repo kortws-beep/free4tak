@@ -38,6 +38,7 @@ LINA_BOT_DIR = os.path.join(_STOCK_BOT, "lina_bot")
 THEME_DB     = os.path.join(LINA_BOT_DIR, "kr_theme_finance.db")
 MOMENTUM_DB  = os.path.join(_STOCK_BOT, "intelligence", "ai_momentum_picks.db")
 YOUTUBE_DB   = os.path.join(_STOCK_BOT, "intelligence", "youtube_picks.db")
+MK_CARDS_DB  = os.path.join(_STOCK_BOT, "intelligence", "mk_cards.db")
 
 
 # ============================================================
@@ -61,7 +62,9 @@ SLOT_LABEL = {
 
 CANDIDATE_CAP_PER_SLOT = 3       # 슬롯당 후보 상위 N개만 유지
 
-# 유튜브 관심종목 필터 — sbo2.py 2026-09-25 기준값 그대로
+# 유튜브 관심종목 필터 — ★ 12-19 안건 2: 화면 카드(mk_cards.db) 전환, 폴백 시 예전 받아쓰기 기준 사용
+YT_CARD_DAYS         = 10        # 최근 10방송일
+YT_CARD_MIN_COUNT    = 3         # 3회 이상 또는 두 방송 교차
 YT_MENTION_DAYS      = 21
 YT_MENTION_MIN_COUNT = 2
 YT_MAX_RISE_PCT      = 0.15
@@ -283,20 +286,107 @@ def calc_overlap_boost(name: str, code: str, curr_price: float,
 
 
 # ============================================================
-# 유튜브 관심종목
+# 유튜브 관심종목 (★ 2026-12-19 안건 2: 화면 추천 카드 우선 + 받아쓰기 폴백)
 # ============================================================
-def get_youtube_watchlist_names() -> set:
-    """유튜브 라이브 모니터(intelligence/youtube_picks.db)가 잡은 추천종목 중
-    최근 YT_MENTION_DAYS일 내 YT_MENTION_MIN_COUNT회 이상 언급된 종목만,
-    최초 언급일 종가 대비 현재 종가가 YT_MAX_RISE_PCT 이상 오른 건
-    제외하고 반환."""
-    now = time.time()
-    if now - _YT_WATCHLIST_CACHE["ts"] < WATCHLIST_REFRESH_SEC:
-        return _YT_WATCHLIST_CACHE["names"]
+def _norm_card_stock(raw_name: str) -> str:
+    """카드 종목명에서 끝 괄호 코드('(0009K0)') 등을 떼어 순수 종목명으로."""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", str(raw_name or "")).strip()
 
+
+def _filter_youtube_rise(qualifying: dict, theme_db: str) -> set:
+    """최초 언급일 종가 대비 YT_MAX_RISE_PCT(15%) 이상 이미 오른 종목 제외."""
+    names = set()
+    if not qualifying:
+        return names
+    fconn = sqlite3.connect(theme_db, timeout=5)
+    try:
+        has_daily = fconn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='kr_stock_daily_data'"
+        ).fetchone() is not None
+        for name, first_date in qualifying.items():
+            if has_daily:
+                base_row = fconn.execute(
+                    "SELECT close_price FROM kr_stock_daily_data WHERE stock_name=? AND date=?",
+                    (name, first_date)).fetchone()
+                latest_row = fconn.execute(
+                    "SELECT close_price FROM kr_stock_daily_data WHERE stock_name=? ORDER BY date DESC LIMIT 1",
+                    (name,)).fetchone()
+                if base_row and base_row[0] and latest_row and latest_row[0]:
+                    base_price, latest_price = base_row[0], latest_row[0]
+                    if latest_price >= base_price * (1 + YT_MAX_RISE_PCT):
+                        print(f"   ⏭️ [candidate_pool-유튜브] {name} 제외 — 추천일({first_date}) 종가 대비 "
+                              f"{(latest_price/base_price-1)*100:+.1f}%")
+                        continue
+            names.add(name)
+    finally:
+        fconn.close()
+    return names
+
+
+def _get_youtube_card_names(cards_db: str, theme_db: str) -> tuple:
+    """intelligence/mk_cards.db의 kind='추천' 최근 YT_CARD_DAYS(10)방송일 중
+    3회 이상 또는 두 방송 교차 추천 & kr_stock_master 상장 종목만 반환.
+    → (names: set, ok: bool) — DB 없거나 비었거나 오류면 (set(), False)."""
+    if not cards_db or not os.path.exists(cards_db):
+        return set(), False
+    try:
+        conn = sqlite3.connect(f"file:{cards_db}?mode=ro", uri=True, timeout=5)
+        days = [r[0] for r in conn.execute(
+            "SELECT DISTINCT date FROM cards WHERE kind='추천' ORDER BY date DESC LIMIT ?",
+            (YT_CARD_DAYS,)
+        ).fetchall() if r[0]]
+        if not days:
+            conn.close()
+            return set(), False
+        ph = ",".join("?" * len(days))
+        rows = conn.execute(
+            f"SELECT stock, date, channel FROM cards WHERE kind='추천' AND date IN ({ph}) ORDER BY date",
+            days
+        ).fetchall()
+        conn.close()
+    except Exception as e:
+        print(f"⚠️ [candidate_pool] 화면카드 DB 조회 오류: {e}")
+        return set(), False
+
+    if not rows:
+        return set(), False
+
+    # 상장 종목 마스터(kr_stock_master) 확인 — 비상장·자산운용 등 제외
+    listed = set()
+    try:
+        mconn = sqlite3.connect(f"file:{theme_db}?mode=ro", uri=True, timeout=5)
+        listed = {r[0].strip() for r in mconn.execute(
+            "SELECT name FROM kr_stock_master WHERE code IS NOT NULL AND code != '' AND name IS NOT NULL"
+        ).fetchall() if r[0]}
+        mconn.close()
+    except Exception as e:
+        print(f"⚠️ [candidate_pool] 종목 마스터 조회 오류: {e}")
+        return set(), False
+
+    stats = {}
+    for stock, dt, ch in rows:
+        nm = _norm_card_stock(stock)
+        if not nm or nm not in listed:
+            continue
+        st = stats.setdefault(nm, {"cnt": 0, "channels": set(), "first_date": dt})
+        st["cnt"] += 1
+        if ch:
+            st["channels"].add(ch)
+        if dt and dt < st["first_date"]:
+            st["first_date"] = dt
+
+    qualifying = {
+        nm: st["first_date"] for nm, st in stats.items()
+        if st["cnt"] >= YT_CARD_MIN_COUNT or len(st["channels"]) >= 2
+    }
+    return _filter_youtube_rise(qualifying, theme_db), True
+
+
+def _get_youtube_transcript_names(youtube_db: str, theme_db: str) -> set:
+    """예전 받아쓰기(intelligence/youtube_picks.db) 조회 — 화면카드 DB 없을 때 폴백."""
     names = set()
     try:
-        conn = sqlite3.connect(YOUTUBE_DB, timeout=5)
+        conn = sqlite3.connect(youtube_db, timeout=5)
         conn.execute("PRAGMA query_only = ON")
         rows = conn.execute(f"""
             SELECT stock_name, pick_date, channel, COALESCE(expert, '') FROM youtube_picks
@@ -316,7 +406,7 @@ def get_youtube_watchlist_names() -> set:
                       if len(dates) >= YT_MENTION_MIN_COUNT}
 
         if qualifying:
-            fconn = sqlite3.connect(THEME_DB, timeout=5)
+            fconn = sqlite3.connect(theme_db, timeout=5)
             for name, first_date in qualifying.items():
                 base_row = fconn.execute(
                     "SELECT close_price FROM kr_stock_daily_data WHERE stock_name=? AND date=?",
@@ -334,13 +424,45 @@ def get_youtube_watchlist_names() -> set:
                 names.add(name)
             fconn.close()
         if names:
-            print(f"   📺 유튜브 관심종목: {len(names)}종목")
+            print(f"   📺 유튜브 관심종목(받아쓰기 폴백): {len(names)}종목")
     except Exception as e:
         print(f"⚠️ [candidate_pool] 유튜브 관심종목 조회 오류: {e}")
-
-    _YT_WATCHLIST_CACHE["names"] = names
-    _YT_WATCHLIST_CACHE["ts"]    = now
     return names
+
+
+def get_youtube_watchlist_names(cards_db: str = None, youtube_db: str = None,
+                                theme_db: str = None, use_cache: bool = True) -> set:
+    """★ 2026-12-19 안건 2: 유튜브 화면 추천 카드(mk_cards.db) 우선 사용.
+    카드 DB가 없거나 비어 있으면 로그를 남기고 예전 받아쓰기(youtube_picks.db)로 자동 폴백."""
+    now = time.time()
+    if use_cache and cards_db is None and youtube_db is None and theme_db is None:
+        if now - _YT_WATCHLIST_CACHE["ts"] < WATCHLIST_REFRESH_SEC:
+            return _YT_WATCHLIST_CACHE["names"]
+
+    cdb = cards_db or MK_CARDS_DB
+    ydb = youtube_db or YOUTUBE_DB
+    tdb = theme_db or THEME_DB
+
+    names, ok = _get_youtube_card_names(cdb, tdb)
+    if ok:
+        src = "카드"
+        if names:
+            print(f"   📺 유튜브 화면카드 관심종목: {len(names)}종목")
+    else:
+        print("⚠️ [candidate_pool] 화면카드 DB 없음/비어 있음 → 예전 받아쓰기(youtube_picks)로 폴백")
+        names = _get_youtube_transcript_names(ydb, tdb)
+        src = "받아쓰기"
+
+    if use_cache and cards_db is None and youtube_db is None and theme_db is None:
+        _YT_WATCHLIST_CACHE["names"] = names
+        _YT_WATCHLIST_CACHE["ts"]    = now
+    _YT_WATCHLIST_CACHE["src"] = src
+    return names
+
+
+def get_youtube_source_tag() -> str:
+    """현재 유튜브 후보 출처('카드' 또는 '받아쓰기') 반환."""
+    return _YT_WATCHLIST_CACHE.get("src", "카드")
 
 
 # ============================================================
@@ -604,6 +726,8 @@ def refresh_youtube_candidates(candidates: list, positions: dict, max_positions:
                       if get_stock_code(n) not in held_codes and n not in held_names}
 
     youtube_list = []
+    yt_src = get_youtube_source_tag()
+    yt_prefix = "유튜브카드" if yt_src == "카드" else "유튜브관심"
     if youtube_names:
         conn = sqlite3.connect(THEME_DB, timeout=5)
         for name in youtube_names:
@@ -616,7 +740,8 @@ def refresh_youtube_candidates(candidates: list, positions: dict, max_positions:
                     "rr": round((wl["tgt_price"] - wl["curr_price"]) /
                                 (wl["curr_price"] - wl["stop_price"]), 1)
                         if wl["curr_price"] > wl["stop_price"] else 0,
-                    "themes": [f"유튜브관심:{wl['pattern']}"],
+                    "themes": [f"{yt_prefix}:{wl['pattern']}"],
+                    "yt_src": yt_src,
                 })
         conn.close()
     youtube_list.sort(key=lambda x: x["score"], reverse=True)

@@ -30,9 +30,16 @@ def build(code: str, fv: dict = None, bv: dict = None, day: str = None) -> dict:
                                        f"의견 없음 {bv.get('unrated', 0)}" if bv.get("unrated") else "") if x)
         (good if n >= 3 and bv.get("buy", 0) >= n * 0.7 else info).append(f"증권사 {n}곳이 봄(최근 6개월) — {dist}")
         g = _pct(bv.get("avg"), price)
+        avg3, gap3 = bv.get("avg3"), bv.get("gap3")
         if g is not None:
             t = f"최근 목표가 평균 {bv['avg']:,}원({g:+.0f}%, {bv['lo']:,}~{bv['hi']:,})"
+            if avg3:
+                t += f" · 최근 3곳 평균 {avg3:,}원"
             (good if g >= 20 else (warn if g <= 5 else info)).append(t)
+        if avg3 and gap3 is not None and gap3 <= -15:
+            warn.append(f"⚠️ 목표가 하향 중 — 최근 3곳 평균({avg3:,}원)이 180일 평균보다 {gap3:+.0f}% 낮음(옛 눈높이 섞임)")
+        elif avg3 and gap3 is not None and gap3 >= 15:
+            info.append(f"📈 최근 목표가 빠르게 상향 중 — 최근 3곳 평균({avg3:,}원)이 180일 평균보다 {gap3:+.0f}% 높음")
         if bv.get("crowded"):
             warn.append(f"한 달 새 목표가 상향 {bv['up30']}곳 몰림(그 전 달에도) — 이미 늦었을 수 있음(1차 검증: 이런 때 20일 뒤 평균 -9%)")
         elif bv.get("dn30", 0) >= 2:

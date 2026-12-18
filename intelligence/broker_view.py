@@ -254,4 +254,9 @@ def summary(code: str, day: str = None, db: str = None) -> dict:
                brokers=sorted(([b, v[0], v[1], v[2]] for b, v in w180.items()), key=lambda x: x[1], reverse=True))
     # ★ 12-15 1차 검증: 30일 안 2곳↑ 상향 + 그 전 달에도 상향 몰림 = '상향 끝물'(이후 20일 평균 -9%) → '이미 늦었을 수 있음'
     out["crowded"] = out["up30"] >= 2 and out["dn30"] == 0 and out["up_prev"] >= 2
+    # ★ 12-19 안건 19-0: 커버 3곳↑이면 최근 3곳 평균(avg3)과 180일 평균 대비 괴리(gap3, %) 추가
+    if len(out["brokers"]) >= 3 and out["avg"]:
+        avg3 = round(sum(b[3] for b in out["brokers"][:3]) / 3)
+        out["avg3"] = avg3
+        out["gap3"] = round((avg3 / out["avg"] - 1) * 100, 1)
     return out
