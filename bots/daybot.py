@@ -871,6 +871,9 @@ class DayBot:
         elif defend:
             main_free = 0                                  # 보통·상승장의 방어: 반작용(대칭점)만
         if main_free <= 0 and ctr_free <= 0:
+            self._swing_heartbeat(
+                f"스윙 대기 — 빈 슬롯 없음(보유 {len(self.positions)}/{MAX_POSITIONS}, 날씨 {'방어' if defend else '정상'})"
+            )
             return
         # ★ 12-08 아라 지도 검토 B-1·대장 (가): 하락장(<35%)은 날씨로 금액을 정하는데 약한 장(35~50%)만 국면으로 절반이라
         #   더 나쁜 장에서 두 배로 사지는 역전이 있었음 → 국면 무관 '깊이는 날씨로'(방어 → 절반, 보통·공격 → 한 슬롯 다)
@@ -882,6 +885,7 @@ class DayBot:
             except Exception:
                 pass
         main, ctr = swing_pick.candidates(picks, breadth)
+        total_bought = 0
         for lst, free in ((ctr, ctr_free), (main, main_free)):
             bought = 0
             for code, name, src in lst:
@@ -917,11 +921,16 @@ class DayBot:
                                 self.positions[code]["swing_release"] = True
                     held.add(code)
                     bought += 1
+                    total_bought += 1
                     self._notify(f"🔁 [daybot] 스윙 매수 {name}({code}) — {swing_pick.SRC_LABEL[src]} 후보"
                                  + (" (날씨 해제 뒤 1시간 창)" if rel else "") + " · "
                                  f"+{swing_pick.START_PCT:g}% 추적 → +{swing_pick.TP1_PCT:g}% 30% 익절 → 고점 -{swing_pick.TRAIL1_PCT:g}/-{swing_pick.TRAIL2_PCT:g}% · "
                                  f"손절 -{swing_pick.STOP_PCT:g}% · 최대 {swing_pick.HOLD_DAYS}거래일", critical=True)
                     # ★ 12-08 아라 B-10: 하락장 반작용 1종목 산 직후 return이라 주 슬롯이 1분 늦었음 → 이 목록만 끝내고 다음 목록으로
+        if total_bought == 0:
+            self._swing_heartbeat(
+                f"스윙 대기 — 빈 슬롯 주{main_free}·반작용{ctr_free}, 매수 가능 후보 없음(시도 {len(sw['tried'])}종목)"
+            )
 
     def _check_dip_exit(self, code: str, pos: dict, entry: float, rate: float, current: float):
         """음봉 엔진 매도(dip_leader.TP_PCT/TP_RATIO/TRAIL_PCT/STOP_PCT/HOLD_DAYS)."""
@@ -980,6 +989,13 @@ class DayBot:
         """전날 국면이 하락장 기준 미만이면 True — 국면을 못 구했거나 기준 0(끔)이면 막지 않음."""
         return PAUSE_BELOW_PCT > 0 and breadth is not None and breadth < PAUSE_BELOW_PCT
 
+    def _swing_heartbeat(self, msg: str):
+        """★ 12-18 대장(아라): 스윙 대기 중 로그가 완전히 조용해 멈춘 것처럼 보이는 문제 — 사유 바뀌거나 10분마다 1줄."""
+        now_ts = time.time()
+        if getattr(self, "_sw_hb_msg", "") != msg or now_ts - getattr(self, "_sw_hb_ts", 0) >= 600:
+            self._sw_hb_msg, self._sw_hb_ts = msg, now_ts
+            print(f"💓 [daybot] {msg}")
+
     def _pace_block(self) -> str:
         """★ 12-15 대장·아라 — 아침 방어·쉼을 대장이 해제한 날은 나눠 사기(자동 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반).
         → 지금 못 사면 이유('해제 뒤 …'), 살 수 있으면 ''. 확인 오류는 막지 않음."""
@@ -989,9 +1005,13 @@ class DayBot:
             if not weather_control.paced_day(st):
                 return ""
             ok, why = weather_control.pace_check(st, now_hms()[:5].replace(":", ""), MAX_POSITIONS - len(self.positions))
-            if not ok and getattr(self, "_pace_note", "") != why:
-                self._pace_note = why
+            now_ts = time.time()
+            if not ok and (getattr(self, "_pace_note", "") != why or now_ts - getattr(self, "_pace_note_ts", 0) >= 600):
+                self._pace_note, self._pace_note_ts = why, now_ts
                 print(f"🪜 [daybot] {why}")
+            elif ok and getattr(self, "_pace_note", ""):
+                self._pace_note = ""
+                print("✅ [daybot] 나눠 사기 대기 해제 — 매수 재개")
             return "" if ok else why
         except Exception as e:
             print(f"⚠️ [daybot] 나눠 사기 확인 오류(막지 않음): {e}")
