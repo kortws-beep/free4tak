@@ -388,3 +388,4 @@ flowchart TD
    - `deploy/systemd/yeongam9-daybot.service`(정본)와 루트 `yeongam9-daybot.service`(사본)의 섹션 위치가 다르고, `deploy/crontab.txt`는 11-06 스냅샷이라 12-08 신설된 `deploy/heartbeat.sh`가 아직 문서엔 없어요.
 
 - ✅ 12-16 **매수 금지 종목** `core/never_buy.py`(유한양행, 대장)를 `_do_buy_locked` 직전에 확인 → `_buy_fail('매수 금지 종목')`.
+- ✅ 12-18 로그: `_swing_heartbeat`(스윙 대기 사유 10분마다 💓) · `_pace_block` 10분 재출력·해제 알림(아라 6de1e8b, 매매 로직 변경 X).
