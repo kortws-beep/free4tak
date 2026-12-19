@@ -29,7 +29,7 @@ class T(unittest.TestCase):
         def us():
             return {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()}
         w = U.Watch(db, fetch_us=us, fetch_k=lambda: {"069500": (10000.0, "")},
-                    mw_db=os.path.join(os.path.dirname(db), "mw.db"), state_now=lambda: "보통")
+                    mw_db=os.path.join(os.path.dirname(db), "mw.db"), state_now=lambda: "보통", live=False)
         self.now = datetime.datetime(2026, 12, 7, 9, 1)          # ★ 12-15 09:00은 개장 전 값이라 기준에서 뺌 → 09:01부터
         self.assertEqual(w.tick(self.now), [])                               # 기준점
         px.update(QQQ=98.8, **{"NQ=F": 98.9})
@@ -61,8 +61,9 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(U.ret_from_high(c, "069500", "2026-12-14", 79665), (79665 / 80745 - 1) * 100)
 
     def test_brake_hits(self):
-        self.assertIn(("A", "방어"), U.brake_hits(kr=-1.3))
-        self.assertIn(("A", "쉼"), U.brake_hits(kr=-2.1))
+        self.assertIn(("A", "방어"), U.brake_hits(kr=-2.1))                     # ★ 12-19 안건 17: 방어 -2.0 / 쉼 -3.0
+        self.assertNotIn(("A", "방어"), U.brake_hits(kr=-1.3))                  # 예전 -1.2는 이제 안 걸림
+        self.assertIn(("A", "쉼"), U.brake_hits(kr=-3.1))
         self.assertEqual(U.brake_hits(qqq=-1.0, nq=-0.1), [])                 # 선물이 확인 안 해 줌
         self.assertIn(("B", "방어"), U.brake_hits(qqq=-1.0, nq=-0.5))
         self.assertIn(("B", "방어"), U.brake_hits(nq=-0.9))                    # QQQ 없으면 선물로
@@ -76,9 +77,9 @@ class T(unittest.TestCase):
         def k():
             return {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()}
         w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {}, fetch_k=k, mw_db=os.path.join(d, "mw.db"),
-                    state_now=lambda: "보통(대장 해제)")
+                    state_now=lambda: "보통(대장 해제)", live=False)
         out = []
-        for m, p in ((30, 100.0), (31, 98.7), (32, 98.7), (33, 98.6), (34, 98.6)):
+        for m, p in ((30, 100.0), (31, 97.9), (32, 97.9), (33, 97.8), (34, 97.8)):   # ★ 12-19 A 기준 -2.0(안건 17)
             px["069500"] = p
             self.now = datetime.datetime(2026, 12, 14, 10, m)
             out.append([x for x in w.tick(self.now) if "수신" not in x])
@@ -100,13 +101,13 @@ class T(unittest.TestCase):
 
         def k():
             return {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()}
-        w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {}, fetch_k=k, mw_db=os.path.join(d, "mw.db"), state_now=lambda: "보통")
+        w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {}, fetch_k=k, mw_db=os.path.join(d, "mw.db"), state_now=lambda: "보통", live=False)
         got = []
-        for m, p in ((30, 100.0), (31, 98.6), (32, 98.3), (33, 97.9), (34, 97.9), (35, 97.9)):
+        for m, p in ((30, 100.0), (31, 97.8), (32, 97.5), (33, 96.9), (34, 96.9), (35, 96.9)):   # ★ 12-19 -2.0/-3.0
             px["069500"] = p
             self.now = datetime.datetime(2026, 12, 14, 10, m)
             got.append("".join(x for x in w.tick(self.now) if "수신" not in x))
-        self.assertIn("'방어'였을", got[3])                                  # -1.4 → -1.7 → -2.1: 3분째 방어
+        self.assertIn("'방어'였을", got[3])                                  # -2.2 → -2.5 → -3.1: 3분째 방어
         self.assertIn("'쉼'이었을", got[5])                                  # 쉼 3분 연속(33·34·35)
         w.streak = {("A", "방어"): 2}
         w.streak_day = "2026-12-14"
@@ -114,6 +115,74 @@ class T(unittest.TestCase):
         self.now = datetime.datetime(2026, 12, 15, 9, 16)
         w.tick(self.now)
         self.assertEqual(w.streak, {})                                       # 다음 날 첫 판정에서 어제 것 지움
+
+
+
+class Live(unittest.TestCase):                        # ★ 12-19 안건 17 실전 — 진짜 상태 파일 안 건드림(임시 파일)
+    def setUp(self):
+        import json
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core"))
+        import weather_control as WC
+        self.WC, self.d = WC, tempfile.mkdtemp()
+        self.old = dict(WC.STATE_FILES)
+        WC.STATE_FILES.clear()
+        WC.STATE_FILES.update({b: os.path.join(self.d, f"{b}.json") for b in ("sbot", "daybot")})
+        self.day = datetime.date(2026, 12, 21)
+        for f in WC.STATE_FILES.values():
+            json.dump({"weather": {"date": self.day.isoformat(), "state": "보통", "label": "🟡 보통"}}, open(f, "w"))
+
+    def tearDown(self):
+        self.WC.STATE_FILES.clear()
+        self.WC.STATE_FILES.update(self.old)
+
+    def st(self, b="sbot"):
+        import json
+        return json.load(open(self.WC.STATE_FILES[b]))
+
+    def test_lower_only_and_rest_pauses(self):
+        now = datetime.datetime(2026, 12, 21, 10, 0)
+        r = self.WC.apply_intraday("방어", "A", now)
+        self.assertEqual([(b, a, c) for b, a, c, _ in r], [("sbot", "보통", "방어"), ("daybot", "보통", "방어")])
+        self.assertEqual(self.WC.apply_intraday("방어", "A", now)[0][2], "방어")      # 같은 레벨 — 그대로
+        self.WC.apply_intraday("쉼", "A", now)
+        s = self.st()
+        self.assertEqual((s["weather"]["state"], s["paused"], s["pause_reason"]), ("쉼", True, "weather_rest"))
+        self.assertEqual(self.WC.apply_intraday("방어", "A", now)[0][2], "쉼")        # 올리지 않음
+
+    def test_override_cooldown_and_rerelease(self):
+        board = {"date": self.day.isoformat(), "stock_total": (40, "🟠 방어")}
+        import unittest.mock as um
+        with um.patch.object(self.WC, "log_override"), um.patch("datetime.datetime", wraps=datetime.datetime) as dt:
+            dt.now.return_value = datetime.datetime(2026, 12, 21, 10, 0)
+            self.WC.apply(board, override="보통")                                   # 대장 해제 10:00
+        r = self.WC.apply_intraday("방어", "A", datetime.datetime(2026, 12, 21, 10, 20))
+        self.assertIn("쿨다운", r[0][3])                                            # 20분 — 안 내림
+        r = self.WC.apply_intraday("방어", "A", datetime.datetime(2026, 12, 21, 10, 31))
+        self.assertEqual(r[0][2], "방어")
+        self.assertIn("대장 해제를 뚫고", r[0][3])
+        with um.patch.object(self.WC, "log_override"):
+            self.WC.apply(board, override="보통")                                   # 대장 다시 해제
+        self.assertTrue(self.st()["weather"].get("no_intraday"))
+        r = self.WC.apply_intraday("쉼", "A", datetime.datetime(2026, 12, 21, 14, 0))
+        self.assertIn("오늘은 더 안 내림", r[0][3])
+
+    def test_watch_live_message(self):
+        d = tempfile.mkdtemp()
+        px = {"069500": 100.0}
+        got = []
+        w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {}, fetch_k=lambda: {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()},
+                    mw_db=os.path.join(d, "mw.db"), state_now=lambda: "보통", live=True,
+                    apply_fn=lambda lv, why, now: got.append(lv) or [("sbot", "보통", lv, "x")])
+        out = []
+        for m, p in ((30, 100.0), (31, 97.9), (32, 97.9), (33, 97.8)):
+            px["069500"] = p
+            self.now = datetime.datetime(2026, 12, 21, 10, m)
+            out += [x for x in w.tick(self.now) if "수신" not in x]
+        self.assertEqual(got, ["방어"])
+        self.assertIn("장중 날씨 실전", out[0])
+        self.assertIn("로 내림", out[0])
+        import sqlite3
+        self.assertEqual(sqlite3.connect(os.path.join(d, "mw.db")).execute("SELECT mode FROM intraday_weather").fetchone()[0], "실전")
 
 
 if __name__ == "__main__":

@@ -55,5 +55,15 @@ class T(unittest.TestCase):
         os.remove(p)
 
 
+
+class BearTurn(unittest.TestCase):                    # ★ 12-19 안건 9 — 하락장 전환일만 손절 -10
+    def test_stop(self):
+        self.assertEqual(S.exit_action({}, -11.0, 89, "1000")["type"], "none")              # 평소엔 -15까지
+        r = S.exit_action({}, -11.0, 89, "1000", S.BEAR_TURN_STOP_PCT)
+        self.assertEqual(r["type"], "sell")
+        self.assertIn("하락장 전환일", r["reason"])
+        self.assertEqual(S.exit_action({}, -15.5, 84, "1000")["type"], "sell")
+
+
 if __name__ == "__main__":
     unittest.main()

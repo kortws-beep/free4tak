@@ -27,6 +27,7 @@ DOWN_MAIN_SLOTS = 1       # ★ 12-05 대장: 하락장은 고무공·반도체 
 BUY_FROM, BUY_UNTIL = "0901", "1000"
 START_PCT, TRAIL1_PCT, TP1_PCT, TP1_RATIO, TRAIL2_PCT = 3.0, 4.0, 5.0, 0.30, 3.0
 STOP_PCT = 15.0
+BEAR_TURN_STOP_PCT = 10.0   # ★ 12-19 안건 9(대장 전체 OK): 하락장(<35%) 전환일에만 손절 -15 → -10(07-28·10-12 하락장 진입 뒤 버티기 대형 손절)
 HOLD_DAYS = 7
 CLOSE_AT = "1510"
 STRONG_REGIME = 50.0
@@ -71,10 +72,12 @@ def free_slots(positions: dict, other_tags: set) -> tuple:
     return free - c_take if c_free else free, c_take
 
 
-def exit_action(pos: dict, rate: float, current: float, hhmm: str) -> dict:
-    """한 번 가격 반영 → {"type": none|start|partial|sell, "reason"} — 리나 일반 규칙 + 손절 + 기한. pos의 peak_price를 갱신."""
-    if rate <= -STOP_PCT:
-        return {"type": "sell", "reason": f"스윙손절({rate:.2f}%)"}
+def exit_action(pos: dict, rate: float, current: float, hhmm: str, stop_pct: float = None) -> dict:
+    """한 번 가격 반영 → {"type": none|start|partial|sell, "reason"} — 리나 일반 규칙 + 손절 + 기한. pos의 peak_price를 갱신.
+    stop_pct: ★ 12-19 하락장 전환일엔 BEAR_TURN_STOP_PCT(-10%)로 좁혀 부름."""
+    stop = STOP_PCT if stop_pct is None else stop_pct
+    if rate <= -stop:
+        return {"type": "sell", "reason": f"스윙손절({rate:.2f}%" + (", 하락장 전환일 -10%" if stop < STOP_PCT else "") + ")"}
     if pos.get("held_trading_days", 0) >= HOLD_DAYS - 1 and hhmm >= CLOSE_AT:
         return {"type": "sell", "reason": f"스윙기한정리({HOLD_DAYS}거래일, {rate:+.2f}%)"}
     if pos.get("peak_price") is None:

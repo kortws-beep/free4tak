@@ -389,3 +389,4 @@ flowchart TD
 
 - ✅ 12-16 **매수 금지 종목** `core/never_buy.py`(유한양행, 대장)를 `_do_buy_locked` 직전에 확인 → `_buy_fail('매수 금지 종목')`.
 - ✅ 12-18 로그: `_swing_heartbeat`(스윙 대기 사유 10분마다 💓) · `_pace_block` 10분 재출력·해제 알림(아라 6de1e8b, 매매 로직 변경 X).
+- ✅ 12-19 안건 4 자사주 `buyback_signal.AMOUNT=1,000,000`(seed_ladder reserve는 50만 유지) · 안건 9 `_bear_turn_today()`(market_regime.history 2개로 ≥35→<35 판정) → `swing_pick.exit_action(stop_pct=BEAR_TURN_STOP_PCT 10)` + sbot `hold_codes` 재확인 알림.

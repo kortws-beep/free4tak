@@ -467,3 +467,4 @@ flowchart LR
    - **현상:** 대시보드 `/bots`용 `bot_overview.py:121-126`의 키키 설명이 예전 상태(`!s/!daybot/!c`, 업비트 감시) 그대로이고, `bot_maps.py`·`docs/botmaps/kiki.md`에는 키키 지도가 아직 없어요. 또한 `scripts/make_review_packs.py:44-46`의 `AREAS["kiki"]` 목록에 `interface/kiki_system.py`가 빠져 있어요.
 
 - ✅ 12-16 장중 날씨 관찰 알림에 `effect_line()` — 실전(하향만)이었다면 바뀌었을지 한 줄(쉼인 날 '방어였을 것' = 변화 없음). 안건 17 실전 전환 때 같은 문구 쓸 것.
+- ✅ 12-19 안건 17 실전: `us_intraday_watch.LIVE=True` · A 기준 -2.0/-3.0 · `_brake` → `weather_control.apply_intraday`(내리기만·대장 해제 30분 쿨다운·재해제 시 그날 끝 `no_intraday`) · `intraday_weather.mode=실전`.

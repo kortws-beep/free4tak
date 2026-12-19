@@ -49,7 +49,7 @@ MK_CARDS_DB  = os.path.join(_STOCK_BOT, "intelligence", "mk_cards.db")
 SLOT_MOMENTUM = "momentum"
 SLOT_TREND    = "trend"
 # ★ 2026-12-05 대정리(대장 "제거") — sbot 10-12 이후 추세 소스 4건 1승 평균 -4.29% → 후보에서 뺌(되살리려면 True)
-ENABLE_TREND  = False
+ENABLE_TREND  = False   # ★ 12-19 안건 1(대장 전체 OK): 영구 제외 확정 — trend 5건 2승 3패 -18.7만(하락장 3패), 되살리지 않음
 SLOT_LIGHT    = "light"
 SLOT_YOUTUBE  = "youtube"
 

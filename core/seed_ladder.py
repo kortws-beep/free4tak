@@ -16,7 +16,7 @@ import datetime
 STEP = 1_000_000
 UNIT = 50_000
 RULES = {
-    "daybot": dict(base_level=4_000_000, cap_level=5_000_000, reserve=500_000, slots=3, base_amt=1_150_000),
+    "daybot": dict(base_level=4_000_000, cap_level=5_000_000, reserve=500_000, slots=3, base_amt=1_150_000),   # ★ 12-19 자사주 100만으로 올렸지만 계단 몫(reserve)은 50만 그대로 — 바꾸면 앞으로 스윙 금액이 줄어 대장 확인 뒤
     "sbot":   dict(base_level=6_000_000, cap_level=12_000_000, reserve=0, slots=6, base_amt=1_200_000),
 }
 CHECK_FROM = "0830"

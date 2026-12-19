@@ -85,6 +85,9 @@ def apply(board: dict, override: str = None, bots=None) -> list:
             # ★ 12-15 해제 전 원래 태세(나눠 사기 판단용) — 두 번 해제해도 처음 태세 유지
             same = prev.get("date") == day
             kw["weather"]["orig_state"] = (prev.get("orig_state") if prev.get("override") else prev.get("state", "")) if same else ""
+            # ★ 12-19 안건 17: 장중 판정이 대장 해제를 뚫고 내린 뒤 대장이 다시 해제하면 → 그날은 장중 판정이 더 안 내림
+            if same and (prev.get("intraday") or prev.get("no_intraday")):
+                kw["weather"]["no_intraday"] = True
         did = action_for(bot, word)
         manual_pause = st.get("paused") and st.get("pause_reason") != PAUSE_REASON
         if word == "쉼":
@@ -181,3 +184,68 @@ def format_actions(rows: list) -> str:
     name = {"sbot": "스윙(sbot)", "daybot": "단타(daybot)"}
     return "🗼 **키키 관제** — 오늘 날씨대로 봇 태세 설정\n" + "\n".join(
         f"   {name.get(b, b)}: {w} → {d}" for b, w, d in rows)
+
+
+# ★ 12-19 안건 17(대장 전체 OK) — 장중 날씨 판정 실전: us_intraday_watch가 걸리면 봇 태세를 '내리기만'
+#   · 보통/공격 → 방어 → 쉼 (올리는 건 대장 !날씨해제뿐)
+#   · 대장이 해제한 날도 뚫음 — 단 해제 뒤 INTRADAY_COOLDOWN_MIN분은 안 내림, 뚫은 뒤 대장이 다시 해제하면 그날은 끝(no_intraday)
+#   · 쉼 = weather_rest 멈춤(매도·손절 감시는 계속) · 대장이 직접 건 멈춤은 안 건드림
+INTRADAY_COOLDOWN_MIN = 30
+_RANK = {"쉼": 0, "방어": 1, "보통": 2, "공격": 3}
+
+
+def _min_since(hhmm: str, now: datetime.datetime) -> int:
+    try:
+        t = now.replace(hour=int(hhmm[:2]), minute=int(hhmm[2:4]), second=0, microsecond=0)
+        return int((now - t).total_seconds() // 60)
+    except (TypeError, ValueError):
+        return 10 ** 6
+
+
+def intraday_block(st: dict, level: str, now: datetime.datetime = None) -> str:
+    """이 봇을 지금 level로 내리면 안 되는 이유(없으면 '') — 이미 같거나 낮음 / 대장 재해제 / 해제 쿨다운."""
+    now = now or datetime.datetime.now()
+    w = (st or {}).get("weather") or {}
+    today = now.date().isoformat()
+    cur = w.get("state", "") if w.get("date") == today else ""
+    if _RANK.get(cur or "보통", 2) <= _RANK[level]:
+        return f"이미 {cur or '보통'} — 같거나 더 낮음"
+    if w.get("date") == today and w.get("no_intraday"):
+        return "대장이 장중 판정 뒤 다시 해제 — 오늘은 더 안 내림"
+    if w.get("date") == today and w.get("override"):
+        m = _min_since(w.get("override_at", ""), now)
+        if m < INTRADAY_COOLDOWN_MIN:
+            return f"대장 해제 {m}분 전 — 쿨다운 {INTRADAY_COOLDOWN_MIN}분"
+    return ""
+
+
+def apply_intraday(level: str, why: str = "", now: datetime.datetime = None, bots=None) -> list:
+    """장중 판정 실전 → [(봇, 이전, 이후, 한 일)]. 막히면 이후=이전·한 일=이유."""
+    from common_utils import read_state, update_state
+    now = now or datetime.datetime.now()
+    today = now.date().isoformat()
+    out = []
+    for bot, fname in STATE_FILES.items():
+        if bots and bot not in bots:
+            continue
+        path = os.path.join(_BASE, fname)
+        st = read_state(path, default={}) or {}
+        w = dict((st.get("weather") or {}) if (st.get("weather") or {}).get("date") == today else {"date": today})
+        prev = w.get("state") or "보통"
+        block = intraday_block(st, level, now)
+        if block:
+            out.append((bot, prev, prev, block))
+            continue
+        pierced = bool(w.get("override"))
+        w.update(state=level, override=False,
+                 intraday={"at": now.strftime("%H%M"), "level": level, "prev": prev + ("(대장 해제)" if pierced else ""), "why": why[:200]})
+        kw = {"weather": w}
+        did = action_for(bot, level)
+        if level == "쉼":
+            if st.get("paused") and st.get("pause_reason") != PAUSE_REASON:
+                did = "이미 대장/안전장치가 멈춰 둠 — 그대로"
+            elif not st.get("paused"):
+                kw.update(paused=True, pause_reason=PAUSE_REASON)
+        ok = update_state(path, **kw)
+        out.append((bot, prev, level, (("대장 해제를 뚫고 " if pierced else "") + did) if ok is not False else "⚠️ 상태 파일 저장 실패"))
+    return out

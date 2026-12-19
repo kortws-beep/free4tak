@@ -43,13 +43,14 @@ BASE_FROM = "09:01"     # ★ 12-15 09:00 첫 기록은 개장 전 값(12-14 KOD
 KIS_FROM = "1005"       # ★ 12-15 한투 BAQ가 09:00에 지난 값(12-14 QQQ 625.36)을 줘 기준점 오염 → 주간거래 안정 뒤에만 대신 씀
 BRAKE_START, BRAKE_END = "0915", "1510"   # 개장 직후 호가 튐 구간 빼고
 # 장중 날씨 판정(아라 설계 12-14) — (종류, 레벨, 연속 분). 숫자는 % (음수 = 하락)
-KR_DEF, KR_REST = -1.2, -2.0              # A: 코스피200·코스닥150 중 하나가 장중 고점 대비
+KR_DEF, KR_REST = -2.0, -3.0              # A: 코스피200·코스닥150 중 하나가 장중 고점 대비 — ★ 12-19 안건 17: -1.2/-2.0은 9일 중 5일 틀림 → -2.0/-3.0(5승 0패)
 US_DEF, US_REST = -0.8, -1.5              # B: QQQ 우리 장 시작·고점 대비 중 더 나쁜 쪽(선물 확인 -0.4 / -0.8)
 US_CONF_DEF, US_CONF_REST = -0.4, -0.8
 CO_KR_DEF, CO_KR_REST = -1.0, -1.6        # C: 국내 고점 대비 + 미국(QQQ 없으면 선물) 동시
 SUSTAIN = {"A": 3, "B": 1, "C": 2}
 TRIGGER_NAME = {"A": "국내 지수 고점 대비 꺾임", "B": "미국 장중 급락", "C": "국내+미국 동조 꺾임"}
 MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")
+LIVE = True    # ★ 12-19 안건 17(대장 전체 OK): 실전 — 걸리면 봇 태세를 내림(weather_control.apply_intraday). False면 예전 관찰 모드
 
 
 def _conn(db: str = DB):
@@ -218,12 +219,14 @@ def judge(rets: dict, fresh_main: bool) -> tuple:
 
 
 class Watch:
-    def __init__(self, db: str = DB, fetch_us=None, fetch_k=None, mw_db: str = None, state_now=None):
+    def __init__(self, db: str = DB, fetch_us=None, fetch_k=None, mw_db: str = None, state_now=None, live=None, apply_fn=None):
         self.db = db
         self.fetch_us = fetch_us or _fetch_us_all
         self.fetch_k = fetch_k or fetch_kr
         self.mw_db = mw_db                    # 장중 날씨 판정 기록(None = 진짜 money_weather.db)
         self.state_now = state_now or _bot_weather
+        self.live = LIVE if live is None else live
+        self.apply_fn = apply_fn               # 시험용(None = 진짜 weather_control.apply_intraday)
         self.sent = {}            # {(날짜, 레벨)}
         self.streak = {}          # {(종류, 레벨): 연속 분}
         self.status_day = ""
@@ -288,6 +291,15 @@ class Watch:
         lv = "쉼" if any(l == "쉼" for _, l in fired) else "방어"
         if (day, lv) in self.sent or (lv == "방어" and (day, "쉼") in self.sent):
             return []
+        if self.live:                                   # ★ 12-19 대장 해제 쿨다운 중이면 '보냄' 표시 없이 넘김 → 쿨다운 끝나고 아직 걸려 있으면 그때 내림
+            try:
+                import weather_control as WC
+                from common_utils import read_state
+                sts = [read_state(os.path.join(_BASE, f), default={}) or {} for f in WC.STATE_FILES.values()]
+                if sts and all("쿨다운" in WC.intraday_block(st, lv, now) for st in sts):
+                    return []
+            except Exception as e:
+                print(f"⚠️ [장중 날씨] 쿨다운 확인 오류(그냥 진행): {e}")
         self.sent[(day, lv)] = True
         if lv == "쉼":
             self.sent[(day, "방어")] = True
@@ -303,15 +315,29 @@ class Watch:
         try:
             mc = _mw_conn(self.mw_db)
             mc.execute("INSERT INTO intraday_weather VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                       (day, at, ",".join(types), prev, lv, dds.get("069500"), dds.get("229200"), qqq, nq, "관찰", nums))
+                       (day, at, ",".join(types), prev, lv, dds.get("069500"), dds.get("229200"), qqq, nq, "실전" if self.live else "관찰", nums))
             mc.commit()
             mc.close()
         except Exception as e:
             print(f"⚠️ [장중 날씨] 기록 실패: {e}")
-        return [f"🌩️ **[장중 날씨 관찰] {at} 지금이면 '{lv}'{'이었을' if lv == '쉼' else '였을'} 것** — {why}\n   {nums}\n"
-                f"   지금 봇 태세: {prev}\n"
-                + effect_line(prev, lv) +
-                f"   (관찰 모드 — 봇은 그대로. 이번 주 쌓아 12-19·20 평가에서 실전 여부 결정)"]
+        if not self.live:
+            return [f"🌩️ **[장중 날씨 관찰] {at} 지금이면 '{lv}'{'이었을' if lv == '쉼' else '였을'} 것** — {why}\n   {nums}\n"
+                    f"   지금 봇 태세: {prev}\n"
+                    + effect_line(prev, lv) +
+                    f"   (관찰 모드 — 봇은 그대로)"]
+        try:
+            fn = self.apply_fn
+            if fn is None:
+                import weather_control as WC
+                fn = WC.apply_intraday
+            rows = fn(lv, why, now)
+        except Exception as e:
+            rows = []
+            print(f"⚠️ [장중 날씨] 실전 적용 실패: {e}")
+        acts = "\n".join(f"   • {b}: {a} → {c} — {d}" for b, a, c, d in rows) or "   • ⚠️ 적용 실패(로그 확인)"
+        changed = any(a != c for _, a, c, _d in rows)
+        return [f"🌩️ **[장중 날씨 실전] {at} '{lv}'{'로 내림' if changed else ' 조건 — 태세는 그대로'}** — {why}\n   {nums}\n{acts}\n"
+                f"   (내리기만 함 · 올리려면 `!날씨해제` — 해제 뒤 {30}분은 안 내리고, 장중 판정 뒤 다시 해제하면 오늘은 끝)"]
 
     @staticmethod
     def status_line(q: dict, now: datetime.datetime) -> str:

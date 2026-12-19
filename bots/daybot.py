@@ -486,6 +486,7 @@ class DayBot:
         self._ws_paused       = False   # ★ 2026-10-06 — 주말/휴장일엔 웹소켓도 같이 쉼(아래 run() 참고)
         self._last_scan_ts    = 0.0
         self._regime          = (None, None)   # (확인한 날, 20일선 위 비율%)
+        self._bear_turn       = (None, False)  # ★ 12-19 안건 9 (확인한 날, 오늘이 하락장(<35%) 전환일인가)
         self._last_manual_check_ts = 0.0
         self._is_paused       = False
         # ★ 2026-10-02 대장 지적 — 스캔 사이클(240초)을 넘나드는 겹침종목
@@ -781,7 +782,8 @@ class DayBot:
 
     def _check_swing_exit(self, code: str, pos: dict, rate: float, current: float):
         """단기 스윙 매도(core/swing_pick.exit_action) — 30% 익절은 _do_partial_sell, 나머지는 전량."""
-        act = swing_pick.exit_action(pos, rate, current, now_hhmm())
+        act = swing_pick.exit_action(pos, rate, current, now_hhmm(),
+                                     swing_pick.BEAR_TURN_STOP_PCT if self._bear_turn_today() else None)   # ★ 12-19 안건 9
         if act["type"] == "start":
             print(f"📈 [daybot] 스윙 {code} {act['reason']}(고점 {current:,.0f})")
         elif act["type"] == "partial":
@@ -954,6 +956,34 @@ class DayBot:
     # ============================================================
     # 매수/매도 실행
     # ============================================================
+    def _bear_turn_today(self) -> bool:
+        """★ 12-19 안건 9(대장 전체 OK) — 어제 국면 ≥35%였는데 오늘(전 거래일 종가) <35%로 떨어진 '하락장 전환일'인가.
+        그날만 스윙 손절 -15 → -10, 산야에 sbot 홀드 종목 다시 확인 알림(하루 한 번)."""
+        today = today_str()
+        if self._bear_turn[0] == today:
+            return self._bear_turn[1]
+        turn = False
+        try:
+            h = market_regime.history(2)
+            if len(h) == 2 and PAUSE_BELOW_PCT > 0:
+                turn = h[0][1] is not None and h[1][1] is not None and h[0][1] >= PAUSE_BELOW_PCT > h[1][1]
+        except Exception as e:
+            print(f"⚠️ [daybot] 하락장 전환일 확인 오류(평소 손절 유지): {e}")
+        self._bear_turn = (today, turn)
+        if turn:
+            try:
+                import json as _j
+                holds = _j.load(open(os.path.join(os.path.dirname(BOT_STATE_FILE), "sbot_state.json"), encoding="utf-8")).get("hold_codes") or []
+            except Exception:
+                holds = []
+            msg = (f"🌧️ [daybot] 하락장 전환일 — 국면 {h[0][1]:.0f}% → {h[1][1]:.0f}%(< {PAUSE_BELOW_PCT:.0f}%) · 오늘만 스윙 손절 "
+                   f"-{swing_pick.STOP_PCT:g}% → -{swing_pick.BEAR_TURN_STOP_PCT:g}%"
+                   + (f"\n   ⚠️ sbot 홀드(!h) 종목 {len(holds)}개: {', '.join(holds)} — 하락장 들어가니 계속 홀드할지 다시 확인(`!r`로 해제)" if holds
+                      else "\n   sbot 홀드(!h) 종목 없음"))
+            print(msg)
+            self._notify(msg, critical=True)
+        return turn
+
     def _market_breadth(self):
         """오늘 처음 부를 때 한 번 계산(전 거래일 종가 기준), 실패하면 None(축소 안 함)."""
         today = today_str()
