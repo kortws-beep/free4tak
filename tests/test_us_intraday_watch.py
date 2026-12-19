@@ -184,6 +184,30 @@ class Live(unittest.TestCase):                        # ★ 12-19 안건 17 실�
         import sqlite3
         self.assertEqual(sqlite3.connect(os.path.join(d, "mw.db")).execute("SELECT mode FROM intraday_weather").fetchone()[0], "실전")
 
+    def test_partial_cooldown_does_not_skip_after_cooldown(self):
+        """한 봇이 이미 '방어'고 다른 봇만 해제 쿨다운 중이면 sent를 찍지 않고 쿨다운 뒤 내린다."""
+        import json
+        json.dump({"weather": {"date": self.day.isoformat(), "state": "방어", "label": "🟠 방어"}},
+                  open(self.WC.STATE_FILES["sbot"], "w"))
+        json.dump({"weather": {"date": self.day.isoformat(), "state": "보통", "label": "🟡 보통",
+                               "override": True, "override_at": "1015"}},
+                  open(self.WC.STATE_FILES["daybot"], "w"))
+        d = tempfile.mkdtemp()
+        px = {"069500": 100.0}
+        got = []
+        w = U.Watch(os.path.join(d, "u.db"), fetch_us=lambda: {},
+                    fetch_k=lambda: {s: (p, self.now.strftime("%Y-%m-%d %H:%M")) for s, p in px.items()},
+                    mw_db=os.path.join(d, "mw.db"), state_now=lambda: "보통", live=True,
+                    apply_fn=lambda lv, why, now: got.append((now.strftime("%H:%M"), lv)) or [("daybot", "보통", lv, "x")])
+        for hh, mm, p in ((10, 20, 100.0), (10, 21, 97.9), (10, 22, 97.9), (10, 23, 97.8)):
+            px["069500"] = p
+            self.now = datetime.datetime(2026, 12, 21, hh, mm)
+            w.tick(self.now)
+        self.assertEqual(got, [])                                                   # 쿨다운 중엔 보류(sent 안 찍음)
+        self.now = datetime.datetime(2026, 12, 21, 10, 46)
+        w.tick(self.now)
+        self.assertEqual(got, [("10:46", "방어")])                                  # 쿨다운 끝나자마자 적용
+
 
 if __name__ == "__main__":
     unittest.main()

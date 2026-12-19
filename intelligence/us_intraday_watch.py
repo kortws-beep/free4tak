@@ -296,7 +296,8 @@ class Watch:
                 import weather_control as WC
                 from common_utils import read_state
                 sts = [read_state(os.path.join(_BASE, f), default={}) or {} for f in WC.STATE_FILES.values()]
-                if sts and all("쿨다운" in WC.intraday_block(st, lv, now) for st in sts):
+                blocks = [WC.intraday_block(st, lv, now) for st in sts]
+                if blocks and any("쿨다운" in b for b in blocks) and all("쿨다운" in b or "같거나 더 낮음" in b for b in blocks):
                     return []
             except Exception as e:
                 print(f"⚠️ [장중 날씨] 쿨다운 확인 오류(그냥 진행): {e}")
