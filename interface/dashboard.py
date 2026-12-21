@@ -119,13 +119,95 @@ HTML = """<!DOCTYPE html>
                  color: var(--text); border-radius: 8px; padding: 8px 12px;
                  width: 100%; font-size: 14px; margin-bottom: 8px; }
   .update-time { font-size: 10px; color: var(--sub); text-align: right; margin-top: 8px; }
+  /* ★ 12-21 대장: 홈 3단 레이아웃(좌측 큰 메뉴 · 중앙 대시보드 · 우측 진행 중인 작업) */
+  .home-layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+  .side-nav { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+  .side-nav-title { font-size: 12px; font-weight: 700; color: var(--sub); margin: 0 0 8px 4px; letter-spacing: 0.4px; }
+  .nav-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .nav-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+              padding: 12px 6px; border-radius: 12px; border: 1px solid var(--border); background: #141720;
+              color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600;
+              transition: background .15s, border-color .15s, transform .1s; text-align: center; }
+  .nav-tile .ico { font-size: 22px; line-height: 1; }
+  .nav-tile:hover { background: #222738; border-color: #4b5563; transform: translateY(-1px); }
+  .nav-tile.on { border-color: var(--blue); background: #1d4ed826; color: #fff; }
+  .nav-tile.highlight { border-color: #14b8a680; background: #14b8a618; }
+  /* 우측 진행 중인 작업 */
+  .task-panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+  .task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .task-head h2 { font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 6px; }
+  .task-count { font-size: 12px; font-weight: 700; background: #3b82f625; color: #93c5fd; padding: 2px 8px; border-radius: 99px; }
+  .task-pin-row { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .task-pin { flex: 1; background: #12151f; border: 1px solid var(--border); color: var(--text);
+              border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+  .task-btn-sm { background: #252b3b; color: var(--text); border: 1px solid #3a4256; border-radius: 8px;
+                 padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .task-btn-sm:hover { background: #2f374b; }
+  .task-list { display: flex; flex-direction: column; gap: 8px; }
+  .task-item { background: #141720; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .task-item.done { opacity: 0.68; }
+  .task-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .task-title { font-size: 13px; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+  .task-item.done .task-title { text-decoration: line-through; color: var(--sub); }
+  .task-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 6px; font-size: 11px; color: var(--sub); }
+  .task-pill { padding: 1px 7px; border-radius: 99px; background: #252b3b; color: #cbd5e1; font-weight: 600; }
+  .task-pill.ing { background: #3b82f628; color: #93c5fd; }
+  .task-pill.wait { background: #f59e0b28; color: #fcd34d; }
+  .task-pill.merge { background: #8b5cf628; color: #c4b5fd; }
+  .task-pill.ok { background: #10b98128; color: #6ee7b7; }
+  .task-act { border: 1px solid #10b98160; background: #10b9811e; color: #6ee7b7; border-radius: 8px;
+              padding: 4px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .task-act:hover { background: #10b98138; }
+  .task-act.undo { border-color: #64748b80; background: #64748b22; color: #cbd5e1; }
+  .task-add { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+  .task-add-row { display: flex; gap: 6px; }
+  .task-add input, .task-add select { background: #12151f; border: 1px solid var(--border); color: var(--text);
+                                      border-radius: 8px; padding: 7px 9px; font-size: 12.5px; }
+  .task-add input { width: 100%; }
+  .task-add select { flex: 0 0 88px; }
+  .task-done-wrap { margin-top: 10px; }
+  .task-done-wrap summary { font-size: 12px; color: var(--sub); cursor: pointer; padding: 4px 2px; }
+  .task-msg { font-size: 12px; color: var(--sub); text-align: center; padding: 14px 6px; }
+  .home-main { min-width: 0; }
   @media (min-width: 600px) {
-    body { max-width: 700px; margin: 0 auto; padding: 20px; }
+    body { max-width: 720px; margin: 0 auto; padding: 20px; }
     .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .nav-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+  @media (min-width: 1120px) {
+    body { max-width: 1440px; padding: 18px 22px; }
+    .home-layout { grid-template-columns: 230px minmax(520px, 1fr) 340px; gap: 18px; }
+    .side-nav { position: sticky; top: 16px; padding: 14px; }
+    .nav-grid { grid-template-columns: 1fr; gap: 7px; }
+    .nav-tile { flex-direction: row; justify-content: flex-start; gap: 11px; padding: 11px 14px; font-size: 14.5px; text-align: left; }
+    .nav-tile .ico { font-size: 20px; width: 26px; text-align: center; }
+    .task-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
   }
 </style>
 </head>
 <body>
+<div class="home-layout">
+  <!-- 좌측 큰 메뉴 (회의실 포함) -->
+  <aside class="side-nav nav" aria-label="대시보드 메뉴">
+    <div class="side-nav-title">🧭 메뉴</div>
+    <div class="nav-grid">
+      <a class="nav-tile on" href="./" data-p=""><span class="ico">🏠</span><span>홈</span></a>
+      <a class="nav-tile highlight" href="meeting" data-p="meeting"><span class="ico">💬</span><span>회의실</span></a>
+      <a class="nav-tile" href="care" data-p="care"><span class="ico">🛡️</span><span>KIWOOM CARE</span></a>
+      <a class="nav-tile" href="feed" data-p="feed"><span class="ico">🗂️</span><span>메시지</span></a>
+      <a class="nav-tile" href="bots" data-p="bots"><span class="ico">🧭</span><span>봇 지도</span></a>
+      <a class="nav-tile" href="engines" data-p="engines"><span class="ico">🏁</span><span>대항전</span></a>
+      <a class="nav-tile" href="weather" data-p="weather"><span class="ico">🌦️</span><span>날씨</span></a>
+      <a class="nav-tile" href="map" data-p="map"><span class="ico">🗺️</span><span>맵</span></a>
+      <a class="nav-tile" href="picks" data-p="picks"><span class="ico">🎯</span><span>후보</span></a>
+      <a class="nav-tile" href="calendar" data-p="calendar"><span class="ico">📅</span><span>달력</span></a>
+      <a class="nav-tile" href="stocknews" data-p="stocknews"><span class="ico">📰</span><span>종목</span></a>
+      <a class="nav-tile" href="paste" data-p="paste"><span class="ico">📥</span><span>붙여넣기</span></a>
+    </div>
+  </aside>
+
+  <!-- 중앙 기존 대시보드 -->
+  <main class="home-main">
 <h1>
   <span id="risk-dot" class="dot dot-green"></span>
   영암9 대시보드
@@ -211,6 +293,39 @@ HTML = """<!DOCTYPE html>
 </div>
 
 <div class="update-time" id="update-time">—</div>
+  </main>
+
+  <!-- 우측 진행 중인 작업 패널 (00_협업판.md 연동 · PIN 필수) -->
+  <aside class="task-panel" aria-label="진행 중인 작업">
+    <div class="task-head">
+      <h2>📋 진행 중인 작업 <span class="task-count" id="task-active-cnt">0</span></h2>
+      <button class="task-btn-sm" type="button" onclick="loadTasks()">새로고침</button>
+    </div>
+    <div class="task-pin-row">
+      <input class="task-pin" id="task-pin" type="password" placeholder="PIN (회의실·리나와 동일)">
+      <button class="task-btn-sm" type="button" onclick="saveTaskPin()">열기</button>
+    </div>
+    <div class="task-list" id="task-active-list">
+      <div class="task-msg">🔒 PIN을 입력하면 진행 중인 작업이 표시돼요.</div>
+    </div>
+    <div class="task-add">
+      <input id="task-new-title" type="text" placeholder="새 작업 제목 (예: 12-26 2차 평가 준비)" maxlength="140">
+      <div class="task-add-row">
+        <select id="task-new-owner">
+          <option value="대장">대장</option>
+          <option value="누리">누리</option>
+          <option value="아라">아라</option>
+          <option value="누리 + 아라">누리+아라</option>
+        </select>
+        <button class="task-btn-sm" type="button" style="flex:1;background:#2563eb30;border-color:#3b82f680;color:#bfdbfe;" onclick="addTask()">➕ 작업 추가</button>
+      </div>
+    </div>
+    <details class="task-done-wrap" id="task-done-wrap">
+      <summary>✅ 완료된 작업 (<span id="task-done-cnt">0</span>)</summary>
+      <div class="task-list" id="task-done-list" style="margin-top:8px;"></div>
+    </details>
+  </aside>
+</div>
 
 <script>
 function fmtWon(v) {
@@ -363,6 +478,92 @@ async function setLimit() {
 // 초기 로드 + 5초 자동 갱신
 fetchData();
 setInterval(fetchData, 5000);
+
+// ★ 12-21 진행 중인 작업 패널 (00_협업판.md 연동 · PIN 공유 dash_pin)
+const _escT = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function _pillCls(st) {
+  if (!st) return '';
+  if (st.includes('합치기 대기')) return 'merge';
+  if (st.includes('진행')) return 'ing';
+  if (st.includes('대기')) return 'wait';
+  if (st.includes('완료') || st.includes('끝') || st.includes('✅')) return 'ok';
+  return '';
+}
+function saveTaskPin() {
+  const pin = document.getElementById('task-pin').value.trim();
+  if (pin) localStorage.setItem('dash_pin', pin);
+  loadTasks();
+}
+function _renderTaskItem(t, isDone) {
+  const pcls = _pillCls(t.status);
+  const btn = isDone
+    ? `<button class="task-act undo" type="button" onclick="toggleTask('${_escT(t.id)}', false)">↩️ 되돌리기</button>`
+    : `<button class="task-act" type="button" onclick="toggleTask('${_escT(t.id)}', true)">✅ 완료</button>`;
+  const meta = `<div class="task-meta">
+    <span class="task-pill">#${_escT(t.id)}</span>
+    ${t.owner ? `<span class="task-pill">${_escT(t.owner)}</span>` : ''}
+    ${t.status ? `<span class="task-pill ${pcls}">${_escT(t.status)}</span>` : ''}
+  </div>`;
+  return `<div class="task-item ${isDone?'done':''}">
+    <div class="task-top"><div class="task-title">${_escT(t.title)}</div>${btn}</div>
+    ${meta}
+  </div>`;
+}
+async function loadTasks() {
+  const pinEl = document.getElementById('task-pin');
+  const pin = (pinEl.value || '').trim();
+  const actEl = document.getElementById('task-active-list');
+  const doneEl = document.getElementById('task-done-list');
+  if (!pin) {
+    actEl.innerHTML = '<div class="task-msg">🔒 PIN을 입력하면 진행 중인 작업이 표시돼요.</div>';
+    doneEl.innerHTML = '';
+    document.getElementById('task-active-cnt').textContent = '0';
+    document.getElementById('task-done-cnt').textContent = '0';
+    return;
+  }
+  try {
+    const r = await fetch('/api/tasks', {method:'POST', cache:'no-store',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({pin})}).then(x=>x.json());
+    if (!r.ok) {
+      actEl.innerHTML = `<div class="task-msg">${_escT(r.msg || '🔒 PIN이 틀렸어요.')}</div>`;
+      return;
+    }
+    const act = r.active || [], done = r.done || [];
+    document.getElementById('task-active-cnt').textContent = act.length;
+    document.getElementById('task-done-cnt').textContent = done.length;
+    actEl.innerHTML = act.length ? act.map(t => _renderTaskItem(t, false)).join('')
+      : '<div class="task-msg">🎉 진행 중인 작업이 없어요!</div>';
+    doneEl.innerHTML = done.length ? done.map(t => _renderTaskItem(t, true)).join('')
+      : '<div class="task-msg">완료된 작업이 없어요.</div>';
+  } catch (e) {
+    actEl.innerHTML = '<div class="task-msg">⚠️ 작업 목록 불러오기 실패</div>';
+  }
+}
+async function toggleTask(id, done) {
+  const pin = (document.getElementById('task-pin').value || '').trim();
+  if (!pin) { alert('먼저 PIN을 입력해 주세요'); return; }
+  const r = await fetch('/api/tasks/toggle', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({pin, id, done})}).then(x=>x.json());
+  if (!r.ok) { alert(r.msg || '변경 실패'); return; }
+  loadTasks();
+}
+async function addTask() {
+  const pin = (document.getElementById('task-pin').value || '').trim();
+  const titleEl = document.getElementById('task-new-title');
+  const owner = document.getElementById('task-new-owner').value;
+  const title = (titleEl.value || '').trim();
+  if (!pin) { alert('먼저 PIN을 입력해 주세요'); return; }
+  if (!title) { alert('작업 제목을 입력해 주세요'); titleEl.focus(); return; }
+  const r = await fetch('/api/tasks/add', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({pin, title, owner})}).then(x=>x.json());
+  if (!r.ok) { alert(r.msg || '추가 실패'); return; }
+  titleEl.value = '';
+  loadTasks();
+}
+document.getElementById('task-pin').value = localStorage.getItem('dash_pin') || '';
+document.getElementById('task-pin').addEventListener('change', saveTaskPin);
+document.getElementById('task-new-title').addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+loadTasks();
 </script>
 </body>
 </html>"""
@@ -373,8 +574,8 @@ setInterval(fetchData, 5000);
 # ============================================================
 @app.route("/")
 def index():
-    import bot_overview                    # ★ 12-09 첫 화면에도 위쪽 메뉴(아라 대시보드 지도 메모 1)
-    return render_template_string(HTML).replace("<body>", "<body>" + bot_overview.NAV, 1)
+    # ★ 12-21 대장: 홈은 상단 좁은 바 대신 좌측 큰 메뉴(회의실 포함) + 우측 진행 중인 작업 패널
+    return render_template_string(HTML)
 
 
 @app.route("/api/summary")
@@ -1113,6 +1314,45 @@ def api_meeting_clear():
     if not _pin_ok(data):
         return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"})
     return jsonify(meeting_room.clear_room())
+
+
+@app.route("/api/tasks", methods=["POST"])
+def api_tasks():
+    """★ 12-21 홈 우측 '진행 중인 작업' 조회 (00_협업판.md 연동 · PIN 필수)."""
+    import work_board
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "pin": False, "msg": "❌ PIN을 넣어 주세요"})
+    r = jsonify(work_board.list_tasks())
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/tasks/toggle", methods=["POST"])
+def api_tasks_toggle():
+    """★ 12-21 진행 중인 작업 완료/되돌리기 (PIN 필수)."""
+    import work_board
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "pin": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    return jsonify(work_board.set_task_status(
+        task_id=str(data.get("id") or ""),
+        done=bool(data.get("done", True)),
+    ))
+
+
+@app.route("/api/tasks/add", methods=["POST"])
+def api_tasks_add():
+    """★ 12-21 진행 중인 작업 추가 (PIN 필수)."""
+    import work_board
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "pin": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    return jsonify(work_board.add_task(
+        title=str(data.get("title") or ""),
+        owner=str(data.get("owner") or "대장"),
+        note=str(data.get("note") or ""),
+    ))
 
 
 @app.route("/api/holdings_review", methods=["POST"])
