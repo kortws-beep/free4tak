@@ -97,7 +97,34 @@ def _split_outside_parens(text: str) -> list:
 
 
 def load_kiwoom_themes(base: str, days: int = 30) -> tuple:
-    """({theme_nm: set(codes)}, max_ts, cutoff_ts)"""
+    """({theme_nm: set(codes)}, max_ts, cutoff_or_source).
+    ★ 12-22 누리 ka90002: sector_engine.db의 kiwoom_theme_member(전체 구성종목)가 있으면 최우선 사용."""
+    se = _ro(os.path.join(base, "intelligence", "sector_engine.db"))
+    if se:
+        try:
+            has_ktm = se.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='kiwoom_theme_member'"
+            ).fetchone()
+            if has_ktm:
+                rows = se.execute(
+                    "SELECT theme_nm, code, updated_at FROM kiwoom_theme_member "
+                    "WHERE theme_nm IS NOT NULL AND theme_nm != '' AND code IS NOT NULL"
+                ).fetchall()
+                if rows:
+                    out = collections.defaultdict(set)
+                    max_ts = ""
+                    for nm, cd, ts in rows:
+                        nc = _norm_code(cd)
+                        if nc:
+                            out[str(nm).strip()].add(nc)
+                        if ts and str(ts) > max_ts:
+                            max_ts = str(ts)
+                    return dict(out), max_ts, "kiwoom_theme_member(ka90002)"
+        except sqlite3.Error:
+            pass
+        finally:
+            se.close()
+
     c = _ro(os.path.join(base, "intelligence", "sector_monitor.db"))
     if not c:
         return {}, "", ""
@@ -122,7 +149,7 @@ def load_kiwoom_themes(base: str, days: int = 30) -> tuple:
         nc = _norm_code(cd)
         if nc:
             out[str(nm).strip()].add(nc)
-    return dict(out), str(max_ts), cutoff
+    return dict(out), str(max_ts), f"stock_momentum({cutoff}~)"
 
 
 def load_infostock_themes(base: str) -> dict:
@@ -475,13 +502,13 @@ def render_markdown(d: dict, issue_res: dict, digest: dict = None) -> str:
         "# 🧭 테마 이름 사전 초안 (키움 · 인포스탁 · 관심그룹 · 테마 이유)",
         "",
         f"- **생성:** `scripts/theme_dict.py` (AI 0 · 읽기 전용) · **시각:** `{datetime.datetime.now().strftime('%Y-%m-%d %H:%M KST')}`",
-        f"- **키움 기준 기간:** `{m['cutoff']} ~ {m['max_ts'][:10]}` (최근 {m['days']}일)",
+        f"- **키움 출처:** `{m['cutoff']}` · 최신 `{m['max_ts'][:16]}`",
         "",
         "## 요약",
         "",
         f"| 항목 | 수 | 비고 |",
         "|---|---:|---|",
-        f"| 키움 테마 수 (`stock_momentum`) | {m['kiwoom_n']}개 | 최근 {m['days']}일 |",
+        f"| 키움 테마 수 | {m['kiwoom_n']}개 | {m['cutoff']} |",
         f"| 인포스탁 테마 수 (`infostock_theme`) | {m['infostock_n']}개 | `infostock_member` 기준 |",
         f"| 관심그룹 수 (`kr_heatmap_groups.json`) | {m['group_n']}개 | `groups` |",
         f"| **키움↔인포스탁 같은 테마 (`≥0.50`)** | **{m['info_same']}개** | 대표 이름 = 인포스탁 |",

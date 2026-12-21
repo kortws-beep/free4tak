@@ -88,6 +88,23 @@ class TestThemeDict(unittest.TestCase):
             self.assertIn("알수없는테마", md)
             self.assertIn("하루 테마 한 줄 요약", md)
 
+    def test_prefers_kiwoom_theme_member_when_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            _make_sample_base(td)
+            c = sqlite3.connect(os.path.join(td, "intelligence", "sector_engine.db"))
+            c.execute("CREATE TABLE kiwoom_theme_member (theme_cd TEXT, theme_nm TEXT, code TEXT, name TEXT, updated_at TEXT)")
+            c.executemany("INSERT INTO kiwoom_theme_member VALUES (?,?,?,?,?)", [
+                ("1", "반도체장비", "005930", "삼성전자", "2026-12-22T00:33:00"),
+                ("1", "반도체장비", "000660", "SK하이닉스", "2026-12-22T00:33:00"),
+                ("1", "반도체장비", "099999", "추가종목", "2026-12-22T00:33:00"),
+            ])
+            c.commit()
+            c.close()
+            d = T.build_dictionary(td, days=30)
+            self.assertIn("kiwoom_theme_member", d["meta"]["cutoff"])
+            self.assertEqual(d["meta"]["kiwoom_n"], 1)
+            self.assertEqual(d["meta"]["info_same"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
