@@ -90,5 +90,12 @@ class T(unittest.TestCase):
         self.assertEqual(N.fix("원문", ask=boom, names=NAMES), ("원문", []))
 
 
+
+class Known1222(unittest.TestCase):                   # ★ 12-22 대장 확인
+    def test_known(self):
+        for a, b in (("PSK홀딩스", "피에스케이홀딩스"), ("LIG넥스원", "LIG디펜스앤에어로스페이스"), ("SL", "에스엘")):
+            self.assertEqual(N.KNOWN[a], b)
+
+
 if __name__ == "__main__":
     unittest.main()
