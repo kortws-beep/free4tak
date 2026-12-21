@@ -1,0 +1,183 @@
+"""대장 개인 생활 코너(/todo · /money · /farm · /smartfarm) 종합 시험 — 임시 DB·임시 사진 폴더만 사용."""
+import io
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+_B = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for d in ("interface", "intelligence", "core"):
+    sys.path.insert(0, os.path.join(_B, d))
+
+import life_store as LS  # noqa: E402
+import life_view as LV  # noqa: E402
+
+try:
+    import dashboard as D
+    import guest_dashboard as G
+except Exception:
+    D = None
+    G = None
+
+
+def _make_jpeg(w=2600, h=1300) -> bytes:
+    from PIL import Image
+    img = Image.new("RGB", (w, h), (40, 160, 80))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+class LifeStoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "daejang_life.db")
+        self.pdir = os.path.join(self.tmp.name, "farm_photos")
+        self.mdb = os.path.join(self.tmp.name, "manual_daily.db")
+        con = sqlite3.connect(self.mdb)
+        con.execute("CREATE TABLE daily_total (date TEXT PRIMARY KEY, broker TEXT, pnl INTEGER, note TEXT, created_at TEXT)")
+        con.execute("INSERT INTO daily_total VALUES ('2026-12-18','키움',150000,'',''), ('2026-12-21','키움',250000,'',''), ('2026-12-17','한투',999999,'','')")
+        con.commit()
+        con.close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_todo_lifecycle(self):
+        self.assertTrue(LS.add_todo("지난 일", "2026-12-20", category="시골집", path=self.db)["ok"])
+        r2 = LS.add_todo("오늘 일", "2026-12-22", "09:30", category="병원", path=self.db)
+        self.assertTrue(LS.add_todo("3일 뒤", "2026-12-25", category="농사", path=self.db)["ok"])
+        self.assertTrue(LS.add_todo("먼 일정", "2027-01-10", category="기타", path=self.db)["ok"])
+        d = LS.list_todos(path=self.db, today="2026-12-22")
+        self.assertEqual((d["counts"]["overdue"], d["counts"]["today"], d["counts"]["soon"], d["counts"]["active"]), (1, 1, 1, 4))
+        LS.toggle_todo(r2["id"], True, path=self.db)
+        d2 = LS.list_todos(path=self.db, today="2026-12-22")
+        self.assertEqual((d2["counts"]["today"], d2["counts"]["done"]), (0, 1))
+        LS.toggle_todo(r2["id"], False, path=self.db)
+        self.assertEqual(LS.list_todos(path=self.db, today="2026-12-22")["counts"]["today"], 1)
+        LS.update_todo(r2["id"], title="병원 수정", path=self.db)
+        self.assertEqual(LS.list_todos(path=self.db, today="2026-12-22")["today_items"][0]["title"], "병원 수정")
+        LS.delete_todo(r2["id"], path=self.db)
+        self.assertEqual(LS.list_todos(path=self.db, today="2026-12-22")["counts"]["active"], 3)
+
+    def test_money_summary_soft_delete_goal_and_kiwoom_ref(self):
+        LS.add_ledger("2026-12-01", "입금", 3000000, "은행", "수익 출금", "월급", path=self.db)
+        e1 = LS.add_ledger("2026-12-05", "출금", 500000, "생활 카드", "시골집", "각관", path=self.db)
+        e2 = LS.add_ledger("2026-12-10", "출금", 100000, "생활 카드", "식비", "마트", path=self.db)
+        LS.add_ledger("2026-12-11", "이체", 400000, "키움", "투자 이체", "이체", path=self.db)
+        LS.add_goal("시골집 사이공간", 2000000, "시골집", path=self.db)
+
+        s = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
+        self.assertEqual((s["income"], s["expense"], s["transfer"], s["net"]), (3000000, 600000, 400000, 2400000))
+        self.assertEqual(s["goals"][0]["spent"], 500000)
+        self.assertEqual(s["goals"][0]["pct"], 25.0)
+        self.assertTrue(s["kiwoom_pnl"]["available"])
+        self.assertEqual(s["kiwoom_pnl"]["pnl"], 400000)   # 키움만 합산(한투 제외)
+
+        LS.soft_delete_ledger(e2["id"], restore=False, path=self.db)
+        s2 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
+        self.assertEqual(s2["expense"], 500000)
+        self.assertEqual(s2["deleted_count"], 1)
+        LS.soft_delete_ledger(e2["id"], restore=True, path=self.db)
+        LS.update_ledger(e1["id"], amount=600000, path=self.db)
+        s3 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
+        self.assertEqual(s3["expense"], 700000)
+        self.assertEqual(s3["goals"][0]["spent"], 600000)
+
+    def test_farm_links_pnl_and_photos(self):
+        pl = LS.add_plot("앞밭", 200, "고추", 2026, path=self.db)
+        lg = LS.add_farm_log(
+            "2026-05-03", "고추 정식", plot_id=pl["id"], crop="고추", stage="정식(아주심기)",
+            material="모종", qty=300, unit="주", cost=120000,
+            link_money=True, money_account="생활 카드", link_todo=True, path=self.db,
+        )
+        self.assertTrue(lg["ok"] and lg["ledger_id"] and lg["todo_id"])
+        self.assertEqual(LS.money_summary("2026-05", path=self.db, manual_db=self.mdb)["expense"], 120000)
+        self.assertEqual(LS.list_todos(path=self.db, today="2026-05-01")["counts"]["soon"], 1)
+
+        LS.add_farm_sale("2026-08-20", "고추", 520000, qty=20, unit="kg", buyer="농협", link_money=True, path=self.db)
+        ov = LS.farm_overview(2026, path=self.db)
+        self.assertEqual(ov["crop_pnl"][0]["profit"], 400000)
+
+        # 사진 리사이즈·썸네일·비이미지 거부
+        bad = LS.save_farm_photo(b"not an image", date="2026-05-03", path=self.db, pdir=self.pdir)
+        self.assertFalse(bad["ok"])
+        ph = LS.save_farm_photo(
+            _make_jpeg(2600, 1300), date="2026-05-03", log_id=lg["id"], plot_id=pl["id"],
+            tag="병충해", caption="잎 반점", path=self.db, pdir=self.pdir,
+        )
+        self.assertTrue(ph["ok"])
+        self.assertEqual((ph["w"], ph["h"]), (2000, 1000))
+        orig = LS.get_farm_photo_file(ph["id"], thumb=False, path=self.db, pdir=self.pdir)
+        thumb = LS.get_farm_photo_file(ph["id"], thumb=True, path=self.db, pdir=self.pdir)
+        self.assertIsNotNone(orig)
+        self.assertIsNotNone(thumb)
+        from PIL import Image
+        with Image.open(thumb[0]) as im:
+            self.assertLessEqual(max(im.size), 400)
+
+        # 경로 탈출 차단
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE farm_photo SET path='../../etc/passwd' WHERE id=?", (ph["id"],))
+        con.commit()
+        con.close()
+        self.assertIsNone(LS.get_farm_photo_file(ph["id"], thumb=False, path=self.db, pdir=self.pdir))
+
+    def test_no_localstorage_in_life_views(self):
+        for name, html in (("todo", LV.TODO_HTML), ("money", LV.MONEY_HTML), ("farm", LV.FARM_HTML), ("smartfarm", LV.SMARTFARM_HTML)):
+            with self.subTest(page=name):
+                self.assertNotIn("localStorage", html)
+                self.assertNotIn("sessionStorage", html)
+
+
+@unittest.skipIf(D is None or G is None, "flask 없음")
+class LifeRoutesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old_db = os.environ.get("DAEJANG_LIFE_DB")
+        self.old_pd = os.environ.get("DAEJANG_FARM_PHOTOS")
+        os.environ["DAEJANG_LIFE_DB"] = os.path.join(self.tmp.name, "daejang_life.db")
+        os.environ["DAEJANG_FARM_PHOTOS"] = os.path.join(self.tmp.name, "farm_photos")
+        self.c = D.app.test_client()
+
+    def tearDown(self):
+        if self.old_db is None:
+            os.environ.pop("DAEJANG_LIFE_DB", None)
+        else:
+            os.environ["DAEJANG_LIFE_DB"] = self.old_db
+        if self.old_pd is None:
+            os.environ.pop("DAEJANG_FARM_PHOTOS", None)
+        else:
+            os.environ["DAEJANG_FARM_PHOTOS"] = self.old_pd
+        self.tmp.cleanup()
+
+    def test_pages_home_and_pin_protection(self):
+        home = self.c.get("/").get_data(as_text=True)
+        for p in ("todo", "money", "farm", "smartfarm"):
+            self.assertIn(f'href="{p}"', home)
+            self.assertEqual(self.c.get(f"/{p}").status_code, 200)
+        self.assertIn("대장 할 일", home)
+        self.assertIn("dtodo-pin", home)
+
+        # PIN 없으면 전부 401
+        with patch.object(D, "_pin_ok", side_effect=lambda d: d.get("pin") == "1234"):
+            for ep in ("/api/pin_check", "/api/todo", "/api/todo/add", "/api/money", "/api/money/add",
+                       "/api/farm/overview", "/api/farm/log/add", "/api/farm/photo/1"):
+                self.assertEqual(self.c.post(ep, json={"pin": "wrong"}).status_code, 401, ep)
+            self.assertEqual(self.c.post("/api/pin_check", json={"pin": "1234"}).status_code, 200)
+            self.assertTrue(self.c.post("/api/todo/add", json={"pin": "1234", "title": "테스트"}).get_json()["ok"])
+            self.assertEqual(self.c.post("/api/todo", json={"pin": "1234"}).get_json()["counts"]["active"], 1)
+
+    def test_guest_dashboard_has_no_life_routes(self):
+        gc = G.app.test_client()
+        ok = {"REMOTE_ADDR": "127.0.0.1"}
+        for p in ("/todo", "/money", "/farm", "/smartfarm", "/api/pin_check",
+                  "/api/todo", "/api/money", "/api/farm/overview", "/api/farm/photo/1"):
+            self.assertEqual(gc.get(p, environ_base=ok).status_code, 404, p)
+            self.assertEqual(gc.post(p, json={}, environ_base=ok).status_code, 404, p)
+
+
+if __name__ == "__main__":
+    unittest.main()

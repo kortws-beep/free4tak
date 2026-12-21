@@ -204,6 +204,10 @@ HTML = """<!DOCTYPE html>
       <a class="nav-tile" href="calendar" data-p="calendar"><span class="ico">📅</span><span>달력</span></a>
       <a class="nav-tile" href="stocknews" data-p="stocknews"><span class="ico">📰</span><span>종목</span></a>
       <a class="nav-tile" href="paste" data-p="paste"><span class="ico">📥</span><span>붙여넣기</span></a>
+      <a class="nav-tile highlight" href="todo" data-p="todo"><span class="ico">📋</span><span>할 일</span></a>
+      <a class="nav-tile highlight" href="money" data-p="money"><span class="ico">💰</span><span>가계부</span></a>
+      <a class="nav-tile highlight" href="farm" data-p="farm"><span class="ico">🌱</span><span>농사</span></a>
+      <a class="nav-tile" href="smartfarm" data-p="smartfarm"><span class="ico">🏠</span><span>스마트팜(준비 중)</span></a>
     </div>
   </aside>
 
@@ -296,10 +300,34 @@ HTML = """<!DOCTYPE html>
 <div class="update-time" id="update-time">—</div>
   </main>
 
-  <!-- 우측 진행 중인 작업 패널 (00_협업판.md 연동 · PIN 필수) -->
-  <aside class="task-panel" aria-label="진행 중인 작업">
+  <!-- 우측 패널: 위=대장 할 일(개인·저장 X) / 아래=진행 중인 작업(00_협업판.md) -->
+  <aside class="task-panel" aria-label="대장 할 일 및 진행 중인 작업">
+    <div style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);">
+      <div class="task-head">
+        <h2>📋 대장 할 일 <span class="task-count" id="dtodo-cnt">0</span></h2>
+        <a href="todo" style="font-size:11px;color:#93c5fd;text-decoration:none;">전체 보기 ↗</a>
+      </div>
+      <div class="task-pin-row">
+        <input class="task-pin" id="dtodo-pin" type="password" autocomplete="off" placeholder="PIN (이 화면 안에서만 유지 · 저장 X)">
+        <button class="task-btn-sm" type="button" onclick="loadDaejangTodos()">열기</button>
+      </div>
+      <div class="task-list" id="dtodo-list">
+        <div class="task-msg">🔒 PIN을 넣으면 오늘·7일 이내 일정이 보여요.</div>
+      </div>
+      <div class="task-add">
+        <input id="dtodo-title" type="text" placeholder="할 일 추가 (예: 시골집 자재 주문)" maxlength="160">
+        <div class="task-add-row">
+          <input id="dtodo-date" type="date" style="flex:1;min-width:110px;">
+          <select id="dtodo-cat">
+            <option>시골집</option><option>스마트팜</option><option>농사</option><option>계좌</option><option>가족</option><option>병원</option><option>기타</option>
+          </select>
+          <button class="task-btn-sm" type="button" style="background:#16653455;border-color:#22c55e80;color:#bbf7d0;" onclick="addDaejangTodo()">➕</button>
+        </div>
+      </div>
+    </div>
+
     <div class="task-head">
-      <h2>📋 진행 중인 작업 <span class="task-count" id="task-active-cnt">0</span></h2>
+      <h2>🛠️ 진행 중인 작업 <span class="task-count" id="task-active-cnt">0</span></h2>
       <button class="task-btn-sm" type="button" onclick="loadTasks()">새로고침</button>
     </div>
     <div class="task-pin-row">
@@ -565,6 +593,52 @@ document.getElementById('task-pin').value = localStorage.getItem('dash_pin') || 
 document.getElementById('task-pin').addEventListener('change', saveTaskPin);
 document.getElementById('task-new-title').addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
 loadTasks();
+
+// ── 대장 개인 할 일 (이 화면 메모리 안에서만 PIN 유지 — localStorage 저장 X) ──
+let _dtodoPin = '';
+async function loadDaejangTodos() {
+  const inp = (document.getElementById('dtodo-pin').value || '').trim();
+  if (inp) _dtodoPin = inp;
+  const el = document.getElementById('dtodo-list');
+  if (!_dtodoPin) { el.innerHTML = '<div class="task-msg">🔒 PIN을 입력해 주세요.</div>'; return; }
+  try {
+    const r = await fetch('/api/todo', {method:'POST', cache:'no-store',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin:_dtodoPin})}).then(x=>x.json());
+    if (!r.ok) { el.innerHTML = `<div class="task-msg">${_escT(r.msg||'PIN이 틀렸어요.')}</div>`; _dtodoPin=''; return; }
+    if (!document.getElementById('dtodo-date').value) document.getElementById('dtodo-date').value = r.today || '';
+    const items = [
+      ...(r.overdue||[]).map(x=>({...x,_cls:'overdue',_tag:'🚨'})),
+      ...(r.today_items||[]).map(x=>({...x,_cls:'today',_tag:'🔥'})),
+      ...(r.soon||[]).map(x=>({...x,_cls:'',_tag:'⏳'})),
+    ];
+    document.getElementById('dtodo-cnt').textContent = items.length;
+    el.innerHTML = items.length ? items.map(t => `<div class="task-item" style="${t._cls==='overdue'?'border-color:#ef4444;background:#7f1d1d22;':(t._cls==='today'?'border-color:#facc15aa;':'')}">
+      <div class="task-top"><div class="task-title">${t._tag} ${_escT(t.title)}</div><button class="task-act" type="button" onclick="doneDaejangTodo(${t.id})">✅</button></div>
+      <div class="task-meta"><span class="task-pill" style="${t._cls==='overdue'?'color:#fca5a5;border-color:#7f1d1d;':''}">${_escT(t.due_date||'')}</span><span class="task-pill">${_escT(t.category||'기타')}</span></div>
+    </div>`).join('') : '<div class="task-msg">🎉 오늘·7일 이내 할 일이 없어요.</div>';
+  } catch (e) { el.innerHTML = '<div class="task-msg">⚠️ 할 일 불러오기 실패</div>'; }
+}
+async function addDaejangTodo() {
+  const inp = (document.getElementById('dtodo-pin').value || '').trim();
+  if (inp) _dtodoPin = inp;
+  if (!_dtodoPin) { alert('먼저 위 대장 할 일 PIN을 입력해 주세요'); return; }
+  const tEl = document.getElementById('dtodo-title');
+  const title = (tEl.value || '').trim();
+  if (!title) { alert('할 일 제목을 입력해 주세요'); tEl.focus(); return; }
+  const r = await fetch('/api/todo/add', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pin:_dtodoPin, title, due_date:document.getElementById('dtodo-date').value, category:document.getElementById('dtodo-cat').value})}).then(x=>x.json());
+  if (!r.ok) { alert(r.msg||'추가 실패'); return; }
+  tEl.value = '';
+  loadDaejangTodos();
+}
+async function doneDaejangTodo(id) {
+  if (!_dtodoPin) return;
+  await fetch('/api/todo/toggle', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pin:_dtodoPin, id, done:true})});
+  loadDaejangTodos();
+}
+document.getElementById('dtodo-pin').addEventListener('keydown', e => { if (e.key === 'Enter') loadDaejangTodos(); });
+document.getElementById('dtodo-title').addEventListener('keydown', e => { if (e.key === 'Enter') addDaejangTodo(); });
 </script>
 </body>
 </html>"""
@@ -1299,6 +1373,275 @@ def api_theme_today():
     except Exception as e:
         d = {"ok": False, "msg": str(e)[:200], "rows": []}
     r = jsonify(d)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+# ============================================================
+# 대장 개인 생활 코너: /todo · /money · /farm · /smartfarm (PIN 필수 · 손님 :5100 없음)
+# ============================================================
+def _life_pin_ok(data: dict = None) -> bool:
+    d = data or {}
+    if not d.get("pin"):
+        hdr_pin = (request.headers.get("X-Dash-Pin") or "").strip()
+        if hdr_pin:
+            d = dict(d, pin=hdr_pin)
+    return _pin_ok(d)
+
+
+def _life_page(html: str):
+    import bot_overview
+    from flask import make_response
+    r = make_response(html.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/todo")
+def todo_page():
+    import life_view
+    return _life_page(life_view.TODO_HTML)
+
+
+@app.route("/money")
+def money_page():
+    import life_view
+    return _life_page(life_view.MONEY_HTML)
+
+
+@app.route("/farm")
+def farm_page():
+    import life_view
+    return _life_page(life_view.FARM_HTML)
+
+
+@app.route("/smartfarm")
+def smartfarm_page():
+    import life_view
+    return _life_page(life_view.SMARTFARM_HTML)
+
+
+@app.route("/api/pin_check", methods=["POST"])
+def api_pin_check():
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify({"ok": True})
+
+
+@app.route("/api/todo", methods=["POST"])
+def api_todo():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    r = jsonify(life_store.list_todos())
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/todo/add", methods=["POST"])
+def api_todo_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_todo(
+        title=data.get("title", ""), due_date=data.get("due_date", ""),
+        due_time=data.get("due_time", ""), category=data.get("category", "기타"),
+        note=data.get("note", ""),
+    ))
+
+
+@app.route("/api/todo/toggle", methods=["POST"])
+def api_todo_toggle():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.toggle_todo(data.get("id"), bool(data.get("done", True))))
+
+
+@app.route("/api/todo/update", methods=["POST"])
+def api_todo_update():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.update_todo(
+        data.get("id"), title=data.get("title"), due_date=data.get("due_date"),
+        due_time=data.get("due_time"), category=data.get("category"), note=data.get("note"),
+    ))
+
+
+@app.route("/api/todo/delete", methods=["POST"])
+def api_todo_delete():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.delete_todo(data.get("id")))
+
+
+@app.route("/api/money", methods=["POST"])
+def api_money():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    r = jsonify(life_store.money_summary(
+        month=data.get("month"), include_deleted=bool(data.get("include_deleted", False))
+    ))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/money/add", methods=["POST"])
+def api_money_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_ledger(
+        date=data.get("date", ""), kind=data.get("kind", "출금"), amount=data.get("amount"),
+        account=data.get("account", ""), category=data.get("category", "기타"), memo=data.get("memo", ""),
+    ))
+
+
+@app.route("/api/money/update", methods=["POST"])
+def api_money_update():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.update_ledger(
+        data.get("id"), date=data.get("date"), kind=data.get("kind"), amount=data.get("amount"),
+        account=data.get("account"), category=data.get("category"), memo=data.get("memo"),
+    ))
+
+
+@app.route("/api/money/delete", methods=["POST"])
+def api_money_delete():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.soft_delete_ledger(data.get("id"), restore=bool(data.get("restore", False))))
+
+
+@app.route("/api/money/goal/add", methods=["POST"])
+def api_money_goal_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_goal(
+        name=data.get("name", ""), target_amount=data.get("target_amount"),
+        match_category=data.get("match_category", ""), memo=data.get("memo", ""),
+    ))
+
+
+@app.route("/api/money/goal/delete", methods=["POST"])
+def api_money_goal_delete():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.delete_goal(data.get("id")))
+
+
+@app.route("/api/farm/overview", methods=["POST"])
+def api_farm_overview():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    r = jsonify(life_store.farm_overview(
+        year=data.get("year"), crop=data.get("crop", ""),
+        plot_id=data.get("plot_id"), tag=data.get("tag", ""),
+    ))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/farm/plot/add", methods=["POST"])
+def api_farm_plot_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_plot(
+        name=data.get("name", ""), area_py=data.get("area_py", 0),
+        crop=data.get("crop", ""), year=data.get("year"), note=data.get("note", ""),
+    ))
+
+
+@app.route("/api/farm/log/add", methods=["POST"])
+def api_farm_log_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_farm_log(
+        date=data.get("date", ""), work=data.get("work", ""), plot_id=data.get("plot_id"),
+        crop=data.get("crop", ""), stage=data.get("stage", ""), material=data.get("material", ""),
+        qty=data.get("qty"), unit=data.get("unit", ""), cost=data.get("cost", 0),
+        weather=data.get("weather", ""), note=data.get("note", ""),
+        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "생활 카드"),
+        link_todo=bool(data.get("link_todo", False)),
+    ))
+
+
+@app.route("/api/farm/log/delete", methods=["POST"])
+def api_farm_log_delete():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.delete_farm_log(data.get("id")))
+
+
+@app.route("/api/farm/sale/add", methods=["POST"])
+def api_farm_sale_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_farm_sale(
+        date=data.get("date", ""), crop=data.get("crop", ""), amount=data.get("amount"),
+        qty=data.get("qty"), unit=data.get("unit", "kg"), plot_id=data.get("plot_id"),
+        buyer=data.get("buyer", ""), note=data.get("note", ""),
+        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "은행"),
+    ))
+
+
+@app.route("/api/farm/photo/upload", methods=["POST"])
+def api_farm_photo_upload():
+    import life_store
+    if not _life_pin_ok({"pin": request.form.get("pin", "")}):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"ok": False, "msg": "파일이 없어요."}), 400
+    raw = f.read(life_store.MAX_PHOTO_BYTES + 1)
+    return jsonify(life_store.save_farm_photo(
+        raw, date=request.form.get("date", ""), log_id=request.form.get("log_id"),
+        plot_id=request.form.get("plot_id"), tag=request.form.get("tag", "생육 상태"),
+        caption=request.form.get("caption", ""),
+    ))
+
+
+@app.route("/api/farm/photo/<int:photo_id>", methods=["POST"])
+def api_farm_photo_get(photo_id):
+    import life_store
+    from flask import send_file
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    found = life_store.get_farm_photo_file(photo_id, thumb=bool(data.get("thumb", False)))
+    if not found:
+        return jsonify({"ok": False, "msg": "사진을 찾지 못했어요."}), 404
+    r = send_file(found[0], mimetype=found[1])
     r.headers["Cache-Control"] = "no-store"
     return r
 
