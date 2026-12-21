@@ -4,6 +4,7 @@ import subprocess
 import discord
 import threading
 import datetime
+import time
 import sqlite3
 import re
 import urllib.parse
@@ -1819,6 +1820,24 @@ async def manual_watch_trailing_loop():
                 if code in _held:
                     if w.pop("gone_n", None):
                         changed_codes.add(key)
+                    # ★ 12-22 대장 "서연이화 반 팔았는데 리나는 300주 그대로" → 잔고 수량과 다르면 등록 수량을 맞춤
+                    #   (대장이 더 사면 평단도 키움 평단으로) · 리나가 방금 판 뒤 5분은 잔고 반영 지연일 수 있어 건너뜀
+                    try:
+                        _hq = int((_held[code] or {}).get("qty") or 0)
+                        _wq = int(w.get("qty") or 0)
+                        if (_hq > 0 and _wq and _hq != _wq and time.time() - float(w.get("_sold_ts") or 0) > 300
+                                and (w.get("registered_at") or "") < _recent_cut):
+                            _avg = float((_held[code] or {}).get("avg") or (_held[code] or {}).get("entry_price") or 0)
+                            _msg = f"🔄 {w.get('name', code)}({code}) 등록 수량 {_wq}주 → {_hq}주(잔고에 맞춤)"
+                            if _hq > _wq and _avg > 0 and abs(_avg / float(w.get("entry_price") or _avg) - 1) > 0.002:
+                                _msg += f" · 평단 {float(w.get('entry_price') or 0):,.0f} → {_avg:,.0f}(더 사서)"
+                                w["entry_price"] = _avg
+                            w["qty"] = _hq
+                            changed_codes.add(key)
+                            print(f"🔄 [리나등록 추적] {_msg}")
+                            await send_safe_message(channel, _msg)
+                    except Exception as e:
+                        print(f"⚠️ [리나등록 추적] {code} 수량 맞추기 오류(건너뜀): {e}")
                 elif (w.get("registered_at") or "") < _recent_cut:
                     w["gone_n"] = int(w.get("gone_n", 0) or 0) + 1
                     changed_codes.add(key)
@@ -1863,6 +1882,7 @@ async def manual_watch_trailing_loop():
             if res["changed"]:
                 changed_codes.add(key)
             if res["sell_price"]:
+                w["_sold_ts"] = time.time()          # ★ 12-22 판 직후 5분은 수량 맞추기 건너뜀(잔고 반영 지연)
                 # 실제 주문이 나갔으면 바로 저장 — 루프 끝 저장 전에 리나가 꺼지면 같은 30% 익절이 또 나감
                 _save_manual_watch_updates(watches, {key})
         except Exception as e:

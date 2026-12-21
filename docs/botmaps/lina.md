@@ -440,3 +440,4 @@ flowchart LR
 
 - ✅ 12-17 🧭 성향 판정: `_register_manual_watch`(키움) 끝에 `_style_note` 백그라운드 → `style_check.classify`(💎 `fair_value.many`/즉석 계산·`broker_view.summary`·`kiwoom_flow`(관심 밖이면 즉석 100일)·특징주 4일 '급등·상한가'·네이버 등락률) → 리나 채널 알림 + 등록 항목 `style`·`style_why`(USER_FIELDS로 보호).
 - ✅ 12-18 `kiwoom_auto_register_loop`(5분): 키움 보유에서 빠진 종목(2번 연속, `kiwoom_auto_register.sold_reviews`)은 `holdings_review.done()` — KIWOOM CARE 평가 칸 자동 정리(대장 "해제와 동시에 정리").
+- ✅ 12-22 `manual_watch_trailing_loop` 3분 잔고 확인 때 등록 qty(·더 샀으면 entry_price) 잔고에 맞춤 · `_sold_ts`(판 뒤 5분 건너뜀).
