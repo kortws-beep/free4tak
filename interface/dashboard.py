@@ -198,6 +198,7 @@ HTML = """<!DOCTYPE html>
       <a class="nav-tile" href="bots" data-p="bots"><span class="ico">🧭</span><span>봇 지도</span></a>
       <a class="nav-tile" href="engines" data-p="engines"><span class="ico">🏁</span><span>대항전</span></a>
       <a class="nav-tile" href="weather" data-p="weather"><span class="ico">🌦️</span><span>날씨</span></a>
+      <a class="nav-tile" href="theme" data-p="theme"><span class="ico">🧭</span><span>오늘의 테마</span></a>
       <a class="nav-tile" href="map" data-p="map"><span class="ico">🗺️</span><span>맵</span></a>
       <a class="nav-tile" href="picks" data-p="picks"><span class="ico">🎯</span><span>후보</span></a>
       <a class="nav-tile" href="calendar" data-p="calendar"><span class="ico">📅</span><span>달력</span></a>
@@ -1273,6 +1274,31 @@ def meeting_page():
     import bot_overview
     from flask import make_response
     r = make_response(meeting_room.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/theme")
+def theme_page():
+    """★ 12-22 🧭 오늘의 테마 — 시장 정보만(PIN 없음 · 손님 :5100엔 없음)."""
+    import theme_view
+    import bot_overview
+    from flask import make_response
+    r = make_response(theme_view.HTML.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/theme_today")
+def api_theme_today():
+    """★ 12-22 오늘의 테마 JSON (PIN 없음 · 보유 정보 없음)."""
+    import theme_view
+    day = (request.args.get("day") or "").strip()[:10] or None
+    try:
+        d = theme_view.get_theme_today(day=day, limit=20)
+    except Exception as e:
+        d = {"ok": False, "msg": str(e)[:200], "rows": []}
+    r = jsonify(d)
     r.headers["Cache-Control"] = "no-store"
     return r
 
