@@ -20,12 +20,19 @@ class TestThemeView(unittest.TestCase):
 
         page = c.get("/theme").get_data(as_text=True)
         self.assertIn("오늘의 테마", page)
+        self.assertIn("이유 있는 테마 전부", page)
+        self.assertIn("하락 상위 5", page)
         self.assertIn("api/theme_today", page)
 
         sample = {
             "ok": True, "date": "2026-12-21", "total_feat": 10,
             "rows": [{"canon": "자동차 대표주", "kiwoom": "자동차_차량용 반도체",
                       "flu_rt": 7.69, "rising": "2/2", "amt_b": 4771, "feat_cnt": 1, "reason": "CES 기대"}],
+            "issues": [
+                {"session": "오전장", "theme": "보안주", "direction": "상승", "head": "해킹 우려"},
+                {"session": "오전장", "theme": "알래스카 LNG", "direction": "하락", "head": "불확실성"},
+            ],
+            "bottom": [{"canon": "LNG", "kiwoom": "LNG", "flu_rt": -3.12, "rising": "1/8", "amt_b": 120.5}],
             "kiwoom_src": "kiwoom_theme_member(ka90002)",
             "mapped_same": 82, "mapped_near": 50, "mapped_none": 7,
         }
@@ -33,6 +40,8 @@ class TestThemeView(unittest.TestCase):
             r = c.get("/api/theme_today").get_json()
             self.assertTrue(r["ok"])
             self.assertEqual(r["rows"][0]["canon"], "자동차 대표주")
+            self.assertEqual(len(r["issues"]), 2)
+            self.assertEqual(r["bottom"][0]["flu_rt"], -3.12)
 
     def test_in_guest_dashboard(self):              # ★ 12-22 대장 "오늘의 테마도 손님 화면에 — 민감 정보 없음"
         import re
