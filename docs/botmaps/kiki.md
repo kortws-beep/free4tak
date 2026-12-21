@@ -468,3 +468,4 @@ flowchart LR
 
 - ✅ 12-16 장중 날씨 관찰 알림에 `effect_line()` — 실전(하향만)이었다면 바뀌었을지 한 줄(쉼인 날 '방어였을 것' = 변화 없음). 안건 17 실전 전환 때 같은 문구 쓸 것.
 - ✅ 12-19 안건 17 실전: `us_intraday_watch.LIVE=True` · A 기준 -2.0/-3.0 · `_brake` → `weather_control.apply_intraday`(내리기만·대장 해제 30분 쿨다운·재해제 시 그날 끝 `no_intraday`) · `intraday_weather.mode=실전`.
+- ✅ 12-21 16:00 성적표 `evening_report.kiwoom_line()` — `manual_daily.db:daily_total`(broker=키움) 오늘·이달 + 목표(`KIWOOM_GOAL` 달별, 기본 500만) + 봇+키움 합계.

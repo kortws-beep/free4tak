@@ -107,6 +107,27 @@ def _man(x: float) -> str:
     return f"{x / 10000:+.1f}만"
 
 
+KIWOOM_GOAL_BASE = 5_000_000                 # 대장 키움 수동 월 목표(10-28)
+KIWOOM_GOAL = {"2026-12": 8_000_000}         # ★ 12-16 대장 "12월은 200 정도 추가" → 약 800만
+
+
+def kiwoom_line(date: str, bot_today: float, bot_month: float, ledger_db: str = None) -> list:
+    """대장 키움 줄 2개 — 오늘·이달(목표 800만 대비) + 봇+키움 합계. 장부에 오늘 줄이 없으면 [] (15:45 전·휴장)."""
+    import sqlite3 as _sq
+    import kiwoom_ledger as _kl
+    c = _sq.connect(f"file:{ledger_db or _kl.DB}?mode=ro", uri=True, timeout=5)
+    try:
+        r = c.execute("SELECT pnl FROM daily_total WHERE broker='키움' AND date=?", (date,)).fetchone()
+    finally:
+        c.close()
+    if not r or r[0] is None:
+        return []
+    km = _kl.month_total(date, ledger_db)
+    goal = KIWOOM_GOAL.get(date[:7], KIWOOM_GOAL_BASE)
+    return [f"■ 키움(대장) 오늘 {_won(r[0])} · 이달 {_man(km)} ({int(date[5:7])}월 목표 {goal // 10000:,}만의 {km / goal * 100:.0f}%)",
+            f"■ 봇+키움 오늘 {_won(bot_today + r[0])} · 이달 {_man(bot_month + km)}"]
+
+
 def build(date: str = None, db: str = MASTER_DB) -> str:
     date = date or datetime.date.today().isoformat()
     dt = datetime.date.fromisoformat(date)
@@ -133,6 +154,15 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
         if d["n"]:
             L.append(f"      최고 {d['best'][0]} {d['best'][1]:+.1f}% · 최저 {d['worst'][0]} {d['worst'][1]:+.1f}%")
     L.append(f"■ 합계 오늘 실현 {_won(total)} · 이달 {_man(sum(v[0] for b, v in month.items() if b in dict(BOTS)))}")
+    # ★ 12-21 대장 "봇들 실적 줄 때 키움도 계산해서" — 대장 키움 수동매매(키움 장부 15:45 자동, 20:05 최종) + 봇+키움 합계
+    try:
+        if db != MASTER_DB:
+            raise RuntimeError("test db")
+        kl = kiwoom_line(date, total, sum(v[0] for b, v in month.items() if b in dict(BOTS)))
+        if kl:
+            L.extend(kl)
+    except Exception:
+        pass
     # ★ 12-06 대장 — 계좌 체결 장부: 이달 실현을 '산 주체'(봇·대장·리나)별로(core/account_ledger, 세금·수수료 전)
     try:
         if db != MASTER_DB:                       # 시험용 DB로 부를 땐 실제 계좌 장부·시드 계단은 안 붙임

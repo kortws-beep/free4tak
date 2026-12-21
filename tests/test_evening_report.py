@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import sqlite3
+import tempfile
 import unittest
 
 from _helpers import stub, use_temp_cwd
@@ -67,6 +68,21 @@ class Report(unittest.TestCase):
                      ("sbot", "999999", "2026-01-01 00:00:00"))      # 묵은 유령 행
         conn.commit(); conn.close()
         self.assertEqual(E.open_positions(db), {"sbot": 1})
+
+
+
+class Kiwoom(unittest.TestCase):                       # ★ 12-21 대장 "봇 실적 줄 때 키움도"
+    def test_line(self):
+        import sqlite3
+        d = os.path.join(tempfile.mkdtemp(), "m.db")
+        c = sqlite3.connect(d)
+        c.execute("CREATE TABLE daily_total (date TEXT, broker TEXT, pnl REAL, note TEXT, updated_at TEXT)")
+        c.executemany("INSERT INTO daily_total VALUES (?,?,?,?,?)", [("2026-12-21", "키움", 270000, "", ""), ("2026-12-18", "키움", 130000, "", "")])
+        c.commit()
+        L = E.kiwoom_line("2026-12-21", 50000, 300000, d)
+        self.assertIn("오늘 +270,000원 · 이달 +40.0만 (12월 목표 800만의 5%)", L[0])
+        self.assertIn("봇+키움 오늘 +320,000원 · 이달 +70.0만", L[1])
+        self.assertEqual(E.kiwoom_line("2026-12-22", 0, 0, d), [])           # 장부에 오늘 줄 없으면 안 붙임
 
 
 if __name__ == "__main__":
