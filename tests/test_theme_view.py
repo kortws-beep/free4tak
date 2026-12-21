@@ -34,13 +34,20 @@ class TestThemeView(unittest.TestCase):
             self.assertTrue(r["ok"])
             self.assertEqual(r["rows"][0]["canon"], "자동차 대표주")
 
-    def test_not_in_guest_dashboard(self):
-        gd_path = os.path.join(_ROOT, "interface", "guest_dashboard.py")
-        with open(gd_path, encoding="utf-8") as f:
-            src = f.read()
-        self.assertNotIn("theme_today", src)
-        self.assertNotIn("/theme", src)
-
+    def test_in_guest_dashboard(self):              # ★ 12-22 대장 "오늘의 테마도 손님 화면에 — 민감 정보 없음"
+        import re
+        sys.path.insert(0, os.path.join(_ROOT, "interface"))
+        import guest_dashboard as G
+        g = G.app.test_client()
+        ok = {"REMOTE_ADDR": "100.100.1.1"}
+        self.assertIn('href="theme"', g.get("/", environ_base=ok).get_data(as_text=True))   # 손님 홈에 바로 가기
+        page = g.get("/theme", environ_base=ok)
+        self.assertEqual(page.status_code, 200)
+        text = re.sub(r"<script.*?</script>", "", page.get_data(as_text=True), flags=re.S)
+        for w in ("대장", "보유", "리나", "sbot", "daybot", "데이봇"):
+            self.assertNotIn(w, text)
+        with patch.object(TV, "get_theme_today", return_value={"ok": True, "rows": [{"name": "원자력발전"}]}):
+            self.assertEqual(g.get("/api/theme_today", environ_base=ok).get_json()["rows"][0]["name"], "원자력발전")
 
 if __name__ == "__main__":
     unittest.main()

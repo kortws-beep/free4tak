@@ -274,3 +274,4 @@ flowchart TD
 - ✅ 12-17 🛡️ **KIWOOM CARE** `/care`: 📋 리나 + 📋 보유 점검 합침(①실시간 관리·②평가·대응, 넓으면 2단·폰은 탭), PIN 열 때마다, `/lina`·`/holdings`는 넘김, `holdings_view.py` 삭제, NAV 한 칸.
 - ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.
 - ✅ 12-21 홈 3단(아라 0cac2fb): `interface/work_board.py`(협업판 일감 표 읽기·완료·추가, flock) · `POST /api/tasks[/toggle|/add]` 모두 PIN · PIN은 회의실과 같이 브라우저 기억(dash_pin).
+- ✅ 12-22 손님 :5100에 `/theme`·`/api/theme_today` 추가(대장 OK — 시장 정보만) · 손님 홈 h1 옆 링크.

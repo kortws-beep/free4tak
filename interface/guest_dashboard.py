@@ -147,6 +147,28 @@ def api_picks_extra():
     return _H["extra"]() if "extra" in _H else abort(404)
 
 
+# ★ 12-22 대장 "오늘의 테마도 손님 화면에 — 민감 정보가 없으니 괜찮을 듯": 테마 등락·이유·특징주 수(시장 정보만)
+_GUEST_BACK = ('<div style="margin:6px 0 10px"><a href="./" style="color:#94a3b8;text-decoration:none;font-size:14px">'
+               '← 오늘의 관심 종목으로</a></div>')
+
+
+@app.route("/theme")
+def theme_page():
+    import theme_view
+    return _no_store(app.make_response(theme_view.HTML.replace("<body>", "<body>" + _GUEST_BACK, 1)))
+
+
+@app.route("/api/theme_today")
+def api_theme_today():
+    import theme_view
+    day = (request.args.get("day") or "").strip()[:10] or None
+    try:
+        d = theme_view.get_theme_today(day=day, limit=20)
+    except Exception as e:
+        d = {"ok": False, "msg": str(e)[:200], "rows": []}
+    return _no_store(jsonify(d))
+
+
 _STARTED = {"srv": None}
 
 

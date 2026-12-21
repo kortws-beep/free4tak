@@ -38,7 +38,7 @@ HTML = """<!DOCTYPE html>
  .refresh small{display:block;font-size:14px;font-weight:400;color:var(--sub);margin-top:4px}
  /*ANCHOR_CSS*/
 </style></head><body>
-<h1>📋 오늘의 관심 종목</h1><div class="sub" id="sub">불러오는 중…</div>
+<h1>📋 오늘의 관심 종목 <a href="theme" style="font-size:14px;font-weight:600;color:#60a5fa;text-decoration:none;margin-left:8px;white-space:nowrap">🧭 오늘의 테마 →</a></h1><div class="sub" id="sub">불러오는 중…</div>
 <button class="refresh" onclick="location.reload()">🔄 새로 고침 (지금 시세로 다시 보기)<small id="seen">방금 불러옴</small></button>
 <div class="guide">
  <b>이 화면은 이런 곳이에요</b>
