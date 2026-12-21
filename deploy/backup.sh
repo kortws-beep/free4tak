@@ -57,12 +57,13 @@ hostname > "$WORK/$NAME/system/hostname.txt"
 
 # 2) SQLite 일관 사본 (실행 중에도 안전)
 echo "🗄️  DB 스냅샷..."
-python3 - "$KBOT" "$WORK/$NAME/db_snapshots" <<'PY'
+python3 - "$KBOT" "$WORK/$NAME/db_snapshots" "$HOME/다운로드/대장" <<'PY'
 import os, sqlite3, sys
 root, out = sys.argv[1], sys.argv[2]
+extra = [p for p in sys.argv[3:] if os.path.isdir(p)]   # ★ 12-22 대장 폴더(가계부 등 개인 DB)도 스냅샷
 skip = ("/venv/", "/.claude/worktrees/", "/__pycache__/")
 n = 0
-for d, _, files in os.walk(root):
+for d, _, files in [w for r in [root] + extra for w in os.walk(r)]:
     if any(s in d + "/" for s in skip):
         continue
     for f in files:
@@ -71,7 +72,8 @@ for d, _, files in os.walk(root):
         src = os.path.join(d, f)
         if os.path.getsize(src) == 0:
             continue
-        rel = os.path.relpath(src, root)
+        base = next((r for r in extra if src.startswith(r + os.sep)), root)
+        rel = os.path.relpath(src, root) if base == root else os.path.join("_다운로드_" + os.path.basename(base), os.path.relpath(src, base))
         dst = os.path.join(out, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         try:
@@ -91,11 +93,14 @@ EXCL=(--exclude="stock_bot/venv" --exclude="*/myenv" --exclude="__pycache__"
       --exclude="*.db-wal" --exclude="*.db-shm" --exclude="*.db-journal")
 [ "$WITH_LOGS" = "0" ] && EXCL+=(--exclude="stock_bot/logs/*.log" --exclude="stock_bot/logs/*/*.log")
 
+# ★ 12-22 누리: 다운로드/아라(협업판·결정집·시트)·다운로드/대장(가계부·시골집)도 같이 — 예전엔 k-bot만 들어가 빠져 있었음
+DL_DIRS=()
+for _d in "다운로드/아라" "다운로드/대장"; do [ -d "$HOME/$_d" ] && DL_DIRS+=("$_d"); done
 echo "🗜️  압축 중 (몇 분 걸릴 수 있음)..."
 # tar 종료코드 1 = "읽는 중 파일이 바뀜" 경고(봇 실행 중이면 정상) — DB는 위 스냅샷이 정본
 rc=0
 tar --warning=no-file-changed --warning=no-file-removed "${EXCL[@]}" \
-    -czf "$DEST/$NAME.tar.gz" -C "$HOME" "k-bot" -C "$WORK" "$NAME" || rc=$?
+    -czf "$DEST/$NAME.tar.gz" -C "$HOME" "k-bot" "${DL_DIRS[@]}" -C "$WORK" "$NAME" || rc=$?
 [ "$rc" -gt 1 ] && { echo "❌ tar 실패 (코드 $rc)"; exit "$rc"; }
 
 SIZE=$(du -sh "$DEST/$NAME.tar.gz" | cut -f1)
