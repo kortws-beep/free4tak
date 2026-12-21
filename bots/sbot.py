@@ -1245,6 +1245,11 @@ class SBot:
                 data["ask_bid_ratio"]  = hoga_data.get("ask_bid_ratio", 0)
 
             is_new = code in self.new_codes_list
+            # ★ 12-21 안건 12: AI 지시문에 늘 '거래량 0%'가 들어가던 것 — 전일 대비 거래량 비율(섹터 감시 → 한투 vol_inrt)
+            try:
+                data["volume_ratio"] = self._get_vol_ratio(code, basic)
+            except Exception:
+                data["volume_ratio"] = 0.0
 
             # ── 기본 필터 ──────────────────────────────────
             if data["change_rate"] >= 29.5:

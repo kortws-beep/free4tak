@@ -30,15 +30,17 @@ try:
 except ImportError:
     _openai = None
 
-try:
-    from consensus import apply_consensus_bonus
-except ImportError:
-    def apply_consensus_bonus(code, score, price):
-        return score, ""
+# ★ 12-21 안건 12(대장 12-19 OK): 컨센서스(한경) 가점 제거 — 캐시 없이 매번 크롤링 + 방향이 실측과 반대
+#   (12-15 ③축 검증: 리포트 상향 몰림 뒤 20일 -9%). 이제 증권사 눈높이는 평가서(broker_view)의 경고로만.
+def apply_consensus_bonus(code, score, price):
+    return score, ""
 
 
 # ── 모델 설정 ──────────────────────────────────────────────────
-DEFAULT_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001")
+DEFAULT_MODEL = os.getenv("SBOT_SCORE_MODEL", "claude-haiku-5-5")     # ★ 12-21 안건 7(대장 12-19 OK): 하이쿠 4.5 → 5.5(비용 1/6)
+MAX_TOKENS = 2000            # ★ 5.5는 생각 토큰을 써서 300이면 40번 다 잘림(결정시트 7) — 반복 버그 6번
+SCORE_SHIFT = 12             # ★ 5.5가 4.5보다 평균 +12.5점 높게 줌 → 받은 점수에서 12를 빼 예전 눈금(문턱 85·state score_enter)에 맞춤
+                             #   (= 매수 문턱 +12 보정과 같은 효과 · 문턱 숫자·대장 !점수 명령은 그대로 둬도 됨)
 USE_OLLAMA    = os.getenv("USE_OLLAMA", "false").lower() == "true"
 OLLAMA_MODEL  = os.getenv("OLLAMA_MODEL", "qwen2.5:14b")
 OLLAMA_URL    = os.getenv("OLLAMA_URL", "http://localhost:11434")
@@ -119,7 +121,7 @@ class SwingAnalyzer:
 
         # ── 1. 캐시 조회 ────────────────────────────────────────
         now_t = datetime.datetime.now().strftime("%H%M")
-        in_valid_window = ("0900" <= now_t <= "1530") or ("1800" <= now_t <= "2000")
+        in_valid_window = "0900" <= now_t <= "2000"        # ★ 12-21 안건 12: 15:30~18:00 애프터 매수 시간대에도 캐시(예전엔 매번 다시 물음)
 
         if in_valid_window:
             cached = self._get_cache(code, current_price)
@@ -137,14 +139,14 @@ class SwingAnalyzer:
             if USE_OLLAMA and _openai:
                 res  = self.llm.chat.completions.create(
                     model=self.model,
-                    max_tokens=300,
+                    max_tokens=MAX_TOKENS,
                     messages=[{"role": "user", "content": prompt}],
                 )
                 text = res.choices[0].message.content.strip()
             else:
                 res  = self.llm.messages.create(
                     model=self.model,
-                    max_tokens=300,
+                    max_tokens=MAX_TOKENS,
                     messages=[{"role": "user", "content": prompt}],
                 )
                 from common_utils import extract_claude_text
@@ -158,7 +160,8 @@ class SwingAnalyzer:
                 return {"score": 0, "reason": "파싱실패-룰점수사용"}
 
             result = json.loads(match.group())
-            score  = max(0, min(100, int(result.get("score", 0))))
+            raw    = int(result.get("score", 0))
+            score  = max(0, min(100, raw - (SCORE_SHIFT if not USE_OLLAMA else 0)))
             reason = str(result.get("reason", ""))[:200]
 
             # ── 3. 컨센서스 가점 ────────────────────────────────
@@ -201,7 +204,7 @@ class SwingAnalyzer:
 
         # new 그룹 여부
         is_new     = code in new_codes
-        new_hint   = "\n⭐ [신규 추천 종목] — AI 분석가 추천 종목입니다.\n" if is_new else ""
+        new_hint   = ""          # ★ 12-21 안건 12: new +7은 코드(apply_new_bonus) 한 곳에서만 — 지시문 ⭐ 안내는 AI가 또 올려 줘서 뺌
 
         return (
             "당신은 15년 경력의 한국 주식 스윙 트레이더입니다.\n"
@@ -219,7 +222,7 @@ class SwingAnalyzer:
             f"- 현재가: {data.get('current_price', 0):,}원\n"
             f"- 등락률: {data.get('change_rate', 0):+.2f}%\n"
             f"- 거래대금: {data.get('trading_value', 0):,}억원\n"
-            f"- 거래량 증가율: {data.get('volume_ratio', 0):.1f}%\n\n"
+            f"- 거래량(전일 대비): {data.get('volume_ratio', 0):.0f}% (100%=어제와 같음, 0=자료 없음)\n\n"
 
             "[기술적 지표 — 일봉 기준]\n"
             f"- MA5:  {ma5:,.0f}원\n"
@@ -251,7 +254,7 @@ class SwingAnalyzer:
             "- 외국인+기관 5일 동반 순매수: +12점\n"
             "- 거래량 급증 + MA20 돌파: +10점\n"
             "- 뉴스 감성 긍정 테마 소속: +5~8점\n"
-            "- 신규 추천(new) 종목: +7점\n\n"
+            "\n"
 
             "[감점 요소 — 스윙 특화]\n"
             "- MA20 하향 이탈 (지지선 붕괴): -15점\n"

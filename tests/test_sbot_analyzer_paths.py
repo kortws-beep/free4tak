@@ -22,5 +22,17 @@ class T(unittest.TestCase):
         self.assertEqual(c.execute(f"SELECT COUNT(*) FROM n WHERE date >= {q}").fetchone()[0], 1)   # 옛날 줄은 빠짐
 
 
+
+class Item12And7(unittest.TestCase):                  # ★ 12-21 안건 12 + 7 (대장 12-19 OK) — 글만 봄(무거운 import 없이)
+    def test_settings(self):
+        self.assertIn('MAX_TOKENS = 2000', SRC)                               # 5.5 생각 토큰 — 300이면 다 잘림
+        self.assertEqual(SRC.count("max_tokens=MAX_TOKENS"), 2)
+        self.assertIn('SCORE_SHIFT = 12', SRC)
+        self.assertIn('"claude-haiku-5-5"', SRC)
+        self.assertNotIn("from consensus import", SRC)                        # 컨센서스 가점 제거
+        self.assertNotIn('"- 신규 추천(new) 종목: +7점', SRC)                # new +7은 코드 한 곳(apply_new_bonus)
+        self.assertIn('"0900" <= now_t <= "2000"', SRC)                       # 15:30~18:00 캐시 공백 없음
+
+
 if __name__ == "__main__":
     unittest.main()

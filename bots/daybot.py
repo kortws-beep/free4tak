@@ -700,6 +700,39 @@ class DayBot:
     # ============================================================
     # 매도 판단 — 고정% 손절 + (+2.5% 도달 후) 트레일링스탑
     # ============================================================
+    def _print_holdings_view(self, view: dict, every: int = 60):
+        """★ 12-21 대장 "콘솔 디스플레이를 sbot 기준으로 비슷하게" — sbot처럼 1분마다 보유 현황 한 묶음.
+        매도 점검 때 이미 받은 값만 씀(시세 API 더 안 부름)."""
+        now_ts = time.time()
+        if now_ts - getattr(self, "_view_ts", 0) < every:
+            return
+        self._view_ts = now_ts
+        import weather_control
+        tag_name = {swing_pick.TAG: "스윙", buyback_signal.TAG: "자사주", dip_leader.TAG: "음봉"}
+        src_name = {"rubber": "고무공", "counter": "반작용", "semi": "반도체"}
+        print(f"\n⏰ {now_hms()} | 📏 국면 {f"{self._regime[1]:.0f}" if self._regime[1] is not None else '-'}% | "
+              f"🌦️ 날씨 {weather_control.today_weather(_read_state()) or '-'} | 종목당 {BUY_AMT_PER_SLOT:,}원")
+        print(f"📦 [DAYBOT] 보유종목 {len(self.positions)}/{MAX_POSITIONS}")
+        total = 0.0
+        for code, pos in self.positions.items():
+            cur, rate = view.get(code, (0.0, None))
+            entry, qty = float(pos.get("entry_price") or 0), int(pos.get("qty") or 0)
+            if cur > 0 and entry > 0:
+                total += (cur - entry) * qty
+            tag = pos.get("buy_tag", "")
+            label = tag_name.get(tag, tag or "?") + (f"-{src_name.get(pos.get('swing_src'), pos.get('swing_src'))}" if pos.get("swing_src") else "")
+            if tag == swing_pick.TAG:
+                stop = entry * (1 - (swing_pick.BEAR_TURN_STOP_PCT if self._bear_turn_today() else swing_pick.STOP_PCT) / 100)
+            elif tag in (buyback_signal.TAG, dip_leader.TAG):
+                stop = entry * (1 - 0.10)
+            else:
+                stop = float(pos.get("stop_price") or 0)
+            peak = pos.get("peak_price")
+            nxt = f"고점:{int(peak):,}" if peak else f"추적:{int(entry * (1 + swing_pick.START_PCT / 100)):,}"
+            r = f"{rate:+.2f}%" if rate is not None else "  -  "
+            print(f"  💼 {self._name(code)}({label}) {r} | 현재:{int(cur):,} | 손절:{int(stop):,} {nxt}")
+        print(f"📈 총손익: {int(total):,}원")
+
     def _check_all_positions_for_exit(self):
         """★ 2026-09-29 밤 대장 지정 — 급등주는 오르면 10%+ 가는 경우가
         많아 +2.5% 찍었다고 바로 전량매도하지 않고 트레일링모드로
@@ -717,6 +750,7 @@ class DayBot:
         미진입 상태로 HOLD_DAYS_LIMIT(3일) 지나면 손익 무관 강제청산
         (손실 종목을 매일 억지로 끊다 조금씩 손실이 쌓이던 패턴 방지).
         트레일링 진입(이미 수익중) 종목은 기한 체크 자체를 안 함."""
+        view = {}
         for code in list(self.positions.keys()):
             pos     = self.positions[code]
             current = self._get_current_price(code)
@@ -724,6 +758,7 @@ class DayBot:
                 continue
             entry = pos["entry_price"]
             rate  = (current - entry) / entry * 100 if entry > 0 else 0
+            view[code] = (current, rate)
 
             # ★ 10-31 대장 결정 — 음봉 엔진 종목은 따로: +5%에 50% 익절 → 나머지 고점 -5% 트레일링(본전 보호),
             #   그 전엔 손절 -10%, 산 날 포함 5거래일째 15:10 이후 정리(기존 -3.5% 손절·3일 기한 안 씀)
@@ -779,6 +814,10 @@ class DayBot:
             if held >= HOLD_DAYS_LIMIT:
                 self._do_sell(code, pos["qty"],
                               f"보유기한청산({held}영업일, {rate:+.2f}%)", current)
+        try:
+            self._print_holdings_view(view)          # ★ 12-21 sbot 모양 콘솔 현황(1분마다)
+        except Exception as e:
+            print(f"⚠️ [daybot] 현황 출력 오류(매매엔 영향 없음): {e}")
 
     def _check_swing_exit(self, code: str, pos: dict, rate: float, current: float):
         """단기 스윙 매도(core/swing_pick.exit_action) — 30% 익절은 _do_partial_sell, 나머지는 전량."""

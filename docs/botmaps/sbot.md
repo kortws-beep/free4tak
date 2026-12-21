@@ -342,3 +342,4 @@ flowchart TD
 - ✅ 12-16 **매수 금지 종목** `core/never_buy.py`(유한양행 — 대장 "아무리 좋아도 사지 말자"): `_get_unified_candidates`에서 빼고 `_do_buy` 직전에도 막음. 같은 날 유한양행 -8.44% 손절은 12-05 고정 -10% 전(11-30) ATR 손절선 74,484가 남아 있던 것 — 남은 보유 5종목은 전부 -10% 확인.
 - ✅ 12-19 안건 2(아라 a77ff24): `youtube` 소스 = 화면 카드(`mk_cards.db` kind=추천, 최근 10방송일 3회↑ 또는 두 방송 교차, 상장 마스터 필터, +15%↑ 오른 건 제외) · DB 없거나 비면 받아쓰기(`youtube_picks.db`) 폴백 · 후보 테마 `유튜브카드:`로 표시(1~2주 따로 성적) · 첫 실측 33종목.
 - ✅ 12-19 안건 1 `candidate_pool.ENABLE_TREND=False` 영구 제외 확정.
+- ✅ 12-21 안건 7·12: `sbot_analyzer` 하이쿠 5.5(`SBOT_SCORE_MODEL` 기본 claude-haiku-5-5)·`MAX_TOKENS=2000`·`SCORE_SHIFT=12`(받은 점수 −12) · 컨센서스 가점 제거 · 캐시 09:00~20:00 · new +7은 `apply_new_bonus`만 · `data["volume_ratio"]=_get_vol_ratio()`.
