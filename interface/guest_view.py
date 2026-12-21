@@ -5,6 +5,11 @@ guest_view.py — 손님(큰형님)용 '오늘의 후보' 화면 (2026-12-09, in
 어떻게 보나요' 설명을 자세히 · 우리끼리 쓰는 말(리나 명령·봇 이름·대장 추정)은 뺌. 정보만 — 매매 권유 아님.
 """
 
+try:
+    import anchor_card as _ac
+except ImportError:
+    from interface import anchor_card as _ac
+
 HTML = """<!DOCTYPE html>
 <html lang="ko"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -31,6 +36,7 @@ HTML = """<!DOCTYPE html>
   background:#1e3a5f;color:#fff;cursor:pointer;font-family:inherit}
  .refresh:active{background:#2b5285}
  .refresh small{display:block;font-size:14px;font-weight:400;color:var(--sub);margin-top:4px}
+ /*ANCHOR_CSS*/
 </style></head><body>
 <h1>📋 오늘의 관심 종목</h1><div class="sub" id="sub">불러오는 중…</div>
 <button class="refresh" onclick="location.reload()">🔄 새로 고침 (지금 시세로 다시 보기)<small id="seen">방금 불러옴</small></button>
@@ -104,19 +110,7 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
   const note=L.err?'지금 등락을 못 받았어요':`이름 옆 색 숫자 = 지금 등락이에요(${L.session} ${L.at} 기준, 새로고침하면 다시 받아요)`;
   ['rb','sm','ct'].forEach(id=>{const el=document.getElementById(id);if(el&&el.innerHTML)el.insertAdjacentHTML('afterbegin',`<div class="small" style="margin-bottom:4px">${esc(note)}</div>`)});
  }).catch(()=>{});
- const A=d.anchor||[];
- const nm=(k)=>`${esc(k.name)}<span class="lv" data-c="${esc(k.code)}"></span>`;
- document.getElementById('an').innerHTML=d.anchor_err?`<div class="warn">계산 오류: ${esc(d.anchor_err)}</div>`:(A.length?`<div class="small" id="anl" style="margin-bottom:4px">지금 등락 불러오는 중…</div>`+A.map(a=>{
-  const sig=a.sig==='up'?'⭐ 순풍':(a.sig==='down'?'🔻 역풍':'· 조용');
-  const kr=(a.kr||[]).map(nm).join(' · ');
-  const ex=(a.extra||[]).map(nm).join(' · ');
-  return `<div class="row" style="${a.sig?'':'opacity:.6'}"><span><b>${sig}</b> ${esc(a.name)} <span class="small">어젯밤 ${a.raw!=null?pc(a.raw):'시세 없음'} · 기준 ±${a.th}%</span></span></div>
-   <div class="small" style="padding:0 0 4px">📌 ${kr}</div>`+(ex?`<div class="small" style="padding:0 0 8px;opacity:.85">📊 같이 움직인 종목: ${ex}</div>`:'');}).join('')
-  :'<div class="small">오늘은 기록이 없어요</div>');
- if(A.length&&!d.anchor_err)fetch('api/anchor_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(L=>{
-  const q=L.q||{};document.querySelectorAll('.lv').forEach(e=>{const v=q[e.dataset.c];if(v&&v.chg!=null)e.innerHTML=' '+pc(v.chg);});
-  document.getElementById('anl').textContent=L.err?'지금 등락을 못 받았어요':`이름 옆 숫자 = ${L.session} ${L.at} 지금 등락`;
- }).catch(()=>{document.getElementById('anl').textContent='지금 등락을 못 받았어요';});
+/*ANCHOR_JS*/
  const S=d.shield||{};
  document.getElementById('sh').innerHTML=d.shield_err?`<div class="warn">계산 오류: ${esc(d.shield_err)}</div>`:
   ((S.groups||[]).length?`<div class="row"><b>방패 평균 ${pc(S.avg)}</b><span>🤖 AI 분야 ${pc(S.ai)}</span></div>`+
@@ -145,4 +139,4 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기에 실패했어요</div>';});
 // ★ 12-09 아라 대시보드 지도 메모 3: '2분마다 바뀐다'고 적었는데 자동 새로고침이 없었음 → 08~20시 2분마다
 setInterval(()=>{const h=new Date(Date.now()+9*3600e3).getUTCHours();if(h>=8&&h<20)location.reload();},120000);
-</script></body></html>"""
+</script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=True)).replace("/*ANCHOR_JS*/", _ac.js(guest=True))

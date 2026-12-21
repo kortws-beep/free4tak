@@ -37,9 +37,11 @@ class T(unittest.TestCase):
         self.assertFalse(G.allowed("8.8.8.8", self.f))
 
     def test_strip_private(self):
-        d = {"semi": {"good": [1], "hold": [["삼성전자"]]}, "counter": {"hold": [1], "watch": []}, "date": "x"}
+        d = {"semi": {"good": [1], "hold": [["삼성전자"]]}, "counter": {"hold": [1], "watch": []},
+             "anchor": [{"key": "BE", "name": "블룸에너지", "theme": "직접 장비 공급(대장)", "kr": []}], "date": "x"}
         s = G.strip_private(d)
         self.assertNotIn("hold", s["semi"]); self.assertNotIn("hold", s["counter"])
+        self.assertNotIn("theme", s["anchor"][0]); self.assertIn("theme", d["anchor"][0])
         self.assertEqual(s["semi"]["good"], [1]); self.assertIn("hold", d["semi"])        # 원본은 그대로
 
     def test_gate_and_routes(self):

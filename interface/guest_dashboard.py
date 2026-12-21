@@ -81,11 +81,14 @@ def allowed(ip: str, path: str = IPS_FILE) -> bool:
 
 
 def strip_private(d: dict) -> dict:
-    """아침 후보 데이터에서 대장 보유('hold')를 지움 — 화면에서 숨기는 게 아니라 아예 안 보냄."""
+    """아침 후보 데이터에서 대장 보유('hold')와 내부 메모(anchor.theme)를 지움 — 화면에서 숨기는 게 아니라 아예 안 보냄."""
     d = dict(d or {})
     for k in ("semi", "counter"):
         if isinstance(d.get(k), dict):
             d[k] = {kk: vv for kk, vv in d[k].items() if kk != "hold"}
+    if isinstance(d.get("anchor"), list):
+        d["anchor"] = [{kk: vv for kk, vv in row.items() if kk != "theme"} if isinstance(row, dict) else row
+                       for row in d["anchor"]]
     return d
 
 
