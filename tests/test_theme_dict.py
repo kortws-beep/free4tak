@@ -19,6 +19,7 @@ def _make_sample_base(td: str):
     # sector_monitor.db
     c = sqlite3.connect(os.path.join(intel, "sector_monitor.db"))
     c.execute("CREATE TABLE stock_momentum (ts TEXT, code TEXT, theme_cd TEXT, theme_nm TEXT)")
+    c.execute("CREATE TABLE sector_flow (ts TEXT, theme_cd TEXT, theme_nm TEXT, flu_rt REAL, rising_num INTEGER, total_num INTEGER, trde_amt REAL)")
     c.executemany("INSERT INTO stock_momentum VALUES (?,?,?,?)", [
         ("2026-12-20 10:00:00", "005930", "1", "반도체장비"),
         ("2026-12-20 10:00:00", "000660", "1", "반도체장비"),
@@ -26,6 +27,7 @@ def _make_sample_base(td: str):
         ("2026-12-20 10:00:00", "111111", "2", "단독테마"),
         ("2026-12-20 10:00:00", "222222", "2", "단독테마"),
     ])
+    c.execute("INSERT INTO sector_flow VALUES ('2026-12-01 15:30','1','반도체장비',3.5,3,3,120.0)")
     c.commit()
     c.close()
 
@@ -55,6 +57,8 @@ def _make_sample_base(td: str):
     # news_ledger.db
     c = sqlite3.connect(os.path.join(intel, "news_ledger.db"))
     c.execute("CREATE TABLE theme_issue (date TEXT, session TEXT, theme TEXT, direction TEXT, head TEXT)")
+    c.execute("CREATE TABLE manual_feature (date TEXT, code TEXT)")
+    c.execute("INSERT INTO manual_feature VALUES ('2026-12-01','005930')")
     c.executemany("INSERT INTO theme_issue VALUES (?,?,?,?,?)", [
         ("2026-12-01", "오전장", "반도체 장비/ 수소에너지(수소차/연료전지 등)", "상승", "테스트 상승"),
         ("2026-12-02", "오후장", "보안주/ 알수없는테마", "하락", "보안 하락"),
@@ -78,10 +82,11 @@ class TestThemeDict(unittest.TestCase):
             self.assertEqual(ir["matched_frags"], 3)
             self.assertEqual(ir["unmatched"], [{"frag": "알수없는테마", "count": 1}])
 
-            md = T.render_markdown(d, ir)
+            md = T.render_markdown(d, ir, digest=T.daily_theme_digest(td, day="2026-12-01", d=d))
             self.assertIn("테마 이름 사전 초안", md)
             self.assertIn("반도체 장비", md)
             self.assertIn("알수없는테마", md)
+            self.assertIn("하루 테마 한 줄 요약", md)
 
 
 if __name__ == "__main__":

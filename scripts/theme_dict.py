@@ -38,8 +38,18 @@ DEFAULT_BASE = (
 
 SAME_TH = 0.50
 NEAR_TH = 0.30
+JACCARD_MIN = 0.10
 _PAREN_RE = re.compile(r"\([^)]*\)")
 _WS_RE = re.compile(r"\s+")
+
+# 인포스탁 원문과 표기만 살짝 다른 테마 이유 장부 조각 별칭(거짓 매핑 방지 — 확실한 것만)
+ISSUE_ALIASES = {
+    "반도체관련주": "반도체 대표주(생산)",
+    "반도체관련주등": "반도체 대표주(생산)",
+    "ai인프라관련주": "데이터센터",
+    "ai관련주": "지능형로봇/인공지능(AI)",
+    "전쟁및테러등": "방위산업/전쟁 및 테러",
+}
 
 
 def _ro(path: str):
@@ -212,17 +222,21 @@ def top_matches(src_codes: set, targets: dict, limit: int = 3) -> list:
                 "inter": inter,
                 "size": len(tcodes),
             })
-    cands.sort(key=lambda x: (-x["overlap"], -x["jaccard"], -x["inter"], x["name"]))
+    # overlap≥0.50 이면서 jaccard≥0.10 인 진짜 짝을 최우선(거대 테마 우연 매칭 방지)
+    cands.sort(key=lambda x: (
+        -(1 if (x["overlap"] >= SAME_TH and x["jaccard"] >= JACCARD_MIN) else 0),
+        -x["overlap"], -x["jaccard"], -x["inter"], x["name"],
+    ))
     return cands[:limit]
 
 
-def _classify(matches: list) -> str:
+def _classify(matches: list, use_jaccard: bool = False) -> str:
     if not matches:
         return "none"
-    best = matches[0]["overlap"]
-    if best >= SAME_TH:
+    best = matches[0]
+    if best["overlap"] >= SAME_TH and (not use_jaccard or best["jaccard"] >= JACCARD_MIN):
         return "same"
-    if best >= NEAR_TH:
+    if best["overlap"] >= NEAR_TH:
         return "near"
     return "none"
 
@@ -238,8 +252,8 @@ def build_dictionary(base: str, days: int = 30) -> dict:
         kcodes = kw[knm]
         im = top_matches(kcodes, info, limit=3)
         gm = top_matches(kcodes, grp, limit=3)
-        istatus = _classify(im)
-        gstatus = _classify(gm)
+        istatus = _classify(im, use_jaccard=True)
+        gstatus = _classify(gm, use_jaccard=False)
         canon = im[0]["name"] if istatus == "same" else knm
         if istatus == "same":
             info_to_canon.setdefault(im[0]["name"], canon)
@@ -290,6 +304,8 @@ def match_issue_fragment(frag: str, info_names: list) -> tuple:
     by_exact = {_norm_name(nm): nm for nm in info_names}
     if fn in by_exact:
         return by_exact[fn], "exact"
+    if fn in ISSUE_ALIASES and ISSUE_ALIASES[fn] in info_names:
+        return ISSUE_ALIASES[fn], "alias"
 
     by_noparen = {}
     for nm in info_names:
@@ -375,7 +391,79 @@ def _fmt_matches(ms: list, limit: int = 3) -> str:
     return " · ".join(f"{m['name']}({m['overlap']:.2f}/{m['jaccard']:.2f})" for m in ms[:limit])
 
 
-def render_markdown(d: dict, issue_res: dict) -> str:
+def daily_theme_digest(base: str, day: str = None, d: dict = None, limit: int = 12) -> dict:
+    """하루 테마 한 줄 요약: 키움 마감 등락·거래대금 + 그날 테마 이유(헤드라인) + 특징주 수."""
+    if d is None:
+        d = build_dictionary(base)
+    kw_to_canon = {e["kiwoom"]: e["canon"] for e in d["entries"]}
+    kw_to_codes = load_kiwoom_themes(base, days=30)[0]
+    info_names = d["infostock_names"]
+    info_to_canon = d["info_to_canon"]
+
+    sm = _ro(os.path.join(base, "intelligence", "sector_monitor.db"))
+    rows_sf = []
+    if sm:
+        try:
+            if not day:
+                mx = sm.execute("SELECT MAX(substr(ts,1,10)) FROM sector_flow").fetchone()[0]
+                day = mx or datetime.date.today().isoformat()
+            last_ts = sm.execute(
+                "SELECT MAX(ts) FROM sector_flow WHERE substr(ts,1,10)=?", (day,)
+            ).fetchone()[0]
+            if last_ts:
+                rows_sf = sm.execute(
+                    "SELECT theme_nm, flu_rt, rising_num, total_num, trde_amt "
+                    "FROM sector_flow WHERE ts=? ORDER BY flu_rt DESC",
+                    (last_ts,),
+                ).fetchall()
+        except sqlite3.Error:
+            pass
+        finally:
+            sm.close()
+    day = day or datetime.date.today().isoformat()
+
+    # 그날 특징주 코드 집합
+    feat_codes = set()
+    nl = _ro(os.path.join(base, "intelligence", "news_ledger.db"))
+    issues_by_canon = {}
+    if nl:
+        try:
+            feat_codes = {
+                _norm_code(r[0])
+                for r in nl.execute("SELECT code FROM manual_feature WHERE date=?", (day,))
+                if r[0]
+            }
+            for _, _, theme_raw, direction, head in nl.execute(
+                "SELECT date, session, theme, direction, head FROM theme_issue WHERE date=?", (day,)
+            ).fetchall():
+                for fr in _split_outside_parens(str(theme_raw or "")):
+                    m, _ = match_issue_fragment(fr, info_names)
+                    if m:
+                        cn = info_to_canon.get(m, m)
+                        issues_by_canon.setdefault(cn, f"[{direction}] {str(head or '')[:46]}")
+        except sqlite3.Error:
+            pass
+        finally:
+            nl.close()
+
+    digest = []
+    for knm, flu, up_n, tot_n, amt in rows_sf[:limit]:
+        cn = kw_to_canon.get(knm, knm)
+        kcodes = kw_to_codes.get(knm, set())
+        f_cnt = len(kcodes & feat_codes)
+        digest.append({
+            "canon": cn,
+            "kiwoom": knm,
+            "flu_rt": round(float(flu or 0.0), 2),
+            "rising": f"{up_n}/{tot_n}",
+            "amt_b": round(float(amt or 0.0), 0),
+            "feat_cnt": f_cnt,
+            "reason": issues_by_canon.get(cn, ""),
+        })
+    return {"date": day, "total_feat": len(feat_codes), "rows": digest}
+
+
+def render_markdown(d: dict, issue_res: dict, digest: dict = None) -> str:
     m = d["meta"]
     entries = d["entries"]
     same_list = [e for e in entries if e["info_status"] == "same"]
@@ -458,6 +546,19 @@ def render_markdown(d: dict, issue_res: dict) -> str:
         lines.append(f"| {u['frag']} | {u['count']} |")
     if not issue_res["unmatched"]:
         lines.append("| (전부 매칭!) | 0 |")
+
+    if digest and digest.get("rows"):
+        lines += [
+            "",
+            f"## ⑥ 하루 테마 한 줄 요약 샘플 (`{digest['date']}` 마감 · 특징주 총 {digest['total_feat']}종목)",
+            "",
+            "| 대표 이름 (키움) | 등락 | 상승/전체 | 대금(억) | 특징주 | 그날 이유 |",
+            "|---|---:|---:|---:|---:|---|",
+        ]
+        for r in digest["rows"]:
+            lines.append(
+                f"| **{r['canon']}** ({r['kiwoom']}) | {r['flu_rt']:+.2f}% | {r['rising']} | {r['amt_b']:,.0f} | {r['feat_cnt']}개 | {r['reason'] or '—'} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -466,6 +567,7 @@ def main(argv=None) -> int:
     ap.add_argument("--base", default=DEFAULT_BASE, help="stock_bot 루트 경로 (읽기 전용)")
     ap.add_argument("--days", type=int, default=30, help="키움 stock_momentum 최근 일수")
     ap.add_argument("--month", default="2026-12", help="테마 이유 집계 월 (YYYY-MM 또는 all)")
+    ap.add_argument("--digest-day", help="하루 테마 한 줄 요약 날짜 (생략 시 최신)")
     ap.add_argument("--out", help="마크다운 저장 경로")
     ap.add_argument("--json", dest="json_out", help="사전 JSON 저장 경로")
     args = ap.parse_args(argv)
@@ -473,7 +575,8 @@ def main(argv=None) -> int:
     month = None if args.month == "all" else args.month
     d = build_dictionary(args.base, days=args.days)
     issue_res = analyze_theme_issues(args.base, d["infostock_names"], d["info_to_canon"], month=month)
-    md = render_markdown(d, issue_res)
+    digest = daily_theme_digest(args.base, day=args.digest_day, d=d)
+    md = render_markdown(d, issue_res, digest=digest)
 
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
