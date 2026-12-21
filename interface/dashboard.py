@@ -1181,9 +1181,16 @@ def api_paste(kind, step):
                 except Exception:
                     pass
                 out = [{**r, "dup": r["code"] in have} for r in rows]
-                return jsonify({"rows": out, "dup": sum(1 for r in out if r["dup"])})
+                th = paste_ingest.parse_theme_trend(text)      # ★ 12-21 테마동향(왜 올랐나·떨어졌나)도 같이 알아봄
+                return jsonify({"rows": out, "dup": sum(1 for r in out if r["dup"]),
+                                "themes": [{"session": t["session"], "strong": len(t["strong"]), "weak": len(t["weak"]),
+                                            "issues": [f"{'🔺' if i['direction'] == '상승' else '🔻'} {i['theme']} — {i['head']}" for i in t["issues"]]}
+                                           for t in th]})
             via = "한투" if data.get("via") == "한투" else "키움"
-            res = paste_ingest.save_features(rows, date, via=via)
+            res = paste_ingest.save_features(rows, date, via=via) if rows else {"saved": 0, "skipped": 0, "names": []}
+            th = paste_ingest.parse_theme_trend(text)
+            if th:
+                res.update(paste_ingest.save_theme_trend(th, date, via=via))
             return jsonify({"ok": True, **res})
         if kind == "close":
             guessed = paste_ingest.guess_close_date(text)

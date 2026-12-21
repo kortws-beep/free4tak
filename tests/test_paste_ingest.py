@@ -175,5 +175,41 @@ class Routes(unittest.TestCase):
         self.assertFalse(any("paste" in str(r) for r in G.app.url_map.iter_rules()))
 
 
+
+class ThemeTrend(unittest.TestCase):                  # ★ 12-21 인포스탁 테마동향(왜 올랐나/떨어졌나)
+    TXT = """제목 :  오전장★테마동향
+테마 동향
+주 요 테 마
+강세 테마
+보안주(정보), S7(삼성전자/SK하이닉스 등), 원자력발전 등...
+약세 테마
+알래스카 LNG 관련주, 철강 중소형 등...
+(인포스탁 제공)
+특징 테마
+이 슈 요 약
+보안주(정보)/ 양자암호
+금융권 잇단 해킹 속 해킹 우려 지속 등에 상승
+▷최근 금융권 해킹.
+▷이 같은 소식 속 금일 안랩, 드림시큐리티, 엑스게이트 등 보안주(정보)/ 양자암호 테마가 상승.
+알래스카 LNG 관련주
+한미 정상회담 소화 속 알래스카 LNG 불확실성 등에 하락
+▷이 같은 소식에 KBI동양철관, 하이스틸 등 알래스카 LNG 관련주가 하락."""
+
+    def test_parse_and_save(self):
+        secs = P.parse_theme_trend(self.TXT)
+        self.assertEqual(len(secs), 1)
+        s = secs[0]
+        self.assertEqual(s["session"], "오전장")
+        self.assertEqual(s["strong"], ["보안주(정보)", "S7(삼성전자/SK하이닉스 등)", "원자력발전"])   # 괄호 안 쉼표·'등...' 처리
+        self.assertEqual([(i["theme"], i["direction"]) for i in s["issues"]], [("보안주(정보)/ 양자암호", "상승"), ("알래스카 LNG 관련주", "하락")])
+        self.assertEqual(s["issues"][0]["stocks"], ["안랩", "드림시큐리티", "엑스게이트"])
+        self.assertEqual(P.parse_features(self.TXT), [])                                          # 특징주로 잘못 안 잘림
+        db = os.path.join(tempfile.mkdtemp(), "l.db")
+        self.assertEqual(P.save_theme_trend(secs, "2026-12-21", db=db), {"saved_secs": 1, "saved_issues": 2})
+        self.assertEqual(P.save_theme_trend(secs, "2026-12-21", db=db)["saved_issues"], 2)        # 다시 올려도 덮어씀(중복 X)
+        import sqlite3
+        self.assertEqual(sqlite3.connect(db).execute("SELECT COUNT(*) FROM theme_issue").fetchone()[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -97,18 +97,20 @@ $('bf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span cla
   if(js.length>1)h+='<tr><td colspan=3 class="lb" style="color:var(--b)">📅 '+esc(j.date)+' — '+d.rows.length+'종목</td></tr>';
   let lb=null;d.rows.forEach(r=>{if(r.label!==lb){lb=r.label;h+='<tr><td colspan=3 class="lb">'+esc(lb||'구역 없음')+'</td></tr>'}
    h+='<tr class="'+(r.dup?'dup':'')+'"><td class="n">'+esc(r.name)+'</td><td class="c">'+esc(r.code)+'</td><td>'+esc(r.head)+(r.dup?' (이미 있음)':'')+'</td></tr>'});
+  (d.themes||[]).forEach(t=>{h+='<tr><td colspan=3 class="lb" style="color:var(--y)">🧭 '+esc(t.session)+' 테마동향 — 강세 '+t.strong+' · 약세 '+t.weak+' · 이유 '+t.issues.length+'개</td></tr>';
+   t.issues.forEach(x=>{h+='<tr><td colspan=3>'+esc(x)+'</td></tr>'});n+=t.issues.length||1});
   n+=d.rows.length;dup+=d.dup}
  $('tbl').innerHTML=h+'</table>';
- $('mf').innerHTML=n?('<span class="ok">'+n+'종목 잘림'+(js.length>1?(' ('+js.length+'개 날짜)'):'')+'</span>'+(dup?(' · 이미 있는 '+dup+'종목은 건너뜀'):'')+' — 맞으면 저장'):'<span class="bad">종목을 못 찾았어요 — 본문(종목명·(코드)·이유)이 들어갔는지 확인</span>';
+ $('mf').innerHTML=n?('<span class="ok">'+n+'개 잘림(특징주·테마 이유)'+(js.length>1?(' ('+js.length+'개 날짜)'):'')+'</span>'+(dup?(' · 이미 있는 '+dup+'종목은 건너뜀'):'')+' — 맞으면 저장'):'<span class="bad">종목·테마동향을 못 찾았어요 — 본문(종목명·(코드)·이유)이 들어갔는지 확인</span>';
  };
 $('sf').onclick=async()=>{if(!$('tf').value.trim()){$('mf').innerHTML='<span class="bad">붙여 넣은 글이 없어요</span>';return}
  if(!$('pf').value){$('mf').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
  $('mf').innerHTML='저장 중…';store('dash_pin',$('pf').value);$('pc').value=$('pf').value;
- let saved=0,skipped=0;const done=[];
+ let saved=0,skipped=0,th=0;const done=[];
  for(const j of jobs()){const d=await post('api/paste/features/save',{text:j.text,date:j.date,pin:$('pf').value,via});
   if(!d.ok){$('mf').innerHTML='<span class="bad">'+esc(d.msg||d.error)+(done.length?(' (앞의 '+done.join(', ')+'는 저장됨)'):'')+'</span>';return}
-  saved+=d.saved;skipped+=d.skipped;done.push(j.date)}
- $('mf').innerHTML='<span class="ok">✅ '+saved+'종목 저장('+via+(done.length>1?(' · '+done.join(', ')):'')+')'+(skipped?(' · 이미 있던 '+skipped+'종목 건너뜀'):'')+'</span>';
+  saved+=d.saved;skipped+=d.skipped;th+=(d.saved_issues||0);done.push(j.date)}
+ $('mf').innerHTML='<span class="ok">✅ '+saved+'종목 저장('+via+(done.length>1?(' · '+done.join(', ')):'')+')'+(skipped?(' · 이미 있던 '+skipped+'종목 건너뜀'):'')+(th?(' · 🧭 테마 이유 '+th+'개 저장'):'')+'</span>';
  };
 // ② 마감 리포트
 $('tc').oninput=()=>{$('oc').style.display='none';clearTimeout(tC);tC=setTimeout(()=>$('bc').click(),600)};

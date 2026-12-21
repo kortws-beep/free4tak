@@ -59,6 +59,7 @@ CATALOG = [
     ("intelligence/feature_news.db", "news", "collected_at", 5, "[특징주] 뉴스"),
     ("intelligence/news_ledger.db", "kis_news", "collected_at", 1, "한투 뉴스 제목(인포스탁 증시요약·종목 특징·공시, 종목코드) — 리나 10분, 매일"),
     ("intelligence/news_ledger.db", "weather_news", "saved_at", 5, "날씨판 뉴스 층이 읽은 기사 전부(12-12~)"),
+    ("intelligence/news_ledger.db", "theme_trend", "saved_at", 4, "인포스탁 오전·오후장 테마동향(강세·약세+이유) — 대장 📥 HTML 올리기(12-21~, 손으로 올려서 며칠 비어도 됨)"),
     ("intelligence/money_weather.db", "morning_snap", "date", 5, "07:10·08:55 미국 선물·원달러 스냅샷(12-12~)"),
     ("intelligence/hk_consensus.db", "reports", "date", 7, "한경 컨센서스 리포트"),
     ("intelligence/news_sentiment.db", "news_sentiment", "date", 5, "뉴스 감성(키워드)"),

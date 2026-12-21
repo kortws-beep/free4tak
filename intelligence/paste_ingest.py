@@ -183,3 +183,92 @@ def save_close(text: str, day: datetime.date, pdf_dir: str = None, overwrite: bo
     with open(path, "w", encoding="utf-8") as f:
         f.write(text + "\n")
     return {"ok": True, "path": os.path.basename(path), "msg": f"✅ {day:%m-%d}(미국 장) 마감 리포트 저장 — 날씨판이 읽음"}
+
+
+# ★ 12-21 대장 — 인포스탁 '오전장/오후장 테마동향'(한투 HTS HTML): 강세·약세 테마 + 특징 테마별 '왜 올랐나/떨어졌나'
+#   대장 "섹터(테마) 수집에서 왜 오른지/떨어지는지 이유도 수집 중이니?" → 지금 섹터 감시는 숫자만 → 이걸로 이유 장부.
+#   같은 📥 HTML 올리기에 섞여 들어와도 알아서 골라 news_ledger.db theme_trend(목록)·theme_issue(이유)에 저장.
+THEME_HEAD_RE = re.compile(r"제목\s*:\s*(오전장|오후장|장마감|장전)?\s*★?\s*테마\s*동향")
+_DIR_RE = re.compile(r"(상승|하락|강세|약세|급등|급락)\s*$")
+
+
+def _split_list(line: str) -> list:
+    t = re.sub(r"\s*등\.{2,}\s*$", "", line or "").strip()
+    out, depth, cur = [], 0, ""
+    for ch in t:                                    # 괄호 안 쉼표(S7(삼성전자/SK하이닉스 등))는 안 자름
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch == "," and depth <= 0:
+            out.append(cur.strip()); cur = ""
+        else:
+            cur += ch
+    out.append(cur.strip())
+    return [x for x in out if x]
+
+
+def parse_theme_trend(text: str) -> list:
+    """글 안의 테마동향 구역들 → [{session, strong:[..], weak:[..], issues:[{theme, direction, head, body, stocks}]}]."""
+    lines = [ln.strip() for ln in (text or "").split("\n")]
+    heads = [i for i, ln in enumerate(lines) if THEME_HEAD_RE.search(ln)]
+    out = []
+    for k, h in enumerate(heads):
+        end = heads[k + 1] if k + 1 < len(heads) else len(lines)
+        seg = lines[h:end]
+        m = THEME_HEAD_RE.search(seg[0])
+        sec = {"session": (m.group(1) or "") if m else "", "strong": [], "weak": [], "issues": []}
+        i = 1
+        while i < len(seg):
+            ln = seg[i]
+            if ln == "강세 테마" and i + 1 < len(seg):
+                sec["strong"] = _split_list(seg[i + 1]); i += 2; continue
+            if ln == "약세 테마" and i + 1 < len(seg):
+                sec["weak"] = _split_list(seg[i + 1]); i += 2; continue
+            if ln.replace(" ", "") == "이슈요약":
+                i += 1
+                while i < len(seg):
+                    if (i + 1 < len(seg) and not seg[i].startswith("▷") and _DIR_RE.search(seg[i + 1])
+                            and not seg[i + 1].startswith("▷")):
+                        theme, head = seg[i], seg[i + 1]
+                        body, j = [], i + 2
+                        while j < len(seg) and seg[j].startswith("▷"):
+                            body.append(seg[j]); j += 1
+                        last = body[-1] if body else ""
+                        sm = re.search(r"(?:금일|소식에|속)\s*(.+?)\s*등\s", last)
+                        stocks = [re.sub(r"^(금일|이에|이)\s+", "", x).replace(" ", "") for x in (_split_list(sm.group(1)) if sm else [])]
+                        d = _DIR_RE.search(head).group(1)
+                        sec["issues"].append({"theme": theme, "direction": "하락" if d in ("하락", "약세", "급락") else "상승",
+                                              "head": head, "body": "\n".join(body)[:6000], "stocks": stocks[:40]})
+                        i = j
+                    else:
+                        i += 1
+                break
+            i += 1
+        if sec["strong"] or sec["weak"] or sec["issues"]:
+            out.append(sec)
+    return out
+
+
+def save_theme_trend(secs: list, date: str, db: str = None, via: str = "한투") -> dict:
+    """→ {saved_secs, saved_issues}. 같은 날·같은 장(오전/오후)은 덮어씀(나중 것이 최신)."""
+    import json as _json
+    c = sqlite3.connect(db or LEDGER_DB, timeout=10)
+    c.execute("CREATE TABLE IF NOT EXISTS theme_trend (date TEXT, session TEXT, strong TEXT, weak TEXT, src TEXT, saved_at TEXT, "
+              "PRIMARY KEY(date, session))")
+    c.execute("CREATE TABLE IF NOT EXISTS theme_issue (date TEXT, session TEXT, theme TEXT, direction TEXT, head TEXT, body TEXT, "
+              "stocks TEXT, PRIMARY KEY(date, session, theme))")
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    ni = 0
+    try:
+        for s in secs:
+            c.execute("INSERT OR REPLACE INTO theme_trend VALUES (?,?,?,?,?,?)",
+                      (date, s["session"], _json.dumps(s["strong"], ensure_ascii=False), _json.dumps(s["weak"], ensure_ascii=False),
+                       f"대장 {via} 인포스탁 {s['session']} 테마동향(대시보드 HTML)", now))
+            for it in s["issues"]:
+                c.execute("INSERT OR REPLACE INTO theme_issue VALUES (?,?,?,?,?,?,?)",
+                          (date, s["session"], it["theme"], it["direction"], it["head"], it["body"],
+                           _json.dumps(it["stocks"], ensure_ascii=False)))
+                ni += 1
+        c.commit()
+    finally:
+        c.close()
+    return {"saved_secs": len(secs), "saved_issues": ni}
