@@ -267,7 +267,7 @@ def get_mbn_news_names() -> set:
 
 def calc_overlap_boost(name: str, code: str, curr_price: float,
                         catalyst_names: set, news_names: set) -> tuple:
-    """3개 소스(한경컨센서스/MBN뉴스/촉매) 겹침 점수 가산.
+    """소스(MBN뉴스/촉매) 겹침 점수 가산 — ★ 12-22 한경컨센서스는 뺌(안건 12).
     반환: (가산점, 겹친소스 라벨 리스트)"""
     boost = 0
     reasons = []
@@ -275,13 +275,8 @@ def calc_overlap_boost(name: str, code: str, curr_price: float,
         boost += 10; reasons.append("촉매")
     if name in news_names:
         boost += 10; reasons.append("MBN뉴스")
-    try:
-        from consensus import apply_consensus_bonus
-        cbonus, creason = apply_consensus_bonus(code, 0, curr_price) if code else (0, "")
-        if cbonus > 0:
-            boost += cbonus; reasons.append(f"한경컨센서스({creason})")
-    except Exception as e:
-        print(f"⚠️ [candidate_pool] 한경컨센서스 조회 오류 {name}: {e}")
+    # ★ 12-22 안건 12 후속(아라 교차 검토 발견): 한경컨센서스 가점은 여기서도 뺌 — sbot_analyzer만 빼고 후보 겹침 점수엔 남아 있었음
+    #   (리포트 몰림 뒤 20일 -9% 실측과 반대 방향 + 캐시 없이 매번 크롤링). 증권사 눈높이는 평가서(broker_view) 경고로만.
     return boost, reasons
 
 
