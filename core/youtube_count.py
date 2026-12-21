@@ -15,9 +15,21 @@ import re
 DUP_EXPERT_DAYS = 2
 
 
+# ★ 12-21 대장 정정 — 화면 판독(AI)이 자주 틀리는 출연자 이름 → 바른 이름
+EXPERT_FIX = {"이창왕": "이창원"}
+
+
+def fix_expert(name) -> str:
+    """원문(직함 포함) 그대로 두고 이름만 바로잡음 — '이창왕 대표' → '이창원 대표'."""
+    s = name or ""
+    for bad, good in EXPERT_FIX.items():
+        s = s.replace(bad, good)
+    return s
+
+
 def norm_expert(name) -> str:
     """'이권희 대표' '이권희대표님' → '이권희'. 사람 이름(한글 2~4자)이 아니면 ''."""
-    s = re.sub(r"\s+", "", name or "")
+    s = re.sub(r"\s+", "", fix_expert(name))
     s = re.sub(r"(대표|위원|전문가|팀장|본부장|이사|부장|센터장|연구원|애널리스트|소장|원장|님)+$", "", s)
     return s if re.fullmatch(r"[가-힣]{2,4}", s) and s not in ("모름", "없음", "알수없음", "진행자", "앵커") else ""
 

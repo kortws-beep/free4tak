@@ -35,5 +35,12 @@ class T(unittest.TestCase):
         self.assertEqual(len(Y.counted(rows)), 2)
 
 
+
+class ExpertFix(unittest.TestCase):              # ★ 12-21 대장 "이창왕이 아니라 이창원"
+    def test_fix(self):
+        self.assertEqual(Y.fix_expert("이창왕 대표"), "이창원 대표")
+        self.assertEqual(Y.norm_expert("이창왕대표님"), "이창원")
+
+
 if __name__ == "__main__":
     unittest.main()

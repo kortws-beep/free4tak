@@ -112,6 +112,7 @@ def _conn(db=None):
 
 def save(day: str, rows: list, db=None, channel=CHANNEL) -> int:
     """scan_cards 결과 → cards 표(같은 날·같은 종목은 덮어씀). → 추천 개수."""
+    import youtube_count
     codes = _codes()
     c = _conn(db)
     n = 0
@@ -120,7 +121,7 @@ def save(day: str, rows: list, db=None, channel=CHANNEL) -> int:
         n += k == "추천"
         c.execute("INSERT OR REPLACE INTO cards VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (day, channel, r["stock"], codes.get(r["stock"], ""), k, price(r.get("buy")), price(r.get("target")),
-                   price(r.get("stop")), r.get("expert") or "", r.get("first", ""), r.get("last", ""), r.get("n", 0),
+                   price(r.get("stop")), youtube_count.fix_expert(r.get("expert")) or "", r.get("first", ""), r.get("last", ""), r.get("n", 0),
                    json.dumps({x: r.get(x) for x in ("buy", "target", "stop", "expert")}, ensure_ascii=False),
                    datetime.datetime.now().isoformat(timespec="seconds")))
     c.commit()
