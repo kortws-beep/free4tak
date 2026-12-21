@@ -275,3 +275,4 @@ flowchart TD
 - ✅ 12-17 `/lina` 카드에 ⚡단타 체크(평단 -8% 줄 표시, PIN·확인 창) → `/api/lina/act` action `danta_on`/`danta_off`.
 - ✅ 12-21 홈 3단(아라 0cac2fb): `interface/work_board.py`(협업판 일감 표 읽기·완료·추가, flock) · `POST /api/tasks[/toggle|/add]` 모두 PIN · PIN은 회의실과 같이 브라우저 기억(dash_pin).
 - ✅ 12-22 손님 :5100에 `/theme`·`/api/theme_today` 추가(대장 OK — 시장 정보만) · 손님 홈 h1 옆 링크.
+- ✅ 12-22 대장 생활 코너(아라 f4fcbc6): `interface/life_store.py`(DB `~/다운로드/대장/생활/daejang_life.db` · todo·ledger·farm_plot·farm_log·farm_photo) · `interface/life_view.py` · `/todo` `/money` `/farm` `/smartfarm` + `/api/todo|money|farm…` 전부 PIN(`_life_pin_ok`, 헤더 X-Dash-Pin도) · 사진 PIL 검사·uuid 이름·realpath 확인 · 손님 없음.
