@@ -1838,11 +1838,8 @@ async def manual_watch_trailing_loop():
                         if (_hq > 0 and _wq and _hq != _wq and time.time() - float(w.get("_sold_ts") or 0) > 300
                                 and (w.get("registered_at") or "") < _recent_cut):
                             _avg = float((_held[code] or {}).get("avg") or (_held[code] or {}).get("entry_price") or 0)
-                            _msg = f"🔄 {w.get('name', code)}({code}) 등록 수량 {_wq}주 → {_hq}주(잔고에 맞춤)"
-                            if _hq > _wq and _avg > 0 and abs(_avg / float(w.get("entry_price") or _avg) - 1) > 0.002:
-                                _msg += f" · 평단 {float(w.get('entry_price') or 0):,.0f} → {_avg:,.0f}(더 사서)"
-                                w["entry_price"] = _avg
-                            w["qty"] = _hq
+                            w.setdefault("code", code)
+                            _msg = autosell.sync_to_holdings(w, _hq, _avg)   # ★ 12-23 더 사서 평단 바뀌면 추적 새로(서연이화)
                             changed_codes.add(key)
                             print(f"🔄 [리나등록 추적] {_msg}")
                             await send_safe_message(channel, _msg)

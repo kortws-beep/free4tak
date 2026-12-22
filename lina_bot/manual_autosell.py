@@ -476,3 +476,26 @@ def handle_pre(code: str, w: dict, price: float, hhmm: str, md: str, broker=None
                        f"(NXT 지정가, {price:,.0f}원 부근) · {msg}"
                        + ("" if out["deregister"] else f" · 남은 {w.get('qty')}주는 09:00부터 정규장 규칙으로"))
     return out
+
+
+def sync_to_holdings(w: dict, held_qty: int, held_avg: float):
+    """★ 12-22 3분 잔고 확인 때 등록 수량·평단을 잔고에 맞춤 → 알림 한 줄(바뀐 게 없으면 None).
+    ★ 12-23 서연이화 사고: 아침에 30% 익절(2단계·고점 11,360)한 뒤 대장이 더 사서 평단이 10,638→11,183으로 올랐는데
+      옛 고점·단계가 그대로 남아 '고점 -3%' 11,010에 300주를 평단 아래(-1.8%)로 '최종익절' → 더 사서 평단이 바뀌면
+      새 포지션으로 보고 추적을 처음부터(새 평단 +3%부터). 대장이 일부만 판 경우(수량 줄어듦)는 추적 그대로."""
+    wq = int(w.get("qty") or 0)
+    if not (held_qty > 0 and wq and held_qty != wq):
+        return None
+    msg = f"🔄 {w.get('name', '')}({w.get('code', '')}) 등록 수량 {wq}주 → {held_qty}주(잔고에 맞춤)"
+    ep = float(w.get("entry_price") or 0)
+    if held_qty > wq and held_avg > 0 and (not ep or abs(held_avg / ep - 1) > 0.002):
+        msg += f" · 평단 {ep:,.0f} → {held_avg:,.0f}(더 사서)"
+        w["entry_price"] = held_avg
+        if w.get("peak_price") is not None or w.get("stage"):
+            msg += " · 추적 새로(새 평단 +3%부터)"
+        w["peak_price"], w["stage"], w["last_alert_peak"] = None, 0, 0
+        w.pop("cut_seen", None)
+        for k in PRE_KEYS:
+            w.pop(k, None)
+    w["qty"] = held_qty
+    return msg

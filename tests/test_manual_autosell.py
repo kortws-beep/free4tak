@@ -286,5 +286,21 @@ class PreMarket(unittest.TestCase):
         self.assertEqual(x["stage"], 2)
         self.assertEqual(A.step(x, 10280)["type"], "final")
 
+
+class SyncHoldings(unittest.TestCase):
+    """★ 12-23 서연이화 — 30% 익절 뒤 대장이 더 사서 평단이 오르면 옛 고점으로 평단 아래 '최종익절' 하던 것."""
+    def test_buy_more_resets_tracking(self):
+        x = {"name": "서연이화", "code": "200880", "entry_price": 10638, "peak_price": 11360, "stage": 2, "qty": 105}
+        m = A.sync_to_holdings(x, 300, 11183)
+        self.assertIn("추적 새로", m)
+        self.assertEqual((x["entry_price"], x["peak_price"], x["stage"], x["qty"]), (11183, None, 0, 300))
+        self.assertIsNone(A.step(x, 11010))                    # 예전엔 여기서 300주 '최종익절'(평단 -1.5%)
+        self.assertEqual(A.step(x, 11520)["type"], "start")    # 새 평단 +3%부터
+    def test_partial_sell_keeps_tracking(self):
+        x = {"name": "t", "code": "1", "entry_price": 10000, "peak_price": 10600, "stage": 2, "qty": 300}
+        A.sync_to_holdings(x, 150, 10000)                      # 대장이 반 팜 → 추적 그대로
+        self.assertEqual((x["peak_price"], x["stage"], x["qty"]), (10600, 2, 150))
+        self.assertIsNone(A.sync_to_holdings(x, 150, 10000))
+
 if __name__ == "__main__":
     unittest.main()
