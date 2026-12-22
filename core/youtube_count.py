@@ -16,7 +16,7 @@ DUP_EXPERT_DAYS = 2
 
 
 # ★ 12-21 대장 정정 — 화면 판독(AI)이 자주 틀리는 출연자 이름 → 바른 이름
-EXPERT_FIX = {"이창왕": "이창원"}
+EXPERT_FIX = {"이창왕": "이창원", "이조호": "이주호"}   # ★ 12-23 이코노보이스 이주호 대표
 
 
 def fix_expert(name) -> str:
