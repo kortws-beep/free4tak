@@ -301,6 +301,10 @@ class SyncHoldings(unittest.TestCase):
         A.sync_to_holdings(x, 150, 10000)                      # 대장이 반 팜 → 추적 그대로
         self.assertEqual((x["peak_price"], x["stage"], x["qty"]), (10600, 2, 150))
         self.assertIsNone(A.sync_to_holdings(x, 150, 10000))
+    def test_rebuy_same_avg_also_resets(self):
+        x = {"name": "t", "code": "1", "entry_price": 10000, "peak_price": 10600, "stage": 2, "qty": 100}
+        A.sync_to_holdings(x, 300, 10005)                      # 다 팔고 비슷한 값에 다시 삼(3분 사이) → 그래도 새로
+        self.assertEqual((x["entry_price"], x["peak_price"], x["stage"], x["qty"]), (10000, None, 0, 300))
 
 if __name__ == "__main__":
     unittest.main()
