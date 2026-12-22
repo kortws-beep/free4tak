@@ -2,6 +2,7 @@
 kiwoom_api.py — 키움 OpenAPI 래퍼 (조건검색 / 테마 / 관심그룹)
 """
 import os
+import threading
 import time
 import json
 import asyncio
@@ -31,6 +32,7 @@ def _token_err(res: dict) -> bool:
 
 
 _SHARED_TOKEN = {}   # {appkey: (토큰, 발급 시각)} — 같은 프로세스 안 KiwoomAPI끼리 공유(12-07)
+_TOKEN_LOCK = threading.RLock()   # ★ 12-22 리나 재시작 직후 두 스레드가 같은 초에 토큰을 두 번 받아(키움은 새로 받으면 앞 토큰 무효) 8005
 
 class KiwoomAPI:
 
@@ -47,6 +49,10 @@ class KiwoomAPI:
     def get_token(self) -> str:
         if self.token and time.time() - self.token_at < 82800:
             return self.token
+        with _TOKEN_LOCK:
+            return self._get_token_locked()
+
+    def _get_token_locked(self) -> str:
         # ★ 12-07 아라 리나 리뷰 6: 리나가 매분 KiwoomAPI()를 새로 만들어 매분 새 토큰을 발급받았음 → 프로세스 안에서 공유
         sh = _SHARED_TOKEN.get(self.appkey)
         if sh and time.time() - sh[1] < 82800:
@@ -384,7 +390,22 @@ class KiwoomAPI:
     # 계좌 잔고·매도 (2026-10-14 — 리나등록 자동 익절, lina_bot/manual_autosell.py)
     # ============================================================
     def _post(self, path: str, api_id: str, body: dict, next_key: str = None, with_next: bool = False):
-        headers = {"authorization": f"Bearer {self.get_token()}", "api-id": api_id,
+        """★ 12-22 토큰 무효(8005)면 새로 받아 한 번 더 — 12-22 08:00~08:37 리나 키움 잔고가 매번 8005로 실패했음
+        (밤새 무효가 된 공유 토큰을 23시간 안이라고 계속 씀 → 재시작 전까지 안 풀림). 잔고·주문 모두 이 길."""
+        tok = self.get_token()
+        res = self._post_once(path, api_id, body, next_key, with_next, tok)
+        if _token_err(res[0] if with_next else res):
+            print(f"🔄 키움 {api_id} 토큰 무효 — 새로 받아 한 번 더")
+            with _TOKEN_LOCK:
+                if self.token == tok:            # 다른 스레드가 이미 새로 받았으면 그걸 씀(두 번 받으면 앞 것이 무효)
+                    self.reset_token()
+                tok = self.get_token()
+            res = self._post_once(path, api_id, body, next_key, with_next, tok)
+        return res
+
+    def _post_once(self, path: str, api_id: str, body: dict, next_key: str = None, with_next: bool = False,
+                   tok: str = ""):
+        headers = {"authorization": f"Bearer {tok or self.get_token()}", "api-id": api_id,
                    "Content-Type": "application/json;charset=UTF-8"}
         acnt = os.getenv("KIWOOM_CANO", "")
         if acnt:
