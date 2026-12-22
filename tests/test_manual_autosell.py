@@ -230,5 +230,61 @@ class DeepStopLine(unittest.TestCase):
         self.assertEqual(A.stop_line(75775.0, 63700.0), (57330, True))       # ★ 12-02 이미 -16% → 지금가 -10%
         self.assertEqual(A.stop_line(75775.0, 0), (64409, False))            # 시세 못 받으면 평단 기준
 
+
+class PreBroker(Kiwoom):
+    def sell_pre(self, code, qty, credit=None, nx_price=0):
+        self.orders.append(("pre", code, qty, nx_price)); return self.ok, "NXT 주문번호 1"
+
+
+class PreMarket(unittest.TestCase):
+    """★ 12-22 프리장(NXT 08:00~08:50) 익절 — 따로 추적·평단 +1% 이상만·09:00 새로."""
+    def test_step_pre(self):
+        x = w()
+        self.assertIsNone(A.step_pre(x, 10200, "2026-12-23"))
+        self.assertEqual(A.step_pre(x, 10300, "2026-12-23")["type"], "start")
+        self.assertIsNone(x["peak_price"])                                   # 정규장 고점은 안 건드림
+        self.assertIsNone(A.step_pre(x, 10450, "2026-12-23"))
+        self.assertIsNone(A.step_pre(x, 10030, "2026-12-23"))                # 고점 -4%여도 +0.3% → 평단 +1% 밑이라 안 팜
+    def test_only_profit(self):
+        x = w()
+        A.step_pre(x, 10400, "2026-12-23")
+        self.assertIsNone(A.step_pre(x, 9980, "2026-12-23"))                 # 고점 -4%지만 평단 아래 → 손절 X
+        self.assertIsNone(A.step_pre(x, 10050, "2026-12-23"))                # +0.5% → 아직 +1% 밑
+        y = w()
+        A.step_pre(y, 10800, "2026-12-23")                                   # 처음부터 +8% → 30%
+        self.assertEqual(y["pre_stage"], 1)
+        z = w(); z["stage"] = 2                                              # 정규장에서 30% 이미 → 프리장은 고점 -3%만
+        self.assertEqual(A.step_pre(z, 10800, "2026-12-23")["type"], "start")
+        self.assertEqual(A.step_pre(z, 10470, "2026-12-23")["type"], "final")
+    def test_handle_pre_live_kis(self):
+        x = dict(w(), account="daybot")
+        b = PreBroker()
+        A.handle_pre("111111", x, 10300.0, "0805", "live", b)
+        r = A.handle_pre("111111", x, 10600.0, "0810", "live", b)            # +6% → 30%
+        self.assertEqual(b.orders, [("pre", "111111", 30, 10600.0)])
+        self.assertEqual((x["stage"], x["qty"], x["pre_stage"]), (2, 70, 2))
+        self.assertFalse(r["deregister"])
+        r = A.handle_pre("111111", x, 10280.0, "0815", "live", b)            # 고점 10600 -3% = 10282
+        self.assertTrue(r["deregister"]); self.assertEqual(b.orders[-1][2], 70)
+    def test_kiwoom_alert_only(self):
+        os.environ.pop("LINA_PRE_KIWOOM", None)
+        x = w(); b = PreBroker()
+        A.handle_pre("111111", x, 10600.0, "0805", "live", b)
+        self.assertEqual(b.orders, [])                                       # 키움은 알림만(실거래 확인 전)
+        self.assertEqual((x.get("stage"), x["qty"], x["pre_stage"]), (None, 100, 2))
+    def test_skip_and_reset(self):
+        x = w(); b = PreBroker()
+        self.assertEqual(A.handle_pre("111111", x, 0.0, "0805", "live", b)["msgs"], [])   # NXT 없는 종목
+        self.assertEqual(A.handle_pre("111111", x, 10600.0, "0855", "live", b)["msgs"], [])  # 08:50 뒤 주문 불가
+        A.step_pre(x, 10400, "2026-12-23")
+        r = A.handle("111111", x, 10100.0, "0900", "live", b)                 # 정규장 → 프리장 값 지움
+        self.assertTrue(r["changed"]); self.assertNotIn("pre_peak", x)
+    def test_regular_after_pre_partial(self):
+        x = w(); x["stage"] = 2                                              # 프리장에서 30% 팜, 정규장 고점 없음
+        self.assertIsNone(A.step(x, 10200))
+        self.assertEqual(A.step(x, 10600)["type"], "start")                  # 30% 다시 안 팜
+        self.assertEqual(x["stage"], 2)
+        self.assertEqual(A.step(x, 10280)["type"], "final")
+
 if __name__ == "__main__":
     unittest.main()

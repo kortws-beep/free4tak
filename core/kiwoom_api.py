@@ -495,6 +495,33 @@ class KiwoomAPI:
                 break
         return False, msg
 
+    def sell_pre(self, code: str, qty: int, credit: int = None, nx_price: float = 0) -> tuple:
+        """★ 12-22 프리장(NXT 08:00~08:50) 지정가 매도 → (성공, 메시지). 프리장은 시장가가 없어 NXT 현재가 -2호가
+        지정가(한투 11-04 실측: 호가가 얇아 현재가 지정가는 안 잡힐 수 있음). 융자분은 kt10007, 나머지 kt10001,
+        둘 다 dmst_stex_tp=NXT · trde_tp=0(보통=지정가). ⚠️ 키움 NXT 주문은 아직 실거래 확인 전 —
+        리나는 LINA_PRE_KIWOOM=live일 때만 이걸 부름(그 전엔 알림만)."""
+        from kis_api import KisAPI
+        if not nx_price or nx_price <= 0:
+            return False, "NXT 가격 없음(NXT 안 되는 종목)"
+        px = str(KisAPI.shift_ticks(nx_price, -2))
+        qty = int(qty)
+        c = min(qty, int(credit or 0))
+        msgs, ok_all = [], True
+        for n, (path, api_id, extra) in ((c, ("crdordr", "kt10007", {"crd_deal_tp": "99", "crd_loan_dt": ""})),
+                                         (qty - c, ("ordr", "kt10001", {}))):
+            if n <= 0:
+                continue
+            try:
+                res = self._post(path, api_id, dict({"dmst_stex_tp": "NXT", "stk_cd": code, "ord_qty": str(int(n)),
+                                                     "ord_uv": px, "trde_tp": "0", "cond_uv": ""}, **extra))
+            except Exception as e:
+                msgs.append(f"NXT 예외: {e}"); ok_all = False; continue
+            if str(res.get("return_code", "")) == "0":
+                msgs.append(f"{'신용 ' if extra else ''}NXT 주문번호 {res.get('ord_no', '')} @{int(px):,}")
+            else:
+                msgs.append("NXT: " + str(res.get("return_msg", res))[:200]); ok_all = False
+        return ok_all, " / ".join(msgs)
+
     async def get_watchlist_groups_ws(self) -> list:
         """
         키움 WebSocket으로 관심그룹 읽기.

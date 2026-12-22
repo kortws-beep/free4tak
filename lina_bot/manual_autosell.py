@@ -52,6 +52,12 @@ class KisBroker:
                 pass
         return bool(ok), ("접수" if ok else "주문 거부(한투)")
 
+    def sell_pre(self, code: str, qty: int, credit: int = None, nx_price: float = 0) -> tuple:
+        """★ 12-22 프리장 익절 — 한투 sell()이 08:00~08:50엔 NXT 지정가(NXT 현재가 -2호가)로 알아서 냄
+        (11-04 08:25 HMM 1주 실거래 체결 확인). 그래서 정규장 매도와 같은 길."""
+        ok, msg = self.sell_market(code, qty, credit)
+        return ok, (msg + " · NXT 지정가") if ok else msg
+
 def brokers(kiwoom=None, daybot_api=None, swing_api=None) -> dict:
     """★ 12-07 아라 리나 리뷰 2 — 계좌별 매도 창구 한 곳(core/trade_accounts.py 목록 그대로). 대시보드 /lina에
     스윙 계좌가 빠져 [전량 매도]가 에러 났음. API를 넘기면 그걸 씀(리나 루프는 재사용 객체를 넘김)."""
@@ -114,6 +120,10 @@ def step(w: dict, price: float):
     if is_scalp(w):
         return _step_scalp(w, price, entry, rate)
     if w.get("peak_price") is None:
+        if rate >= START_PCT and stage >= 2:
+            # ★ 12-22 프리장에서 30%를 이미 익절한 종목 — 정규장 +3%부터 나머지를 고점 -3%로 추적(30% 또 팔지 않음)
+            w["peak_price"] = price
+            return {"type": "start", "reason": f"+{rate:.2f}% 도달 — 추적 시작(30%는 프리장에서 이미 익절)"}
         if rate >= START_PCT:
             w["peak_price"], w["stage"] = price, 1
             # ★ 12-09 GST: 등록 직후 첫 가격이 이미 +5.1%(51,800)였는데 '추적 시작'만 하고 돌아가 30% 익절을 놓침
@@ -220,6 +230,10 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
     #   추적·판단 모두 정규장(09:00~15:20) 가격으로만.
     if not in_session(hhmm):
         return out
+    if any(k in w for k in PRE_KEYS):          # ★ 12-22 프리장은 프리장끼리 — 09:00 정규장은 새로 시작
+        for k in PRE_KEYS:
+            w.pop(k, None)
+        out["changed"] = True
     name = w.get("name", code)
     # ★ 11-27 대장 "티엘비 -15%에 판다 했는데 근처까지 갔다 다시 올라옴 — 이무기 생산 안 하려면 알림 필요":
     #   손절선(stop_alert, 원)을 처음 닿거나 깨면 하루 한 번 알림만(자동 매도 X, 판단은 대장)
@@ -262,7 +276,8 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
         return out
     if act["type"] == "start":
         out["msgs"].append(f"📈 [리나등록] {name}({code}) {act['reason']}(고점 {price:,.0f}원) — "
-                           f"+{TP1_PCT:.0f}%에 30% 익절, 그 전엔 고점 -{TRAIL1_PCT:.0f}% 밀리면 전량 매도")
+                           + (f"남은 물량은 {trail_desc(w)} 밀리면 매도" if w.get("stage", 1) >= 2 else
+                              f"+{TP1_PCT:.0f}%에 30% 익절, 그 전엔 고점 -{TRAIL1_PCT:.0f}% 밀리면 전량 매도"))
         return out
     remain = w.get("qty")
     qty = part_qty(remain) if act["type"] == "partial" else remain
@@ -337,3 +352,127 @@ def _advance(w: dict, act: dict, qty):
         w["stage"] = 3
         if w.get("qty") is not None:
             w["qty"] = 0
+
+
+# ============================================================
+# ★ 12-22 대장 "서연이화 12%대에서 반 팔았는데 리나는 프리장이라 안 봄 → 익절은 적용하자"
+#   프리장(NXT 08:00~08:50)은 프리장끼리 따로 추적 — NXT 가격으로 pre_peak/pre_stage. 정규장 고점(peak_price)은 안 건드림
+#   (10-16 대장: 프리장 고점으로 정규장 시가에 털리는 위험 → 그래서 따로). 규칙은 일반 규칙과 같은 숫자
+#   (+3% 추적·+5% 30%·고점 -4%/-3%) + **평단 +1% 이상일 때만 판다(익절만, 손절 X)**. ⚡단타 -8%·널뛰기 정리는 프리장에 안 함.
+#   NXT 없는 종목(NX 가격 0)은 건너뜀. 09:00 정규장에 들어오면 pre_* 지우고 새로(위 handle()).
+#   키움은 프리장 NXT 주문을 아직 실거래로 확인 못 해서 LINA_PRE_KIWOOM=live 전엔 알림만(대장이 직접 매도).
+# ============================================================
+PRE_START, PRE_END = "0800", "0850"     # NXT 프리장(08:50~09:00은 주문 안 받음)
+PRE_MIN_PROFIT = 1.0                    # 평단 대비 이만큼(%) 이상일 때만 프리장 매도
+PRE_KEYS = ("pre_peak", "pre_stage", "pre_day")
+
+
+def in_pre(hhmm: str) -> bool:
+    return PRE_START <= hhmm < PRE_END
+
+
+def pre_kiwoom_live() -> bool:
+    return os.getenv("LINA_PRE_KIWOOM", "alert").strip().lower() == "live"
+
+
+def step_pre(w: dict, price: float, today: str = None):
+    """프리장 가격 한 번 반영 → {"type": start|partial|final, "reason"} 또는 None. pre_peak/pre_stage만 갱신."""
+    today = today or datetime.date.today().isoformat()
+    if w.get("pre_day") != today:                     # 어제 프리장 값이 남아 있으면 새로
+        for k in PRE_KEYS:
+            w.pop(k, None)
+        w["pre_day"] = today
+    entry = float(w.get("entry_price") or 0)
+    if entry <= 0 or price <= 0 or w.get("stage", 0) >= 3 or w.get("pre_stage", 0) >= 3:
+        return None
+    rate = (price / entry - 1) * 100
+    done30 = w.get("stage", 0) >= 2 or w.get("pre_stage", 0) >= 2      # 30%는 정규장이든 프리장이든 한 번만
+    if w.get("pre_peak") is None:
+        if rate < START_PCT:
+            return None
+        w["pre_peak"], w["pre_stage"] = price, (2 if done30 else 1)
+        if not done30 and rate >= TP1_PCT:
+            return {"type": "partial", "reason": f"프리장 1차익절30%({rate:+.2f}%, 추적 시작과 동시)"}
+        return {"type": "start", "reason": f"프리장 +{rate:.2f}% 도달 — NXT 가격으로 추적 시작"}
+    w["pre_peak"] = max(w["pre_peak"], price)
+    peak = w["pre_peak"]
+    trail = TRAIL2_PCT if done30 else TRAIL1_PCT
+    if not done30 and rate >= TP1_PCT:
+        return {"type": "partial", "reason": f"프리장 1차익절30%({rate:+.2f}%)"}
+    if price <= peak * (1 - trail / 100):
+        if rate < PRE_MIN_PROFIT:                    # 익절만 — 평단 +1% 밑이면 안 팔고 정규장에 맡김
+            return None
+        return {"type": "final", "reason": f"프리장 {'최종익절' if done30 else '1차트레일링'}"
+                                           f"(NXT 고점 {peak:,.0f} -{trail:.0f}%, {rate:+.2f}%)"}
+    return None
+
+
+def handle_pre(code: str, w: dict, price: float, hhmm: str, md: str, broker=None) -> dict:
+    """프리장 한 종목 처리(handle()과 같은 결과 모양). price = NXT 가격(0이면 NXT 없는 종목 — 건너뜀)."""
+    out = {"msgs": [], "deregister": False, "changed": False, "sell_price": None}
+    if not in_pre(hhmm) or price <= 0:
+        return out
+    before = tuple(w.get(k) for k in PRE_KEYS)
+    act = step_pre(w, price)
+    out["changed"] = before != tuple(w.get(k) for k in PRE_KEYS)
+    if not act:
+        return out
+    name = w.get("name", code)
+    if act["type"] == "start":
+        out["msgs"].append(f"🌅 [리나등록] {name}({code}) {act['reason']}(NXT {price:,.0f}원) — "
+                           f"평단 +{PRE_MIN_PROFIT:g}% 넘을 때만 익절(손절 X), 09:00부터는 정규장 가격으로 새로")
+        return out
+    remain = w.get("qty")
+    qty = part_qty(remain) if act["type"] == "partial" else remain
+    if act["type"] == "partial" and not qty:
+        w["pre_stage"] = 2
+        out["changed"] = True
+        out["msgs"].append(f"🎯 [리나등록] {name}({code}) {act['reason']} — 수량 {remain or '모름'}이라 30%는 건너뜀")
+        return out
+    acct = w.get("account") or "kiwoom"
+    alert_only = md == "off" or (md == "live" and acct == "kiwoom" and not pre_kiwoom_live())
+    if alert_only or md == "paper":
+        w["pre_stage"] = 2 if act["type"] == "partial" else 3     # 같은 신호 반복 알림 안 함(실제 단계·수량은 안 바꿈)
+        out["changed"] = True
+        if md == "paper":
+            out["msgs"].append(f"🧪 [연습] {name}({code}) {act['reason']} @NXT {price:,.0f}원 — "
+                               f"실제였으면 {qty or '전량'}{'주' if qty else ''} NXT 지정가 매도(주문 안 나감)")
+        else:
+            out["msgs"].append(f"🔔 [리나등록] {name}({code}) **프리장 익절 신호** — {act['reason']} @NXT {price:,.0f}원"
+                               + (f" · {qty}주" if qty else "") + " — 키움 프리장은 아직 알림만이라 직접 매도해줘"
+                               " (안 팔면 09:00부터 정규장 규칙으로 계속 추적)")
+        return out
+    # live
+    label = getattr(broker, "label", "키움")
+    if broker is None or not hasattr(broker, "sell_pre"):
+        out["msgs"].append(f"⚠️ [리나등록] {name}({code}) {act['reason']} — 프리장 매도 창구 없음, 주문 못 냄")
+        return out
+    if not qty:
+        return out                                   # 등록 수량 없음 — 정규장 쪽에서 한 번 알림(warned_no_qty)
+    held = (broker.holdings() or {}).get(code, {})
+    want, qty = qty, min(qty, int(held.get("avail", 0) or 0))
+    if qty <= 0:
+        w["pre_stage"] = 3                           # 매도가능 0(이미 주문 걸림 등) — 이번 프리장은 그만
+        out["changed"] = True
+        out["msgs"].append(f"⚠️ [리나등록] {name}({code}) {act['reason']} — {label} 매도가능수량 0, 프리장 주문 안 냄")
+        return out
+    ok, msg = broker.sell_pre(code, qty, credit=held.get("credit"), nx_price=price)
+    if not ok:
+        out["msgs"].append(f"🚨 [리나등록] {name}({code}) 프리장 매도 주문 실패({qty}주) — {msg} · 다음 루프에 다시 시도")
+        return out
+    out["changed"] = True
+    out["sell_price"] = price
+    if act["type"] == "partial":
+        w["pre_stage"] = 2
+        _advance(w, act, qty)                        # 정규장 쪽도 30% 끝(stage 2)·수량 차감
+    else:
+        w["pre_stage"] = 3
+        if want and qty < want:
+            w["qty"] = want - qty
+        else:
+            _advance(w, act, qty)
+            out["deregister"] = True
+    out["msgs"].append(f"💰 [리나등록] {name}({code}) {act['reason']} — {label} 프리장 {qty}주 매도 주문"
+                       f"(NXT 지정가, {price:,.0f}원 부근) · {msg}"
+                       + ("" if out["deregister"] else f" · 남은 {w.get('qty')}주는 09:00부터 정규장 규칙으로"))
+    return out

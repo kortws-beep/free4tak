@@ -1811,6 +1811,16 @@ async def manual_watch_trailing_loop():
                     held_by_acct[_a] = None
     _recent_cut = (kst_now - datetime.timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
 
+    # ★ 12-22 프리장(08:00~08:50) 익절 — NXT 가격을 한 번에(NXT 없는 종목은 0 → 건너뜀)
+    _pre = autosell.in_pre(hhmm)
+    _nx = {}
+    if _pre:
+        try:
+            _codes = sorted({_wcode(k, _w) for k, _w in watches.items() if isinstance(_w, dict)})
+            _nx = await asyncio.to_thread(qapi.get_multi_price, _codes, pause=0.1, market="NX") or {}
+        except Exception as e:
+            print(f"⚠️ [리나등록 추적] 프리장 NXT 시세 오류: {e}")
+
     changed_codes = set()
     for key, w in list(watches.items()):
         code = _wcode(key, w)
@@ -1856,6 +1866,25 @@ async def manual_watch_trailing_loop():
         #   시키는데(형제 Opus 리뷰로 발견), 그러면 재시작 전까지 매도
         #   알림이 조용히 전부 꺼져버림 — 종목 단위로 try를 걸어 한
         #   종목의 문제가 다른 종목 감시/다음 루프를 막지 않게 한다.
+        if _pre:
+            try:
+                _px = float((_nx.get(code) or {}).get("price") or 0)
+                md = autosell.mode()
+                res = await asyncio.to_thread(autosell.handle_pre, code, w, _px, hhmm, md,
+                                              brokers.get(w.get("account", "kiwoom")) if md == "live" else None)
+                for m in res["msgs"]:
+                    await send_safe_message(channel, m)
+                if res["deregister"]:
+                    await _deregister_manual_watch(channel, key, res["sell_price"])
+                    continue
+                if res["changed"]:
+                    changed_codes.add(key)
+                if res["sell_price"]:
+                    w["_sold_ts"] = time.time()
+                    _save_manual_watch_updates(watches, {key})
+            except Exception as e:
+                print(f"⚠️ [리나등록 추적] {code} 프리장 처리 중 예외(건너뜀): {e}")
+            continue
         if not autosell.in_session(hhmm):
             continue          # ★ 12-07 아라 리나 리뷰 6: 정규장 밖엔 handle()이 아무것도 안 함 → 시세 헛조회 안 함(위 자동 해제 판단은 함)
         try:

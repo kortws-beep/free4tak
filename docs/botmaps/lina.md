@@ -114,7 +114,7 @@ flowchart TB
 | 파일명 | 역할 | 핵심 설명 |
 |---|---|---|
 | [lina_bot.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/lina_bot.py) | **리나 본체 (4,533줄)** | 디스코드 봇(`OWNER_DISCORD_ID` 전용), 27개 활성 스케줄러 운영, 34종 명령어·가계부·캘린더·자연어 LLM 응대, 키움·한투 수동 등록/매수(`!리나등록`, `단타`), `_sanya()`/`SCAN_CHANNEL_ID`로 산야 발송. |
-| [manual_autosell.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/manual_autosell.py) | **수동등록 자동익절·손절 엔진** | `manual_watch_state.json`을 1분마다 점검해 일반(`+3%` 추적, `+5%` 30% 익절, 고점 `-4%/-3%`), `nul`(익일 `15:10` 정리), 손절선(`-15%` 알림) 실행. `LINA_AUTOSELL=live`면 K/D/S 실제 시장가 매도. |
+| [manual_autosell.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/manual_autosell.py) | **수동등록 자동익절·손절 엔진** | `manual_watch_state.json`을 1분마다 점검해 일반(`+3%` 추적, `+5%` 30% 익절, 고점 `-4%/-3%`), `nul`(익일 `15:10` 정리), 손절선(`-15%` 알림) 실행. `LINA_AUTOSELL=live`면 K/D/S 실제 시장가 매도. ★12-22 프리장(NXT 08:00~08:50) `handle_pre` — 따로 추적·평단 +1%↑만 익절, 키움은 알림만(실거래 확인 전). |
 | [kiwoom_auto_register.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/kiwoom_auto_register.py) | **키움 평단 -10% 자동등록기** | `08/10/12/14시` 키움 보유 잔고 중 미등록 & 현재가-평단 `-10%` 이내 종목을 자동 등록 후보로 선별(`456010` 아이씨티케이 제외). |
 | [lina_archive.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/lina_archive.py) | **메시지·1분 시세 아카이브** | 리나가 `send_safe_message`로 보낸 메시지와 `isee5` 1분 시세(`quotes_1m`)를 `lina_archive.db`에 저장. |
 | [quant_analyzer.py](file:///home/free4tak/k-bot/stock_bot/lina_bot/quant_analyzer.py) | **미국-한국 3단계 융합 추천** | `US_WATCHLIST` 11개 미장 종목 + `us_kr_mapping.db` + `kr_stock_daily_data`(200일선 정배열) 교차 분석 → `07:30` 융합 브리핑 & `!추천종목`. |
@@ -296,6 +296,7 @@ flowchart TD
     LOOP -->|"매 3분(minute%3==1) 잔고 대조"| SYNC{"실제 잔고에 없나?"}
     SYNC -->|"2회 연속 미보유 (등록 5분↑)<br/>단, 키움 급감 시 응답오류 의심 스킵"| AUTO_DEL["자동 등록 해제 + log"]
     SYNC -->|"보유 중 & 정규장(09:00~15:20)"| AUTO["manual_autosell.handle()"]
+    SYNC -->|"보유 중 & 프리장(08:00~08:50, 12-22~)"| PRE["manual_autosell.handle_pre()<br/>NXT 가격으로 따로(pre_peak) · 평단 +1%↑만 익절(손절 X)<br/>+5% 30% → 고점 -3% · NXT 없는 종목 건너뜀<br/>K = 알림만(LINA_PRE_KIWOOM=live 전) / D·S = NXT 지정가 -2호가<br/>09:00 pre_* 지우고 정규장 새로"]
 
     AUTO --> STOP["손절선 도달 (평단 -15%, 하루 1회 DM 알림만)"]
     AUTO --> NUL{"널(nul) 종목 & 익일 15:10?"}
@@ -377,6 +378,7 @@ flowchart LR
 |---|---|---|
 | 주 모델 / 카드·유튜브 모델 | `lina_bot.py:1051`, `mk_cards.py`, `youtube_live_monitor` | `claude-sonnet-5` / `claude-haiku-5-5` (+ GPU Whisper) |
 | 일반 자동익절 · 트레일링 | `manual_autosell.py` | 추적 `+3.0%`, 1차 익절 `+5.0%`(`30%`), 트레일링 `-4.0%` → `-3.0%` |
+| 프리장 익절(12-22~) | `manual_autosell.py` `handle_pre` | NXT 08:00~08:50, 같은 숫자 + 평단 `+1%`↑만(`PRE_MIN_PROFIT`) · 키움은 `LINA_PRE_KIWOOM=live` 전 알림만 · 고점 -4%(30% 전)는 +5% 밑 고점이면 늘 +1% 밑이라 사실상 +5% 30% → 고점 -3%만 작동 |
 | 단타(`scalp`) · 손절선 · 수수료 보정 | `manual_autosell.py`, `lina_bot.py:145` | 단타 `+2%` `30%`→`-1.5%/-2%`(최소 `+1%`), 손절 `-15%`, 보정 `-0.224%` |
 | 널뛰기장 조건 | `neolttwigi.py:30-34` | `REGIME_CUT=35.0%`, `DROP=-3.0%`, `MIN_HOLD=15분`, `BOUNCE/CLOSE_AT_LOW=0.3%` |
 | 키움 자동등록 / 국면 기준 | `kiwoom_auto_register`, `market_regime.py` | 평단 `-10%` 이내(`08/10/12/14시`), 강세 `STRONG_PCT=50.0%`, 단타 `35%` |
