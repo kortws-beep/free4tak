@@ -210,6 +210,16 @@ class ThemeTrend(unittest.TestCase):                  # ★ 12-21 인포스탁 �
         import sqlite3
         self.assertEqual(sqlite3.connect(db).execute("SELECT COUNT(*) FROM theme_issue").fetchone()[0], 2)
 
+    def test_code_only_issue_gets_name(self):
+        """★ 12-23 대장 — 개별 종목 이슈 '(011170)'에 종목명(마스터)을 붙임. 테마 이름·마스터에 없는 코드는 그대로."""
+        import sqlite3
+        mdb = os.path.join(tempfile.mkdtemp(), "m.db")
+        c = sqlite3.connect(mdb); c.execute("CREATE TABLE kr_stock_master (code TEXT, name TEXT)")
+        c.execute("INSERT INTO kr_stock_master VALUES ('011170', '롯데케미칼')"); c.commit(); c.close()
+        self.assertEqual(P.code_theme_name("(011170)", mdb), "롯데케미칼(011170)")
+        self.assertEqual(P.code_theme_name("(999999)", mdb), "(999999)")
+        self.assertEqual(P.code_theme_name("원자력발전", mdb), "원자력발전")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -206,6 +206,18 @@ def _split_list(line: str) -> list:
     return [x for x in out if x]
 
 
+_CODE_ONLY = re.compile(r"^\(([0-9A-Z]{6})\)$")
+
+
+def code_theme_name(theme: str, master_db: str = None) -> str:
+    """'(011170)' → '롯데케미칼(011170)'(마스터에 없으면 그대로). 테마 이름이면 그대로."""
+    m = _CODE_ONLY.match((theme or "").strip())
+    if not m:
+        return theme
+    nm = _master_name(m.group(1), master_db)
+    return f"{nm}({m.group(1)})" if nm else theme
+
+
 def parse_theme_trend(text: str) -> list:
     """글 안의 테마동향 구역들 → [{session, strong:[..], weak:[..], issues:[{theme, direction, head, body, stocks}]}]."""
     lines = [ln.strip() for ln in (text or "").split("\n")]
@@ -229,6 +241,9 @@ def parse_theme_trend(text: str) -> list:
                     if (i + 1 < len(seg) and not seg[i].startswith("▷") and _DIR_RE.search(seg[i + 1])
                             and not seg[i + 1].startswith("▷")):
                         theme, head = seg[i], seg[i + 1]
+                        # ★ 12-23 대장 "종목이 들어가는 부분은 종목명도" — 개별 종목 이슈는 원문에 '(011170)'처럼 코드만 남음
+                        #   (이름은 링크라 HTML을 풀면 떨어져 나감) → 종목 마스터에서 이름을 찾아 '롯데케미칼(011170)'로
+                        theme = code_theme_name(theme)
                         body, j = [], i + 2
                         while j < len(seg) and seg[j].startswith("▷"):
                             body.append(seg[j]); j += 1
