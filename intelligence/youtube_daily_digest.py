@@ -66,7 +66,8 @@ def main():
         print(f"😴 [유튜브 일일리포트] {REPORT_MIN_COUNT}회+ 언급 종목 없음")
         return
 
-    msg = (f"[유튜브 일일리포트] {REPORT_MENTION_DAYS}일내 {REPORT_MIN_COUNT}회+ 언급 종목 ({len(report_lines)}건, 🔥=5회+)\n"
+    msg = (f"[유튜브 일일리포트 · 🎙️받아쓰기] {REPORT_MENTION_DAYS}일내 {REPORT_MIN_COUNT}회+ 언급 종목 ({len(report_lines)}건, 🔥=5회+)\n"
+           "   (참고: sbot 후보·대시보드 📺 카드는 '방송 화면 카드' 기준이라 목록이 다름 — 12-22 대장 '따로 가자')\n"
            + "\n".join(report_lines))
     try:
         from notifier import Notifier
