@@ -306,5 +306,54 @@ class SyncHoldings(unittest.TestCase):
         A.sync_to_holdings(x, 300, 10005)                      # 다 팔고 비슷한 값에 다시 삼(3분 사이) → 그래도 새로
         self.assertEqual((x["entry_price"], x["peak_price"], x["stage"], x["qty"]), (10000, None, 0, 300))
 
+
+class FillBroker(Kiwoom):
+    """서연이화 12-22 체결 내역 그대로(대장 [0350] 화면)."""
+    def __init__(self, fills, qty=300, avg=11183):
+        super().__init__(avail=qty); self.fills, self.qty, self.avg = fills, qty, avg
+    def holdings(self):
+        return {"200880": {"qty": self.qty, "avail": self.qty, "avg": self.avg}}
+    def fills_today(self, code):
+        return self.fills
+
+
+SEOYON = [{"tm": "08:07:19", "side": "sell", "qty": 150, "price": 11760},
+          {"tm": "09:00:58", "side": "sell", "qty": 45, "price": 11380},
+          {"tm": "09:04:01", "side": "sell", "qty": 105, "price": 11158},
+          {"tm": "09:04:17", "side": "buy", "qty": 57, "price": 11170},
+          {"tm": "09:05:03", "side": "buy", "qty": 93, "price": 11236},
+          {"tm": "09:10:39", "side": "buy", "qty": 50, "price": 11100},
+          {"tm": "09:16:40", "side": "buy", "qty": 100, "price": 11180}]
+
+
+class FillCheck(unittest.TestCase):
+    """★ 12-23 대장 "체결 확인을 한 번 거치면" — 3분 잔고 확인이 못 본 '다 팔고 바로 재매수'를 팔기 직전에 잡음."""
+    def _w(self, since):
+        return {"name": "서연이화", "entry_price": 10638, "peak_price": 11360, "stage": 2, "qty": 105,
+                "track_since": since}
+    def test_seoyon_no_sell(self):
+        import datetime
+        today = datetime.date.today().isoformat()
+        x = self._w(today + " 09:00:30")
+        b = FillBroker(SEOYON)
+        r = A.handle("200880", x, 11010.0, "1318", "live", b)
+        self.assertEqual(b.orders, [])                                         # 예전엔 300주 시장가 매도
+        self.assertIn("매도 안 함", r["msgs"][0]); self.assertIn("09:04 57주", r["msgs"][0])
+        self.assertEqual((x["entry_price"], x["qty"], x["peak_price"], x["stage"]), (11183, 300, None, 0))
+    def test_no_rebuy_sells(self):
+        import datetime
+        x = self._w(datetime.date.today().isoformat() + " 09:20:00")         # 추적 시작 뒤엔 매수 없음
+        b = FillBroker(SEOYON)
+        A.handle("200880", x, 11010.0, "1318", "live", b)
+        self.assertEqual(b.orders, [("200880", 105)])
+    def test_fill_query_fail_keeps_old_behavior(self):
+        x = self._w("2026-12-01 10:00:00"); b = FillBroker(None)
+        A.handle("200880", x, 11010.0, "1318", "live", b)
+        self.assertEqual(len(b.orders), 1)                                     # 조회 실패면 원래대로 매도
+    def test_start_records_time(self):
+        x = {"name": "t", "entry_price": 10000, "peak_price": None, "qty": 10}
+        A.handle("1", x, 10300.0, "1000", "paper", None)
+        self.assertTrue(x.get("track_since"))
+
 if __name__ == "__main__":
     unittest.main()

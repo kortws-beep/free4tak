@@ -516,6 +516,30 @@ class KiwoomAPI:
                 break
         return False, msg
 
+    def fills_today(self, code: str, day: str = None) -> list:
+        """★ 12-23 그날 이 종목 체결 내역(kt00007, HTS [0350] 체결확인과 같은 것) → [{"tm","side","qty","price"}], 실패 None.
+        대장 "체결 확인을 한 번 거치면" — 서연이화: 09:04 대장 전량 정리 → 16초 뒤 재매수를 3분 잔고 확인이 못 봐서
+        새 300주에 옛 트레일링이 걸렸음. 리나가 팔기 직전에만 부름(매분 X). 매수 = 이름에 '매수'(융자매수·현금매수)."""
+        try:
+            import datetime as _dt
+            day = day or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).strftime("%Y%m%d")
+            res = self._post("acnt", "kt00007", {"ord_dt": day.replace("-", ""), "qry_tp": "4", "stk_bond_tp": "1",
+                                                 "sell_tp": "0", "stk_cd": code, "fr_ord_no": "", "dmst_stex_tp": "%"})
+            if str(res.get("return_code", "")) not in ("0", ""):
+                raise RuntimeError(str(res.get("return_msg", res))[:120])
+            out = []
+            for r in res.get("acnt_ord_cntr_prps_dtl") or []:
+                q = int(str(r.get("cntr_qty") or "0").strip() or 0)
+                if q <= 0 or str(r.get("stk_cd", "")).replace("A", "").strip() not in ("", code):
+                    continue
+                nm = str(r.get("io_tp_nm") or "")
+                out.append({"tm": str(r.get("ord_tm") or ""), "side": "buy" if "매수" in nm else "sell", "qty": q,
+                            "price": int(str(r.get("cntr_uv") or "0").strip() or 0)})
+            return out
+        except Exception as e:
+            print(f"⚠️ 키움 체결 내역 조회 오류({code}): {e}")
+            return None
+
     def sell_pre(self, code: str, qty: int, credit: int = None, nx_price: float = 0) -> tuple:
         """★ 12-22 프리장(NXT 08:00~08:50) 지정가 매도 → (성공, 메시지). 프리장은 시장가가 없어 NXT 현재가 -2호가
         지정가(한투 11-04 실측: 호가가 얇아 현재가 지정가는 안 잡힐 수 있음). 융자분은 kt10007, 나머지 kt10001,

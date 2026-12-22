@@ -248,13 +248,17 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
                            + " · 자동 매도 아님, 판단은 대장 🐍🚧")
     before = (w.get("peak_price"), w.get("stage"))
     act = step(w, price)
+    if before[0] is None and w.get("peak_price") is not None:
+        w["track_since"] = _now_str()            # ★ 12-23 이 뒤 매수 체결이 있으면 새 포지션(팔기 전 체결 확인)
     # ★ 12-02 버그: 위 손절선 알림의 changed=True를 여기서 덮어써 stop_alert_day가 저장 안 됨 → 손절선 근처에서 매분 알림 반복
     #   (일진전기 11:4x 10번 넘게) → 덮어쓰지 말고 합침
     out["changed"] = out["changed"] or before != (w.get("peak_price"), w.get("stage"))
     # ★ 11-20 대장 '널뛰기장' 규칙 — `널`로 등록한 종목은 산 날 다음 거래일부터 15:10(장시간 밀리는 날은 그만큼)에
     #   손익 상관없이 남은 물량 전부 정리(오버나잇 금지). 일반 규칙(+3% 추적·고점-4%)은 반등일 +3~4%에선 안 팔려서
     #   이 시각 정리가 있어야 규칙이 완성됨(대장 "꼭 넣어야 이걸 만드는 이유에 부합").
+    from_step = bool(act)
     if w.get("nul") and (w.get("registered_at") or "")[:10] < datetime.date.today().isoformat() and hhmm >= nul_cut():
+        from_step = False
         act = {"type": "final", "reason": "🎢 널뛰기장 15:10 정리(오버나잇 금지)"}
     # ★ 12-17 ⚡단타 체크 종목 — 평단 -8%(물타면 새 평단 기준) 아래가 1분 이어지면 전량 손절(신용은 신용 매도)
     if not act and w.get("danta_cut"):
@@ -266,6 +270,7 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
             if seen[:10] == now.date().isoformat() and \
                     (now - datetime.datetime.fromisoformat(seen)).total_seconds() >= DANTA_CONFIRM_MIN * 60:
                 act = {"type": "final", "reason": f"⚡ 단타 -{DANTA_CUT_PCT:g}% 손절(평단 {ep:,.0f} → 선 {line:,.0f})"}
+                from_step = False
             elif seen[:10] != now.date().isoformat():
                 w["cut_seen"] = now.isoformat(timespec="seconds")
                 out["changed"] = True
@@ -312,6 +317,12 @@ def handle(code: str, w: dict, price: float, hhmm: str, md: str, kiwoom=None) ->
                                f"(계좌의 다른 보유분까지 팔 수 있어서). 직접 판단하거나 `등록 {name} 평단가 N주`로 다시 등록")
         return out
     held = (kiwoom.holdings() or {}).get(code, {})
+    if from_step and (w.get("peak_price") is not None or w.get("stage")):
+        rebuy = new_buys_since(kiwoom, code, w)
+        if rebuy:
+            out["changed"] = True
+            out["msgs"].append(reset_for_rebuy(w, rebuy, held, act["reason"], code))
+            return out
     avail = int(held.get("avail", 0) or 0)
     want = qty
     qty = min(qty, avail) if qty else 0
@@ -364,7 +375,7 @@ def _advance(w: dict, act: dict, qty):
 # ============================================================
 PRE_START, PRE_END = "0800", "0850"     # NXT 프리장(08:50~09:00은 주문 안 받음)
 PRE_MIN_PROFIT = 1.0                    # 평단 대비 이만큼(%) 이상일 때만 프리장 매도
-PRE_KEYS = ("pre_peak", "pre_stage", "pre_day")
+PRE_KEYS = ("pre_peak", "pre_stage", "pre_day", "pre_since")
 
 
 def in_pre(hhmm: str) -> bool:
@@ -413,7 +424,10 @@ def handle_pre(code: str, w: dict, price: float, hhmm: str, md: str, broker=None
     if not in_pre(hhmm) or price <= 0:
         return out
     before = tuple(w.get(k) for k in PRE_KEYS)
+    had_peak = w.get("pre_peak") is not None
     act = step_pre(w, price)
+    if not had_peak and w.get("pre_peak") is not None:
+        w["pre_since"] = _now_str()
     out["changed"] = before != tuple(w.get(k) for k in PRE_KEYS)
     if not act:
         return out
@@ -450,6 +464,13 @@ def handle_pre(code: str, w: dict, price: float, hhmm: str, md: str, broker=None
     if not qty:
         return out                                   # 등록 수량 없음 — 정규장 쪽에서 한 번 알림(warned_no_qty)
     held = (broker.holdings() or {}).get(code, {})
+    rebuy = new_buys_since(broker, code, w, key="pre_since")
+    if rebuy:
+        for k in PRE_KEYS:
+            w.pop(k, None)
+        out["changed"] = True
+        out["msgs"].append(reset_for_rebuy(w, rebuy, held, act["reason"], code))
+        return out
     want, qty = qty, min(qty, int(held.get("avail", 0) or 0))
     if qty <= 0:
         w["pre_stage"] = 3                           # 매도가능 0(이미 주문 걸림 등) — 이번 프리장은 그만
@@ -499,7 +520,46 @@ def sync_to_holdings(w: dict, held_qty: int, held_avg: float):
             msg += " · 추적 새로(새 평단 +3%부터)"
         w["peak_price"], w["stage"], w["last_alert_peak"] = None, 0, 0
         w.pop("cut_seen", None)
+        w.pop("track_since", None)
         for k in PRE_KEYS:
             w.pop(k, None)
     w["qty"] = held_qty
     return msg
+
+
+def _now_str() -> str:
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def new_buys_since(broker, code: str, w: dict, key: str = "track_since") -> list:
+    """★ 12-23 대장 "체결 확인을 한 번 거치면" — 팔기 직전, 추적을 시작한 뒤(같은 날) 이 종목 매수 체결이 있었나.
+    있으면 그 매수 목록(→ 새 포지션이니 옛 트레일링으로 팔면 안 됨). 체결 조회가 없는 창구(한투)·조회 실패면 [] (원래대로 매도).
+    추적 시각이 없거나 어제 이전이면(예전 등록) 오늘 매수 전부를 봄 — 오늘 더 샀으면 새로 보는 쪽이 안전."""
+    f = getattr(broker, "fills_today", None)
+    if not callable(f):
+        return []
+    rows = f(code)
+    if not rows:
+        return []
+    since = w.get(key) or ""
+    today = datetime.date.today().isoformat()
+    cut = since[11:19] if since[:10] == today else "00:00:00"
+    return [r for r in rows if r.get("side") == "buy" and (r.get("tm") or "") > cut]
+
+
+def reset_for_rebuy(w: dict, buys: list, held: dict, reason: str, code: str = "") -> str:
+    """새 매수가 섞였으면 옛 고점·단계를 지우고 잔고 수량·평단으로 새로 시작 → 알림 한 줄."""
+    old_ep = float(w.get("entry_price") or 0)
+    hq = int(held.get("qty") or 0)
+    avg = float(held.get("avg") or 0)
+    if hq > 0:
+        w["qty"] = hq
+    if avg > 0:
+        w["entry_price"] = avg
+    w["peak_price"], w["stage"], w["last_alert_peak"] = None, 0, 0
+    w.pop("cut_seen", None)
+    w.pop("track_since", None)
+    bs = " · ".join(f"{b['tm'][:5]} {b['qty']}주" for b in buys[:4]) + (" 외" if len(buys) > 4 else "")
+    return (f"🛑 [리나등록] {w.get('name', '')}({code or w.get('code', '')}) 매도 안 함 — '{reason}' 신호였지만 추적 시작 뒤 "
+            f"매수 체결({bs})이 있어 새 포지션으로 봄 · 평단 {old_ep:,.0f} → {float(w.get('entry_price') or 0):,.0f}, "
+            f"수량 {w.get('qty')}주 · 새 평단 +{START_PCT:g}%부터 다시 추적")

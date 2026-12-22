@@ -303,7 +303,9 @@ flowchart TD
     AUTO --> NUL{"널(nul) 종목 & 익일 15:10?"}
     NUL -->|"예"| SELL_ALL["전량 시장가 매도 (live) / 알림"]
     NUL -->|"아니오"| TRAIL["일반 익절 규칙:<br/>+3%부터 추적 → 고점 -4% 전량<br/>+5% 도달 시 30% 익절 → 나머지 고점 -3%<br/>(첫 가격 이미 +5%↑면 즉시 30% 익절)"]
-    TRAIL -->|"매도 수량 = min(등록qty, 가용qty)"| EXEC{"K(키움) vs D/S(한투)"}
+    TRAIL -->|"매도 수량 = min(등록qty, 가용qty)"| FCHK{"K: 팔기 직전 체결 확인(kt00007, 12-23~)<br/>추적 시작(track_since) 뒤 매수 체결?"}
+    FCHK -->|"있음"| RESET["🛑 매도 안 함 → 잔고 수량·평단으로 새로(+3%부터)"]
+    FCHK -->|"없음 / 조회 실패 / 한투"| EXEC{"K(키움) vs D/S(한투)"}
     EXEC -->|"K"| KW_SELL["융자분 kt10007 / 현금분 kt10001<br/>(KRX 실패 시 SOR 재시도)"]
     EXEC -->|"D / S"| KIS_SELL["KisAPI 시장가 매도 + account_ledger 기록"]
 ```
