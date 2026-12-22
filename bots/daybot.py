@@ -1258,6 +1258,17 @@ class DayBot:
         if sell_closed(now_hhmm()):
             self._sell_fail[code] = {"count": 0, "until": time.time() + SELL_FAIL_RETRY_SEC}
             return False
+        # ★ 12-23 대장 "프리장과 애프터장은 익절만"(sbot 로보티즈 12-22 19:44 애프터장 손절 계기, daybot도 같이) —
+        #   장외엔 평단 아래 자동 매도(손절·기한정리·트레일링이 손실인 것) 보류 → 다음 정규장(09:00)에서. 대장 즉시매도는 그대로.
+        try:
+            import market_hours as _mh
+            _ep = float(self.positions.get(code, {}).get("entry_price") or 0)
+            if _mh.offhours_loss_block(now_hhmm(), _ep, price, reason):
+                self._sell_fail[code] = {"count": 0, "until": time.time() + SELL_FAIL_RETRY_SEC}
+                print(f"⏸️ [daybot] {name}({code}) {reason} — 장외라 손절 보류(익절만), 정규장에서 다시 판단")
+                return False
+        except Exception as e:
+            print(f"⚠️ [daybot] 장외 손절 보류 판정 오류(그대로 진행): {e}")
 
         # 프리장(NXT 지정가 — kis_api가 NXT 현재가 -2호가로 냄)은 현재가를 넘기고, 정규장은
         # 시장가, 애프터장은 kis_api가 현재가-3호가로 체결보장가를 합성(price=0).

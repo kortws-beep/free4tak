@@ -866,6 +866,19 @@ class SBot:
         _t = now_hhmm()
         if (REGULAR_SELL_END_TIME <= _t < "1530") or _t >= "2000" or _t < "0800" or "0850" <= _t < "0900":
             return False
+        # ★ 12-23 대장 "프리장과 애프터장은 익절만"(로보티즈 12-22 19:44 애프터장 -10% 손절) — 장외엔 평단 아래 자동 매도 보류,
+        #   손절은 다음 정규장(09:00)에서. 대장 즉시매도는 그대로.
+        try:
+            import market_hours as _mh
+            _ep = float(self.positions.get(code, {}).get("entry_price") or 0)
+            if _mh.offhours_loss_block(_t, _ep, sell_price, reason):
+                _k = (code, _t[:2])
+                if getattr(self, "_offhours_note", None) != _k:
+                    self._offhours_note = _k
+                    print(f"⏸️ [SWING] {self._name(code)}({code}) {reason} — 장외라 손절 보류(익절만), 정규장에서 다시 판단")
+                return False
+        except Exception as e:
+            print(f"⚠️ 장외 손절 보류 판정 오류(그대로 진행): {e}")
         # 프리장은 kis_api가 NXT 현재가 -2호가(넘긴 가격 기준), 정규장은 시장가, 애프터장은 현재가 -3호가 합성(price=0)
         ok = self.api.sell(code, qty, price=int(sell_price) if _t < "0900" else 0)
         if not ok:
@@ -936,7 +949,8 @@ class SBot:
         _stage_for_db = self.peak_tracker.get(code, {}).get("stage", 0)
         self.db.save_sell(code, sell_price, reason,
                          sold_qty=0 if is_full_sell else qty,
-                         stage_reached=_stage_for_db)
+                         stage_reached=_stage_for_db,
+                         buy_price=current_pos.get("entry_price"))   # ★ 12-23 실계좌 평단으로(주문 시세 X)
         # ★ master_trades 기록
         if _master_record:  # 전량 + 분할매도 모두 기록
             ctx = dict(self.buy_context.get(code, {}))

@@ -112,6 +112,15 @@ class SwingDBSecondBuy(unittest.TestCase):
                                      "and sell_price is null").fetchone()[0], 0)
         self.assertFalse(db.add_to_open_buy("NONE", 1, 1))
 
+    def test_sell_uses_real_avg(self):
+        """★ 12-23 로보티즈: 장부 매수가가 주문 시세(289,500)라 실체결(290,000)과 달랐음 → 매도 때 실계좌 평단으로."""
+        db = sbot_db.SwingDB(); db.init_db()
+        db.save_buy("RB", 289500, 4, 88, "r")
+        db.save_sell("RB", 261000, "손절", buy_price=290000)
+        con = sqlite3.connect(sbot_db.SBOT_HIST_DB)
+        self.assertEqual(con.execute("select buy_price, profit_rate from trades where code='RB'").fetchone(),
+                         (290000.0, -10.0))
+
     def test_manual_sell_closes_adopted_open_row(self):
         """★ 10-22 대덕전자 — 재시작 때 받아둔 열린 행이 있으면 수동매도가 그 행을 닫음(유령 행 방지), 일부 매도는 떼어냄."""
         db = sbot_db.SwingDB(); db.init_db()
@@ -165,6 +174,20 @@ class SbotSell(unittest.TestCase):
         b = mk(); b.positions = {"D": {"entry_price": 900, "qty": 5}}
         b._do_sell("D", 5, "x", 1000)
         self.assertEqual(b.api.sells[-1], 1000)
+
+    def test_offhours_loss_held_profit_sold(self):
+        """★ 12-23 대장 "프리장과 애프터장은 익절만"(로보티즈 19:44 애프터장 -10% 손절) — 장외 손실 매도 보류."""
+        for t in ("0830", "1944"):
+            sbot.now_hhmm = lambda t=t: t
+            b = mk(); b.positions = {"R": {"entry_price": 290000, "qty": 4}}
+            self.assertFalse(b._do_sell("R", 4, "손절(-10.00%)", 261000))
+            self.assertEqual(b.api.sells, [])
+            self.assertTrue(b._do_sell("R", 4, "트레일링", 300000))           # 익절은 그대로
+            b2 = mk(); b2.positions = {"R": {"entry_price": 290000, "qty": 4}}
+            self.assertTrue(b2._do_sell("R", 4, "즉시매도(AI비서)", 261000))  # 대장 명령은 그대로
+        sbot.now_hhmm = lambda: "0905"
+        b = mk(); b.positions = {"R": {"entry_price": 290000, "qty": 4}}
+        self.assertTrue(b._do_sell("R", 4, "손절(-10.00%)", 261000))         # 정규장 손절은 그대로
 
     def test_kiki_sell_failure_reported(self):
         res = {}

@@ -159,8 +159,10 @@ class SwingDB:
             return False
 
     def save_sell(self, code: str, sell_price: float, sell_reason: str,
-                  sold_qty: int = 0, stage_reached: int = 0):
-        """전량/부분 매도 자동 처리"""
+                  sold_qty: int = 0, stage_reached: int = 0, buy_price: float = None):
+        """전량/부분 매도 자동 처리.
+        ★ 12-23 buy_price = 실계좌 평단(잔고 동기화 값). 매수 때 장부엔 주문 시세(로보티즈 289,500)가 적혀
+          실체결·통합 장부(290,000)와 500원 어긋나고 손익률도 -9.84 vs -10.00으로 달랐음 → 주면 그걸로 고쳐 씀."""
         try:
             now  = datetime.datetime.now().isoformat(timespec="seconds")
             conn = _connect()
@@ -172,7 +174,11 @@ class SwingDB:
             if not row:
                 conn.close(); return
 
-            trade_id, buy_price, total_qty = row
+            trade_id, _db_buy, total_qty = row
+            if buy_price and buy_price > 0 and abs(float(buy_price) - float(_db_buy or 0)) >= 1:
+                conn.execute("UPDATE trades SET buy_price=? WHERE id=?", (float(buy_price), trade_id))
+            else:
+                buy_price = _db_buy
             profit_rate = ((sell_price - buy_price) / buy_price * 100
                           if buy_price else 0)
 

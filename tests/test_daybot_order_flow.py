@@ -90,8 +90,14 @@ class DaybotOrderFlow(unittest.TestCase):
         # ★ 11-04 애프터장(15:30~20:00)은 NXT 지정가로 매도함(대장 "그거도 풀어")
         daybot.now_hhmm = lambda: "1600"
         b = mk(); b.positions["0035S0"] = pos()
-        self.assertTrue(b._do_sell("0035S0", 10, "손절", 9600))
+        # ★ 12-23 대장 "프리장과 애프터장은 익절만" — 평단 아래(손절)는 보류, 익절은 나감, 대장 즉시매도는 나감
+        self.assertFalse(b._do_sell("0035S0", 10, "손절", 9600))
+        self.assertEqual(b.api.sells, [])
+        b = mk(); b.positions["0035S0"] = pos()
+        self.assertTrue(b._do_sell("0035S0", 10, "트레일링", 10500))
         self.assertEqual(b.api.sells[-1][:2], ("0035S0", 10))
+        b = mk(); b.positions["0035S0"] = pos()
+        self.assertTrue(b._do_sell("0035S0", 10, "즉시매도(AI비서)", 9600))
 
     def test_unfilled_sell_is_readopted_not_booked(self):
         b = mk(); b.positions["0035S0"] = pos()
@@ -112,8 +118,10 @@ class DaybotOrderFlow(unittest.TestCase):
     def test_premarket_sell_passes_price(self):
         daybot.now_hhmm = lambda: "0830"
         b = mk(); b.positions["A"] = pos()
-        b._do_sell("A", 10, "x", 9600)
-        self.assertEqual(b.api.sells[-1][2], 9600)
+        b._do_sell("A", 10, "x", 10500)
+        self.assertEqual(b.api.sells[-1][2], 10500)
+        b = mk(); b.positions["B"] = pos()
+        self.assertFalse(b._do_sell("B", 10, "손절", 9600))              # ★ 12-23 프리장 손절 보류
 
     def test_filled_sell_is_booked(self):
         b = mk(); b.positions["005930"] = pos()

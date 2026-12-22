@@ -40,3 +40,14 @@ def shifted(hhmm: str, day: str = None, edge: str = "auto") -> str:
 def note(day: str = None) -> str:
     o, c, why = shift_for(day)
     return why
+
+
+def offhours_loss_block(hhmm: str, entry: float, price: float, reason: str = "") -> bool:
+    """★ 12-23 대장 "프리장과 애프터장은 익절만 하는 걸로 하자"(로보티즈 12-22 19:44 sbot 애프터장 -10% 손절 계기) —
+    장외(08:00~09:00 프리장 · 15:30~ 애프터장)에 평단 아래 가격으로 파는 자동 매도면 True(=막음). 손절은 정규장에서만.
+    대장이 직접 낸 즉시매도('즉시매도' 사유)는 막지 않음. 평단·가격을 모르면 막지 않음."""
+    if "즉시매도" in (reason or ""):
+        return False
+    if not ("0800" <= hhmm < "0900" or hhmm >= "1530"):
+        return False
+    return bool(entry and price and float(price) < float(entry))
