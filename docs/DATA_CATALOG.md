@@ -139,7 +139,7 @@
 | intraday_weather | ★ 12-15 장중 날씨 판정 '걸렸을 것' 기록(관찰 모드): date·at·trigger_type(A 국내 지수 고점 대비 꺾임 / B 미국 급락 / C 동조)·prev_state(그때 봇 태세)·new_state(방어·쉼)·코스피200·코스닥150 고점 대비·QQQ·선물 %·mode(관찰) — 12-19·20 평가에서 발동 뒤 지수 흐름과 비교해 실전 여부 결정 | 키키 `us_intraday_watch.Watch._brake`(09:15~15:10, 하루 레벨별 1번) | — | 🔒 |
 | morning_snap | ★ 12-12 07:10·08:55 판정 때 나스닥·S&P 선물·원달러 값과 당일 06:00(미국 마감) 대비 변화 — 아침 구간 기록(장중 감시는 09:00부터, 외부 5분봉은 60일 뒤 사라짐). 기록만 | 키키 날씨판 | provider | 🔒 |
 | global_daily | 해외 지표 일봉 14종: 나스닥·S&P·SOX·VIX·미국 10년/3개월 금리·달러 인덱스·원달러·금·WTI·구리·비트코인·닛케이·대만. 2021-11부터 백필 | 키키 매일 07:10(최근 10일 덮어써 임시값 확정), `money_weather.py --backfill` | provider | 🔁 |
-| events | 시장 흔드는 일정(실적·IPO·FOMC·금통위·전쟁…) — **출처 없으면 저장 안 됨**. ★ 11-28 칸 추가: recurrence(yearly·quarterly·monthly·weekly·oneoff=돌발)·sectors·origin(규칙·세이브티커·MTN·매크로 일정)·detail(실제/예상/이전 등) → 대시보드 📅 달력 | `money_weather.add_event`(사람·누리), `intelligence/event_hub.py`(리나 30분마다: 세이브티커 ~/다운로드 PDF [경제지표]·MTN 받아쓰기 AI 추출·event_calendar 규칙), FOMC·금통위는 macro_calendar | source | 🔁 |
+| events | 시장 흔드는 일정(실적·IPO·FOMC·금통위·전쟁…) — **출처 없으면 저장 안 됨**. ★ 11-28 칸 추가: recurrence(yearly·quarterly·monthly·weekly·oneoff=돌발)·sectors·origin(규칙·세이브티커·MTN·매크로 일정·**인포스탁 스케줄**(12-23~, 대장 한투 HTML '내일의 이슈&테마 스케줄' → 대시보드 📥 붙여넣기, 종류 물량(상장·보호예수) 새로))·detail(실제/예상/이전 등) → 대시보드 📅 달력 | `money_weather.add_event`(사람·누리), `intelligence/event_hub.py`(리나 30분마다: 세이브티커 ~/다운로드 PDF [경제지표]·MTN 받아쓰기 AI 추출·event_calendar 규칙), FOMC·금통위는 macro_calendar | source | 🔁 |
 
 ---
 

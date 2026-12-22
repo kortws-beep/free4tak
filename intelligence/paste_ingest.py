@@ -272,3 +272,93 @@ def save_theme_trend(secs: list, date: str, db: str = None, via: str = "한투")
     finally:
         c.close()
     return {"saved_secs": len(secs), "saved_issues": ni}
+
+
+
+# ============================================================
+# ★ 12-23 ③ 인포스탁 '내일의 이슈&테마 스케줄' (대장 한투 HTS 저장 HTML — 테마동향·특징주와 같은 화면에 끌어다 놓기)
+#   → 📅 이벤트 달력(intelligence/event_hub · money_weather.db events)에 한 줄씩. 출처 = 인포스탁 스케줄(원문 그대로).
+#   종류는 글자로만 나눔(AI 안 씀): 나라 표시(美)·日)…)+지표 → 경제지표 · 중앙은행·의사록 → 통화정책 · 신규 상장 → IPO·상장 ·
+#   추가상장·변경상장·보호예수 해제 → 물량(상장·보호예수) · 정부·정책 → 정책·규제 · 실적 → 실적 · 나머지 기타.
+# ============================================================
+SCHED_HEAD_RE = re.compile(r"제목\s*:\s*[^\n]*이슈\s*&\s*테마\s*스케줄")
+SCHED_DAY_RE = re.compile(r"(\d{1,2})월\s*(\d{1,2})일")
+SCHED_ITEM_RE = re.compile(r"^\s*(\d{1,3})\.\s*(.+)$")
+_SCHED_KIND = [
+    (r"(FOMC|BOJ|ECB|일본은행|연준|금통위|중앙은행|금융정책|통화정책|의사록|기준금리)", "통화정책"),
+    (r"신규\s*상장", "IPO·상장"),
+    (r"(추가상장|변경상장|보호예수|의무보유)", "물량(상장·보호예수)"),
+    (r"^(美|日|中|英|獨|佛|유로|EU|韓)\)|지수|지표|GDP|CPI|PCE|PPI|고용|소득|소비|주택|재고|내구재|MBA|PMI|ISM|인구동향|수출입|무역", "경제지표"),
+    (r"(실적|잠정|어닝)", "실적"),
+    (r"(정부|국회|정책|규제|발표|법안|공공기관|금융위|기재부|산업부)", "정책·규제"),
+    (r"(학회|전시|컨퍼런스|포럼|CES|박람회)", "학회·전시"),
+]
+
+
+def schedule_kind(title: str) -> str:
+    for pat, kind in _SCHED_KIND:
+        if re.search(pat, title):
+            return kind
+    return "기타"
+
+
+def parse_schedule(text: str, file_date: str = None) -> list:
+    """글 안의 '내일의 이슈&테마 스케줄' 구역들 → [{date, items:[{no, title, kind}]}].
+    날짜는 본문 'M월 D일'(연도는 파일 날짜 기준, 12월 파일에 1월 일정이면 다음 해)."""
+    lines = [ln.strip() for ln in (text or "").split("\n")]
+    heads = [i for i, ln in enumerate(lines) if SCHED_HEAD_RE.search(ln)]
+    base = None
+    try:
+        base = datetime.date.fromisoformat(file_date) if file_date else None
+    except ValueError:
+        base = None
+    out = []
+    for k, h in enumerate(heads):
+        end = heads[k + 1] if k + 1 < len(heads) else len(lines)
+        day, items = None, []
+        for ln in lines[h + 1:end]:
+            if ln.startswith("※") or "Copyright" in ln:
+                break
+            if day is None:
+                m = SCHED_DAY_RE.search(ln)
+                if m:
+                    y = (base or datetime.date.today()).year
+                    mo, d = int(m.group(1)), int(m.group(2))
+                    if base and mo < base.month - 6:
+                        y += 1
+                    try:
+                        day = datetime.date(y, mo, d).isoformat()
+                    except ValueError:
+                        day = None
+                    continue
+            m = SCHED_ITEM_RE.match(ln)
+            if m and day:
+                t = re.sub(r"\s+", " ", m.group(2)).strip()
+                items.append({"no": int(m.group(1)), "title": t, "kind": schedule_kind(t)})
+        if day and items:
+            out.append({"date": day, "items": items})
+    return out
+
+
+def save_schedule(secs: list, add=None) -> dict:
+    """→ {saved_sched, sched_dates}. 이벤트 허브 add()가 같은 날 같은 일정은 새로 안 넣고 빈 칸만 채움."""
+    if add is None:
+        import sys as _sys
+        if _HERE not in _sys.path:
+            _sys.path.insert(0, _HERE)
+        import event_hub
+        add, rec = event_hub.add, event_hub._econ_rec
+    else:
+        rec = lambda t: ""   # noqa: E731
+    n = 0
+    for s in secs:
+        for it in s["items"]:
+            kind = it["kind"]
+            # '(현지시간)'은 칸 설명으로 — 제목에 남으면 서로 다른 미국 지표끼리 비슷하다고 합쳐짐(원유재고=MBA 모기지)
+            local = "(현지시간)" in it["title"]
+            title = it["title"].replace("(현지시간)", "").strip()
+            recurrence = rec(title) if kind == "경제지표" else ("oneoff" if kind != "통화정책" else "monthly")
+            n += bool(add(s["date"], kind, title, f"인포스탁 내일의 이슈&테마 스케줄 {s['date']} #{it['no']}",
+                          recurrence=recurrence, origin="인포스탁 스케줄", detail="현지시간" if local else "",
+                          exact=kind not in ("경제지표", "통화정책")))   # 회사 일정은 제목이 같을 때만 합침
+    return {"saved_sched": n, "sched_dates": [s["date"] for s in secs]}

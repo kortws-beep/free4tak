@@ -74,15 +74,21 @@ def _conn():
     return c
 
 
-def add(date, kind, title, source, recurrence="", sectors="", origin="", detail="", time_kst="", impact="") -> bool:
-    """출처 없으면 저장 안 함(날씨판 규칙 그대로). 이미 있으면 빈 칸만 채움."""
+def add(date, kind, title, source, recurrence="", sectors="", origin="", detail="", time_kst="", impact="",
+        exact: bool = False) -> bool:
+    """출처 없으면 저장 안 함(날씨판 규칙 그대로). 이미 있으면 빈 칸만 채움.
+    exact=True면 제목이 똑같을 때만 같은 일정(★ 12-23 인포스탁 '○○ 추가상장(CB전환)'처럼 회사만 다른 줄이 비슷하다고 합쳐졌음)."""
     if not (date and kind and title and source):
         return False
     c = _conn()
     try:
         # ★ 12-14 대장 "월요일엔 대장 주간 캡처, 화요일부터 세이브 장전·MTN 07시 — 있는 건 스킵, 없는 건 추가":
         #   제목 글자가 달라도(예: '美 11월 PPI(생산자물가)'·'11월 PPI 상승률') 같은 날 같은 일정이면 새로 안 넣고 빈 칸(시각·분야·설명)만 채움
-        same = _find_same(c, date, title, time_kst)
+        if exact:
+            r = c.execute("SELECT rowid FROM events WHERE date=? AND title=?", (date, title)).fetchone()
+            same = r[0] if r else None
+        else:
+            same = _find_same(c, date, title, time_kst)
         if same:
             c.execute("UPDATE events SET time_kst=COALESCE(NULLIF(time_kst,''),?), recurrence=COALESCE(NULLIF(recurrence,''),?), "
                       "sectors=COALESCE(NULLIF(sectors,''),?), detail=COALESCE(NULLIF(detail,''),?), impact=COALESCE(NULLIF(impact,''),?) "
