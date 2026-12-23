@@ -97,5 +97,19 @@ class Known1222(unittest.TestCase):                   # ★ 12-22 대장 확인
             self.assertEqual(N.KNOWN[a], b)
 
 
+
+
+class SoundVariants(unittest.TestCase):
+    """★ 12-24 대장 "비슷하게 받아쓰니 비슷한 이름을" — 영문·숫자를 소리로 읽어 후보 찾기."""
+    def test_variants(self):
+        import name_fix as N
+        self.assertIn("지투파워", N.sound_variants("G2파워"))
+        self.assertIn("제이에스링크", N.sound_variants("JS링크"))
+        self.assertIn("삼미금속", N.sound_variants("3미금속"))
+        names = ["지투파워", "제이에스링크", "와이제이링크", "삼미금속"]
+        self.assertEqual(N.candidates("G2파워", names)[0], (0, "지투파워"))
+        self.assertEqual(N.candidates("JS링크", names)[0], (0, "제이에스링크"))
+
+
 if __name__ == "__main__":
     unittest.main()

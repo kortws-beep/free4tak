@@ -94,17 +94,59 @@ def is_real(name: str, names: list) -> bool:
     return any(n == x.replace(" ", "") for x in names)
 
 
+_LETTER = {"A": "에이", "B": "비", "C": "씨", "D": "디", "E": "이", "F": "에프", "G": "지", "H": "에이치", "I": "아이", "J": "제이",
+           "K": "케이", "L": "엘", "M": "엠", "N": "엔", "O": "오", "P": "피", "Q": "큐", "R": "알", "S": "에스", "T": "티", "U": "유",
+           "V": "브이", "W": "더블유", "X": "엑스", "Y": "와이", "Z": "지"}
+_DIGIT = {"0": ("영", "제로"), "1": ("일", "원"), "2": ("이", "투"), "3": ("삼", "쓰리"), "4": ("사", "포"), "5": ("오", "파이브"),
+          "6": ("육", "식스"), "7": ("칠", "세븐"), "8": ("팔", "에잇"), "9": ("구", "나인")}
+
+
+def sound_variants(name: str) -> list:
+    """★ 12-24 대장 "비슷하게 받아쓰니 비슷한 이름을 찾아봐야" — 영문·숫자를 소리로 읽은 변형들(G2파워 → 지투파워·지이파워,
+    JS링크 → 제이에스링크, 3미금속 → 삼미금속). 원래 이름도 포함."""
+    outs = [""]
+    for ch in name.replace(" ", ""):
+        u = ch.upper()
+        if u in _LETTER:
+            outs = [o + _LETTER[u] for o in outs]
+        elif ch in _DIGIT:
+            outs = [o + v for o in outs for v in _DIGIT[ch]]
+        else:
+            outs = [o + ch for o in outs]
+        outs = outs[:16]
+    return list(dict.fromkeys([name.replace(" ", "")] + outs))
+
+
 def candidates(name: str, names: list, k: int = 5) -> list:
-    """소리 비슷한 실제 종목 [(거리, 이름)] — 짧은 이름(2글자)은 1글자 길이 차까지만."""
-    jw, n = jamo(name), len(name.replace(" ", ""))
+    """소리 비슷한 실제 종목 [(거리, 이름)] — 짧은 이름(2글자)은 1글자 길이 차까지만. ★ 12-24 영문·숫자 소리 변형까지."""
+    best = {}
+    for v in sound_variants(name):
+        jw, n = jamo(v), len(v)
+        for x in names:
+            if abs(len(x) - n) > 1:
+                continue
+            d = lev(jw, jamo(x))
+            if d <= MAX_DIST and d < best.get(x, 99):
+                best[x] = d
+    return sorted((d, x) for x, d in best.items())[:k]
+
+
+def todays_new_listings(day: str = None) -> list:
+    """★ 12-24 그날 신규 상장(이벤트 달력) — 마스터에 아직 없어 '확인 필요'가 되던 것(제논) 후보에 넣기."""
+    import datetime as _dt
+    day = day or _dt.date.today().isoformat()
+    try:
+        c = sqlite3.connect(f"file:{os.path.join(_BASE, 'intelligence', 'money_weather.db')}?mode=ro", uri=True, timeout=5)
+        rows = [r[0] for r in c.execute("SELECT title FROM events WHERE date=? AND kind LIKE 'IPO%'", (day,))]
+        c.close()
+    except Exception:
+        return []
     out = []
-    for x in names:
-        if abs(len(x) - n) > 1:
-            continue
-        d = lev(jw, jamo(x))
-        if d <= MAX_DIST:
-            out.append((d, x))
-    return sorted(out)[:k]
+    for t in rows:
+        m = re.match(r"(?:신규상장주\s*)?([가-힣A-Za-z0-9]+)\s*(?:신규\s*상장|상장|IPO|데뷔)", t)
+        if m and m.group(1) not in ("신규", "신규상장주", "예정", "댄스팀"):
+            out.append(m.group(1))
+    return list(dict.fromkeys(out))
 
 
 def themes_of(name: str, db: str = THEME_DB) -> str:
@@ -202,7 +244,7 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
             if al:
                 todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [(al, themes_of(al))]})
                 continue
-            cs = candidates(nm, names)
+            cs = candidates(nm, names + [x for x in todays_new_listings() if x not in names])
             todo.append({"name": nm, "ctx": it.get("ctx", ""), "cands": [(n, themes_of(n)) for _, n in cs]})
         if not todo:
             return text, []
@@ -210,15 +252,20 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
         changes = []
         for t in todo:
             new = t.get("known") or pick.get(t["name"], "")
-            if new and not is_real(new, names):     # 하이쿠가 후보 밖 이름을 지어내면 안 씀
-                new = ""
+            if new and not is_real(new, names) and new not in KEEP_REAL and new not in todays_new_listings():
+                new = ""                             # 하이쿠가 후보 밖 이름을 지어내면 안 씀
             if new:
                 text = _replace(text, t["name"], new)
             elif "(확인 필요)" not in text.split(t["name"], 1)[-1][:8]:
                 text = text.replace(t["name"], f"{t['name']}(확인 필요)", 1)
             changes.append((t["name"], new))
+            # ★ 12-24 대장이 고르기 쉽게: 모르면 후보 3개, 고쳤는데 비슷한 실제 종목이 또 있으면 '비슷:'(JS링크 → 제이에스링크/와이제이링크)
+            others = [n for n, _th in t["cands"] if n != new][:3]
+            t["note"] = (f"(후보: {'·'.join(others)})" if not new and others else
+                         (f"(비슷: {'·'.join(others[:2])})" if new and not t.get("known") and others else ""))
         if changes:
-            text += "\n🔧 종목명 보정(받아쓰기→실제): " + " · ".join(f"{a}→{b or '?'}" for a, b in changes)
+            notes = {t["name"]: t.get("note", "") for t in todo}
+            text += "\n🔧 종목명 보정(받아쓰기→실제): " + " · ".join(f"{a}→{b or '?'}{notes.get(a, '')}" for a, b in changes)
         return text, changes
     except Exception as e:
         print(f"⚠️ [종목명 보정] 실패 — 원문 그대로: {e}")
