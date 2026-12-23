@@ -56,12 +56,38 @@ def load_picks(since: str) -> list:
         if code in inv:
             rows.append({"date": day, "name": inv[code][0], "code": code, "mkt": inv[code][1],
                          "expert": fx(ex), "ch": ch, "src": "화면카드"})
+    canon = canonical_names(rows)
+    for r in rows:
+        r["raw_expert"] = r["expert"]
+        r["expert"] = canon.get((r["expert"], r["ch"]), r["expert"])
     seen, out = set(), []
     for r in rows:
         k = (r["date"], r["expert"], r["code"])
         if k not in seen:
             seen.add(k)
             out.append(r)
+    return out
+
+
+def canonical_names(rows: list) -> dict:
+    """★ 12-23 패널 명단(방송 홈피에 없음, 대장 확인) — 화면 카드 이름(자막 그대로 = 정확)을 기준으로, 같은 채널에서
+    자모 한 글자만 다른 이름(받아쓰기 갈림: 백인연→백인엽·강시원→강시완·김도영→김도형)을 합침. 두 글자 이상 차이는 안 합침(대장 확인).
+    → {(이름, 채널): 기준 이름}"""
+    try:
+        sys.path.insert(0, os.path.join(BASE, "intelligence"))
+        import name_fix as N
+    except Exception:
+        return {}
+    cnt = collections.Counter((r["expert"], r["ch"]) for r in rows if r["src"] == "화면카드")
+    base = {k for k, v in cnt.items() if v >= 2}
+    out = {}
+    for (n, ch) in {(r["expert"], r["ch"]) for r in rows}:
+        if (n, ch) in base and not any(
+                N.lev(N.jamo(n), N.jamo(b)) == 1 and cnt[(b, c)] > cnt[(n, ch)] for (b, c) in base if c == ch and b != n):
+            continue
+        cands = [(cnt[(b, c)], b) for (b, c) in base if c == ch and b != n and N.lev(N.jamo(n), N.jamo(b)) == 1]
+        if cands:
+            out[(n, ch)] = max(cands)[1]
     return out
 
 
@@ -136,7 +162,7 @@ def main(min_n: int = 5, since: str = "2026-10-01"):
         if v:
             print(line(f"채널 전체 {ch}", v))
     print("\n※ 표본이 아직 작음(전문가 이름이 붙은 장부는 11-30~, 화면 카드는 12-07~) — 순위는 참고, 1~2달 쌓인 뒤 다시."
-          " 이름 받아쓰기가 갈린 사람(예: 강시원/강시완, 김도영/김도형)은 대장 확인 뒤 youtube_count.EXPERT_FIX로 합침.")
+          " 이름은 화면 카드(자막) 기준으로 자모 한 글자 차이만 자동으로 합침(백인연→백인엽 등) — 두 글자 이상(김두영↔김도형 등)은 대장 확인 뒤.")
 
 
 if __name__ == "__main__":
