@@ -411,7 +411,11 @@ def main():
     print(f"📝 전문가 전략 전사 {len(etext)}자", flush=True)
     if len(etext) >= 300:
         _save_text(today, "_전문가", etext)
+        import importlib
         import name_fix
+        # ★ 12-24 대장 "G2파워 좀 전에 고쳤잖아" — 이 프로그램은 06:00에 켜져 07:4x 아침 정리 때 보정표를 한 번 읽고 08:1x까지
+        #   그대로 들고 있어서, 그 사이(07:58) 고친 보정이 전문가 전략엔 안 들어갔음 → 전문가 전략 직전에 보정표 다시 읽기
+        importlib.reload(name_fix)
         _notify(f"🎙️ [MTN 오늘 전문가 전략 {today[5:]}]\n{name_fix.fix(_ask(expert_prompt(etext, today)))[0]}")
 
 
