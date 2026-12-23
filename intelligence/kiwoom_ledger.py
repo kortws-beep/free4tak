@@ -64,9 +64,31 @@ def fetch(day: str, post) -> dict:
     return {"total": total, "rows": rows}
 
 
+COLS = ("date", "name", "credit", "buy_avg", "buy_qty", "buy_amt", "sell_avg", "sell_qty", "sell_amt", "fee_tax", "pnl",
+        "pnl_rate", "source", "note", "created_at", "seq")
+
+
+def ensure_schema(c):
+    """★ 12-23 같은 날 같은 종목 두 줄(키움이 따로 주는 매매 묶음 — 12-22 서연이화 +247,458·-45,915, 더즌 +173,484·-39,638)이
+    PRIMARY KEY(date, name)라 뒤 줄이 앞 줄을 덮어 한 줄만 남았음 → seq(그날 같은 종목 몇 번째 줄) 칸을 더해 (date, name, seq)로.
+    옛 줄은 seq 0. 한 번만 바꿈."""
+    cols = [r[1] for r in c.execute("PRAGMA table_info(kiwoom_daily)")]
+    if not cols or "seq" in cols:
+        return
+    c.execute("ALTER TABLE kiwoom_daily RENAME TO kiwoom_daily_old")
+    c.execute("""CREATE TABLE kiwoom_daily (date TEXT, name TEXT, credit INTEGER, buy_avg REAL, buy_qty INTEGER, buy_amt INTEGER,
+                 sell_avg REAL, sell_qty INTEGER, sell_amt INTEGER, fee_tax INTEGER, pnl INTEGER, pnl_rate REAL, source TEXT, note TEXT,
+                 created_at TEXT, seq INTEGER DEFAULT 0, PRIMARY KEY(date, name, seq))""")
+    c.execute(f"INSERT INTO kiwoom_daily ({', '.join(COLS[:-1])}, seq) SELECT {', '.join(COLS[:-1])}, 0 FROM kiwoom_daily_old")
+    c.execute("DROP TABLE kiwoom_daily_old")
+    c.commit()
+
+
 def save(day: str, got: dict, db: str = None, final: bool = False) -> dict:
-    """daily_total·kiwoom_daily에 넣음 — 대장이 손으로 적은 메모(note)는 남김. → {'pnl', 'changed', 'prev'}"""
+    """daily_total·kiwoom_daily에 넣음 — 대장이 손으로 적은 메모(note)는 남김. → {'pnl', 'changed', 'prev'}
+    ★ 12-23 그날 키움이 준 종목 줄은 통째로 바꿔 넣음(같은 종목 여러 줄 = seq 0,1,…) — 키움에 없는 손 입력 줄은 그대로."""
     c = sqlite3.connect(db or DB, timeout=10)
+    ensure_schema(c)
     now = datetime.datetime.now().isoformat(timespec="seconds")
     out = {"pnl": None, "changed": False, "prev": None}
     try:
@@ -81,11 +103,18 @@ def save(day: str, got: dict, db: str = None, final: bool = False) -> dict:
                 note = note.split(SOURCE)[0] + tag
             c.execute("INSERT OR REPLACE INTO daily_total VALUES (?,?,?,?,?)", (day, "키움", t["pnl"], note, now))
             out.update(pnl=t["pnl"], prev=old[0] if old else None, changed=(not old or old[0] != t["pnl"]))
-        for r in got.get("rows") or []:
-            old = c.execute("SELECT note FROM kiwoom_daily WHERE date=? AND name=?", (day, r["name"])).fetchone()
-            c.execute("INSERT OR REPLACE INTO kiwoom_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                      (day, r["name"], r["credit"], r["buy_avg"], r["buy_qty"], r["buy_amt"], r["sell_avg"], r["sell_qty"], r["sell_amt"],
-                       r["fee_tax"], r["pnl"], r["pnl_rate"], SOURCE, (old[0] if old and old[0] else ""), now))
+        rows = got.get("rows") or []
+        if rows:
+            notes = {(n, q): t for n, q, t in c.execute("SELECT name, seq, note FROM kiwoom_daily WHERE date=? AND note!=''", (day,))}
+            names = {r["name"] for r in rows}
+            c.executemany("DELETE FROM kiwoom_daily WHERE date=? AND name=?", [(day, n) for n in names])
+            seqs = {}
+            for r in rows:
+                q = seqs.get(r["name"], 0)
+                seqs[r["name"]] = q + 1
+                c.execute(f"INSERT INTO kiwoom_daily ({', '.join(COLS)}) VALUES ({', '.join('?' * len(COLS))})",
+                          (day, r["name"], r["credit"], r["buy_avg"], r["buy_qty"], r["buy_amt"], r["sell_avg"], r["sell_qty"],
+                           r["sell_amt"], r["fee_tax"], r["pnl"], r["pnl_rate"], SOURCE, notes.get((r["name"], q), ""), now, q))
         c.commit()
     finally:
         c.close()

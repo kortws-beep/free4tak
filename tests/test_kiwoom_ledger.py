@@ -59,6 +59,22 @@ class T(unittest.TestCase):
         r2 = L.run("2026-12-17", post=self.post, db=self.db, final=True)        # 20시 다시 — 같은 숫자면 안 바뀜
         self.assertFalse(r2["changed"])
 
+    def test_same_stock_two_rows_kept(self):
+        """★ 12-23 같은 날 같은 종목 두 줄(서연이화 +247,458 / -45,915)이 한 줄로 덮이던 것 — 둘 다 남고, 다시 저장해도 안 불어남."""
+        t170 = {"tdy_trde_diary": [
+            {"stk_nm": "*서연이화", "sel_avg_pric": "11500", "sell_qty": "300", "pl_amt": "247458", "prft_rt": "+7.75", "cmsn_alm_tax": "0",
+             "buy_qty": "0", "buy_amt": "0", "sell_amt": "3450000", "buy_avg_pric": "0", "stk_cd": "200880"},
+            {"stk_nm": "*서연이화", "sel_avg_pric": "11000", "sell_qty": "300", "pl_amt": "-45915", "prft_rt": "-1.38", "cmsn_alm_tax": "8090",
+             "buy_qty": "600", "buy_amt": "6675650", "sell_amt": "3300000", "buy_avg_pric": "11126", "stk_cd": "200880"}]}
+        post = lambda aid, body: T74 if aid == "ka10074" else t170          # noqa: E731
+        L.run("2026-12-17", post=post, db=self.db)
+        L.run("2026-12-17", post=post, db=self.db, final=True)
+        c = sqlite3.connect(self.db)
+        self.assertEqual(c.execute("SELECT seq, pnl FROM kiwoom_daily WHERE name='서연이화' ORDER BY seq").fetchall(),
+                         [(0, 247458), (1, -45915)])
+        self.assertEqual(c.execute("SELECT pnl FROM kiwoom_daily WHERE name='엠케이전자'").fetchone()[0], 198999)  # 키움에 없는 손 입력 줄은 그대로
+        self.assertEqual(c.execute("SELECT note FROM kiwoom_daily WHERE name='엠케이전자'").fetchone()[0], "eval_picks 1호")
+
     def test_repay(self):
         self.assertEqual(L.repay(615014), (205000, 308000))
         self.assertEqual(L.repay(-5000), (0, 0))
