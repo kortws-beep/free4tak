@@ -45,6 +45,8 @@ def positions(since: str, db: str = TRADES) -> list:
                 for p in out:
                     if (p["code"], p["bt"][:16]) == k:
                         p["qty"] += int(qty or 0)
+                        # ★ 아라 #27: 부분 익절 뒤 수동 매도한 포지션도 '수동'으로(첫 줄만 봐서 빠졌음)
+                        p["manual"] = p["manual"] or "수동" in (rs or "") or "리나" in (rs or "") or "즉시매도" in (rs or "")
             continue
         seen.add(k)
         out.append({"code": code, "name": name, "price": float(bp), "bt": bt.replace("T", " "), "qty": int(qty or 0),
@@ -211,8 +213,9 @@ COMBOS = [("FULL", "E0"), ("FULL", "E2"), ("FULL", "E2c"), ("FULL", "E1"), ("FUL
 LABEL = {"FULL": "한 번에", "DJ": "⭐대장 나눠사기", "CUT5": "아라 B3 과열+5% 패스", "CUT4": "과열+4% 패스", "E0": "현행", "E2": "아라 E2", "E2c": "아라 E2(종가 본전)", "E1": "아라 E1", "D": "⭐대장 익절"}
 
 
-def risk_weight(p: dict, R: float = 0.05) -> float:
-    """★ 아라 E1 '위험 예산' — 비중 = R ÷ max(5.5%, 2×ATR%), 0.45~1.25배(ATR 모르면 1배). R=5%면 ATR 2.5% 종목이 1배."""
+def risk_weight(p: dict, R: float = 0.08) -> float:
+    """★ 아라 E1 '위험 예산' — 비중 = R ÷ max(5.5%, 2×ATR%), 0.45~1.25배(ATR 모르면 1배). R=8%면 ATR 4% 종목이 1배.
+    ★ 12-23 아라 #27: 처음 R=5%라 최대 0.91배(=0.05÷0.055)에 묶여 '1배'가 안 나왔음 → 아라와 같은 8%로."""
     a = p.get("atr_pct") or 0
     if a <= 0:
         return 1.0
