@@ -69,6 +69,21 @@ def load_picks(since: str) -> list:
     return out
 
 
+# ★ 12-23 대장이 찾아 준 매경 고정 패널(MBN골드·매경 기사·방송) — 이름은 이걸 정답으로(두 글자 차이까지 합침) + 코너 묶음
+PANEL = {
+    "매경": {"실전·수급·테마": ["조기준", "박병주", "최원범", "노광민", "이가람"],
+             "종목 상담": ["성하준", "강시완", "김용환", "이효근", "백인엽", "최창림", "조선일", "한규수", "김흥태"]},
+    "MTN": {},
+}
+
+
+def panel_group(name: str, ch: str) -> str:
+    for g, names in PANEL.get(ch, {}).items():
+        if name in names:
+            return g
+    return ""
+
+
 def canonical_names(rows: list) -> dict:
     """★ 12-23 패널 명단(방송 홈피에 없음, 대장 확인) — 화면 카드 이름(자막 그대로 = 정확)을 기준으로, 같은 채널에서
     자모 한 글자만 다른 이름(받아쓰기 갈림: 백인연→백인엽·강시원→강시완·김도영→김도형)을 합침. 두 글자 이상 차이는 안 합침(대장 확인).
@@ -81,7 +96,16 @@ def canonical_names(rows: list) -> dict:
     cnt = collections.Counter((r["expert"], r["ch"]) for r in rows if r["src"] == "화면카드")
     base = {k for k, v in cnt.items() if v >= 2}
     out = {}
+    roster = {(n, ch) for ch, gs in PANEL.items() for ns in gs.values() for n in ns}
+    for (n, ch) in {(r["expert"], r["ch"]) for r in rows}:       # 공식 명단이 먼저(두 글자 차이까지)
+        if (n, ch) in roster:
+            continue
+        near = sorted((N.lev(N.jamo(n), N.jamo(b)), b) for (b, c) in roster if c == ch)
+        if near and near[0][0] <= 2 and (len(near) < 2 or near[1][0] > near[0][0]):
+            out[(n, ch)] = near[0][1]
     for (n, ch) in {(r["expert"], r["ch"]) for r in rows}:
+        if (n, ch) in out or (n, ch) in roster:
+            continue
         if (n, ch) in base and not any(
                 N.lev(N.jamo(n), N.jamo(b)) == 1 and cnt[(b, c)] > cnt[(n, ch)] for (b, c) in base if c == ch and b != n):
             continue
@@ -153,10 +177,15 @@ def main(min_n: int = 5, since: str = "2026-10-01"):
     big = sorted([(k, v) for k, v in per.items() if len(v) >= min_n],
                  key=lambda kv: -sum(r["x5"] or 0 for r in kv[1]) / len(kv[1]))
     for (ex, ch), v in big:
-        print(line(f"{ex}({ch})", v))
+        g = panel_group(ex, ch)
+        print(line(f"{ex}({ch}{' · ' + g if g else ''})", v))
     small = [r for k, v in per.items() if len(v) < min_n for r in v]
     if small:
         print(line(f"그 밖 {sum(1 for v in per.values() if len(v) < min_n)}명({min_n}건 미만 묶음)", small))
+    for g in ("실전·수급·테마", "종목 상담"):
+        v = [r for r in allr if panel_group(r["expert"], r["ch"]) == g]
+        if v:
+            print(line(f"매경 {g} 패널 묶음", v))
     for ch in ("매경", "MTN"):
         v = [r for r in allr if r["ch"] == ch]
         if v:
