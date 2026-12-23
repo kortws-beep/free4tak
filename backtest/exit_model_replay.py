@@ -84,7 +84,7 @@ class Path:
         for day, o, h, lo, c in rows:
             if day < d0:
                 continue
-            pts = None
+            pts, i1430 = None, None
             if day in self.done[p["code"]]:
                 bars = self.m.execute("SELECT time, price, high, low FROM bars WHERE code=? AND date=? ORDER BY time",
                                       (p["code"], day)).fetchall()
@@ -93,6 +93,8 @@ class Path:
                 if bars:
                     pts = []
                     for _t, pr, hi, low in bars:
+                        if day == d0 and i1430 is None and _t >= "143000":
+                            i1430 = len(pts) + 2                # 14:30 분의 종가 점(아라 B8 오후 확인)
                         pts += [low, hi, pr]                 # 저가 먼저(손절 먼저) → 고가 → 그 분 종가
                     n_min += 1
             if pts is None:
@@ -100,7 +102,7 @@ class Path:
                 #   ★ 처음엔 늘 '저가 먼저'로 했다가 KCC 12-04(고가 403,000 → 389,000에 팔림)를 저가 371,000에 판 걸로 계산 → 고침
                 seq = [o, lo, h, c] if c >= o else [o, h, lo, c]
                 pts = seq[1:] if day == d0 else seq          # 산 날(분봉 없음)은 시가 빼고
-            out.append((day, [x for x in pts if x and x > 0], c))
+            out.append((day, [x for x in pts if x and x > 0], c, i1430, o))
             if len(out) >= max_days:
                 break
         return hist, out, n_min
@@ -114,12 +116,15 @@ def simulate(p: dict, hist: list, days: list, entry: str = "FULL", exit_: str = 
     """한 포지션 → {"ret": 예산 대비 수익률(비용 뺌), "end": 끝난 이유, "open": 자료 끝까지 보유, "used": 실제 쓴 비중}.
     선을 넘으면 그 선 가격에 체결(바로 앞 점이 선 위였을 때) — 시가 갭으로 건너뛰었으면 그 점 가격에."""
     P0 = p["price"]
-    if entry in ("CUT5", "CUT4"):                 # ★ 아라 B3: 사려는 값이 전일 종가 대비 +5%(+4%) 이상이면 그날 안 삼(현금)
+    if entry in ("CUT5", "CUT4", "B8", "B8c5"):     # ★ 아라 B3: 사려는 값이 전일 종가 대비 +5%(+4%) 이상이면 그날 안 삼(현금)
         prevc = hist[-1] if hist else 0
-        if prevc and P0 >= prevc * (1.05 if entry == "CUT5" else 1.04):
+        if prevc and P0 >= prevc * (1.04 if entry in ("CUT4", "B8") else 1.05):
             return {"ret": 0.0, "end": "과열 패스", "open": False, "used": 0.0, "skip": True}
-        entry = "FULL"
-    plan = [(0.0, 1.0)] if entry == "FULL" else [(0.0, 0.5), (-0.02, 0.3), (-0.03, 0.2)]
+        entry = "FULL" if entry.startswith("CUT") else "B8"
+    if entry == "B8":                               # ★ 아라 B8: 50% 먼저 → 14:30 시가 위 & 1차 값 ±1.5% 안이면 나머지 50%
+        plan = [(0.0, 0.5)]
+    else:
+        plan = [(0.0, 1.0)] if entry == "FULL" else [(0.0, 0.5), (-0.02, 0.3), (-0.03, 0.2)]
     st = {"sh": 0.0, "cost": 0.0, "cash": 0.0, "bought": 0.0, "end": ""}     # sh=남은 주식(P0원=1주 단위)
     filled = set()
     stage, peak, prev = 0, P0, P0
@@ -143,8 +148,12 @@ def simulate(p: dict, hist: list, days: list, entry: str = "FULL", exit_: str = 
 
     buy(0)
     done = False
-    for day, pts, close in days:
-        for px in pts:
+    for di, (day, pts, close, i1430, day_open) in enumerate(days):
+        for pi, px in enumerate(pts):
+            if entry == "B8" and di == 0 and pi == i1430 and stage == 0 and len(plan) == 1:
+                if px > (day_open or 0) and P0 * 0.985 <= px <= P0 * 1.015:
+                    plan.append((px / P0 - 1, 0.5))
+                    buy(1)
             if stage == 0:
                 for i, (lvl, _w) in enumerate(plan):      # 나눠 사기(30% 익절 전에만)
                     if i not in filled and px <= P0 * (1 + lvl):
@@ -209,8 +218,9 @@ def stats(rs: list) -> dict:
 
 COMBOS = [("FULL", "E0"), ("FULL", "E2"), ("FULL", "E2c"), ("FULL", "E1"), ("FULL", "D"),
           ("DJ", "E0"), ("DJ", "E2"), ("DJ", "E2c"), ("DJ", "E1"),
-          ("CUT5", "E0"), ("CUT5", "E2"), ("CUT5", "E1"), ("CUT4", "E0"), ("CUT4", "E1")]
-LABEL = {"FULL": "한 번에", "DJ": "⭐대장 나눠사기", "CUT5": "아라 B3 과열+5% 패스", "CUT4": "과열+4% 패스", "E0": "현행", "E2": "아라 E2", "E2c": "아라 E2(종가 본전)", "E1": "아라 E1", "D": "⭐대장 익절"}
+          ("CUT5", "E0"), ("CUT5", "E2"), ("CUT5", "E1"), ("CUT4", "E0"), ("CUT4", "E1"),
+          ("B8", "E0"), ("B8", "E1"), ("B8c5", "E0"), ("B8c5", "E1")]
+LABEL = {"FULL": "한 번에", "DJ": "⭐대장 나눠사기", "CUT5": "아라 B3 과열+5% 패스", "CUT4": "과열+4% 패스", "B8": "아라 B8(+4% 패스·50%→14:30 50%)", "B8c5": "B8(+5% 패스)", "E0": "현행", "E2": "아라 E2", "E2c": "아라 E2(종가 본전)", "E1": "아라 E1", "D": "⭐대장 익절"}
 
 
 def risk_weight(p: dict, R: float = 0.08) -> float:
