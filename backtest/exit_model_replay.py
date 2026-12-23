@@ -112,6 +112,11 @@ def simulate(p: dict, hist: list, days: list, entry: str = "FULL", exit_: str = 
     """한 포지션 → {"ret": 예산 대비 수익률(비용 뺌), "end": 끝난 이유, "open": 자료 끝까지 보유, "used": 실제 쓴 비중}.
     선을 넘으면 그 선 가격에 체결(바로 앞 점이 선 위였을 때) — 시가 갭으로 건너뛰었으면 그 점 가격에."""
     P0 = p["price"]
+    if entry in ("CUT5", "CUT4"):                 # ★ 아라 B3: 사려는 값이 전일 종가 대비 +5%(+4%) 이상이면 그날 안 삼(현금)
+        prevc = hist[-1] if hist else 0
+        if prevc and P0 >= prevc * (1.05 if entry == "CUT5" else 1.04):
+            return {"ret": 0.0, "end": "과열 패스", "open": False, "used": 0.0, "skip": True}
+        entry = "FULL"
     plan = [(0.0, 1.0)] if entry == "FULL" else [(0.0, 0.5), (-0.02, 0.3), (-0.03, 0.2)]
     st = {"sh": 0.0, "cost": 0.0, "cash": 0.0, "bought": 0.0, "end": ""}     # sh=남은 주식(P0원=1주 단위)
     filled = set()
@@ -201,8 +206,9 @@ def stats(rs: list) -> dict:
 
 
 COMBOS = [("FULL", "E0"), ("FULL", "E2"), ("FULL", "E2c"), ("FULL", "E1"), ("FULL", "D"),
-          ("DJ", "E0"), ("DJ", "E2"), ("DJ", "E2c"), ("DJ", "E1")]
-LABEL = {"FULL": "한 번에", "DJ": "⭐대장 나눠사기", "E0": "현행", "E2": "아라 E2", "E2c": "아라 E2(종가 본전)", "E1": "아라 E1", "D": "⭐대장 익절"}
+          ("DJ", "E0"), ("DJ", "E2"), ("DJ", "E2c"), ("DJ", "E1"),
+          ("CUT5", "E0"), ("CUT5", "E2"), ("CUT5", "E1"), ("CUT4", "E0"), ("CUT4", "E1")]
+LABEL = {"FULL": "한 번에", "DJ": "⭐대장 나눠사기", "CUT5": "아라 B3 과열+5% 패스", "CUT4": "과열+4% 패스", "E0": "현행", "E2": "아라 E2", "E2c": "아라 E2(종가 본전)", "E1": "아라 E1", "D": "⭐대장 익절"}
 
 
 def risk_weight(p: dict, R: float = 0.05) -> float:
@@ -239,10 +245,13 @@ def main(since: str = "2026-05-01", detail: bool = False):
         print("| 매수 × 매도 | 건수 | 승률 | 평균 | 평균 이익 / 손실 | 손실1번=이익 | PF | 최악 | 합계(%p) | 합계(원, 실제 금액 기준) |\n"
               "|---|---|---|---|---|---|---|---|---|---|")
         for k in COMBOS:
-            xs = [(s["ret"], amt) for p, s, amt in res[k] if flt(p)]
+            xs = [(s["ret"], amt) for p, s, amt in res[k] if flt(p) and not s.get("skip")]
+            nskip = sum(1 for p, s, amt in res[k] if flt(p) and s.get("skip"))
             if not xs:
                 continue
             st = stats([r for r, _ in xs])
+            if nskip:
+                st["n"] = f"{st['n']}(+패스 {nskip})"
             won = sum(r * a for r, a in xs)
             print(f"| {LABEL[k[0]]} × {LABEL[k[1]]} | {st['n']} | {st['win']:.0f}% | {st['avg']:+.2f}% | "
                   f"{st['aw']:+.1f}% / {st['al']:+.1f}% | {st['ratio']:.1f}번 | {st['pf']:.2f} | {st['worst']:+.1f}% | "
