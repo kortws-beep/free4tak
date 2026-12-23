@@ -1,0 +1,146 @@
+"""
+expert_hit_rate.py — 방송 전문가별 추천 적중률 (2026-12-23, 대장 "양 방송(토마토 빼고) 패널이 거의 고정 — 전문가별 적중률을 분리하면 선명")
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+매경TV·MTN 전문가 추천(① 유튜브 받아쓰기 장부 youtube_picks — 전문가 이름 있는 줄, ② 방송 화면 카드 mk_cards '추천')을
+전문가별로 모아 "추천한 날 종가에 샀다면 5·10거래일 뒤 어땠나"를 셈. 같은 날·같은 전문가·같은 종목은 한 번만.
+  · 수익: 추천일(휴장이면 다음 거래일) 종가 → 5·10거래일 뒤 종가 · 시장 대비 = 같은 기간 코스피(코스닥 종목은 코스닥) 빼기
+  · 적중 = 5일 수익 > 0 · 시장 이김 = 5일 초과수익 > 0
+  · 토마토 빼고(대장) · 이름 받아쓰기 보정은 core/youtube_count.fix_expert
+읽기 전용 · AI 0 · 매매와 무관. 표본이 적은 전문가(기본 5건 미만)는 따로 묶음.
+실행: venv/bin/python3 scripts/expert_hit_rate.py [--min 5] [--since 2026-11-01]
+"""
+import collections
+import os
+import sqlite3
+import sys
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(BASE, "core"))
+PICKS = os.path.join(BASE, "intelligence", "youtube_picks.db")
+CARDS = os.path.join(BASE, "intelligence", "mk_cards.db")
+DAILY = os.path.join(BASE, "lina_bot", "kr_theme_finance.db")
+IDX = os.path.join(BASE, "lina_bot", "three_month_leader_log.db")
+
+
+def _ro(p):
+    return sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+
+
+def _name_fix():
+    try:
+        import youtube_count
+        return lambda n: youtube_count.fix_expert((n or "").strip()).replace(" ", "")
+    except Exception:
+        return lambda n: (n or "").strip().replace(" ", "")
+
+
+def load_picks(since: str) -> list:
+    fx = _name_fix()
+    d = _ro(DAILY)
+    master = {}
+    for code, name, mkt in d.execute("SELECT code, name, market FROM kr_stock_master"):
+        master[name] = (code, mkt)
+    rows = []
+    for t in ("youtube_picks_archive", "youtube_picks"):
+        for day, nm, ch, ex in _ro(PICKS).execute(
+                f"SELECT pick_date, stock_name, channel, expert FROM {t} WHERE pick_date>=? AND channel NOT LIKE '%토마토%' "
+                "AND expert IS NOT NULL AND expert!=''", (since,)):
+            if nm in master:
+                rows.append({"date": day, "name": nm, "code": master[nm][0], "mkt": master[nm][1],
+                             "expert": fx(ex), "ch": "매경" if "매일" in ch else "MTN", "src": "받아쓰기"})
+    inv = {v[0]: (k, v[1]) for k, v in master.items()}
+    for day, ch, stock, code, ex in _ro(CARDS).execute(
+            "SELECT date, channel, stock, code, expert FROM cards WHERE kind='추천' AND date>=? AND expert IS NOT NULL "
+            "AND expert!=''", (since,)):
+        if code in inv:
+            rows.append({"date": day, "name": inv[code][0], "code": code, "mkt": inv[code][1],
+                         "expert": fx(ex), "ch": ch, "src": "화면카드"})
+    seen, out = set(), []
+    for r in rows:
+        k = (r["date"], r["expert"], r["code"])
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
+class Prices:
+    def __init__(self):
+        self.d = _ro(DAILY)
+        self.cache = {}
+        self.idx = collections.defaultdict(dict)
+        try:
+            for day, idx, close in _ro(IDX).execute("SELECT date, idx, close FROM market_index"):
+                self.idx[idx][day] = close
+        except Exception:
+            pass
+
+    def series(self, name):
+        if name not in self.cache:
+            self.cache[name] = self.d.execute("SELECT date, close_price FROM kr_stock_daily_data WHERE stock_name=? "
+                                              "AND close_price>0 ORDER BY date", (name,)).fetchall()
+        return self.cache[name]
+
+    def fwd(self, name, day, n):
+        s = self.series(name)
+        i = next((k for k, (d, _c) in enumerate(s) if d >= day), None)
+        if i is None or i + n >= len(s):
+            return None
+        return s[i][0], s[i + n][0], s[i + n][1] / s[i][1] - 1
+
+    def idx_ret(self, mkt, d0, d1):
+        key = "KOSDAQ" if "KOSDAQ" in (mkt or "").upper() or "코스닥" in (mkt or "") else "KOSPI"
+        a, b = self.idx[key].get(d0), self.idx[key].get(d1)
+        return (b / a - 1) if a and b else None
+
+
+def main(min_n: int = 5, since: str = "2026-10-01"):
+    rows = load_picks(since)
+    px = Prices()
+    per = collections.defaultdict(list)
+    for r in rows:
+        f5, f10 = px.fwd(r["name"], r["date"], 5), px.fwd(r["name"], r["date"], 10)
+        if not f5:
+            continue
+        ex5 = px.idx_ret(r["mkt"], f5[0], f5[1])
+        r.update(r5=f5[2], x5=(f5[2] - ex5) if ex5 is not None else None, r10=f10[2] if f10 else None)
+        per[(r["expert"], r["ch"])].append(r)
+    allr = [r for v in per.values() for r in v]
+    print(f"# 방송 전문가별 추천 적중률 (매경·MTN, 토마토 뺌 · {since}~ · 5거래일 지난 추천 {len(allr)}건 / 전문가 {len(per)}명)\n")
+    print("추천일 종가에 샀다면 → 5거래일 뒤(적중 = 플러스) · 시장 대비(같은 기간 코스피/코스닥 빼기) · 10거래일은 지난 것만\n")
+
+    def line(label, v):
+        n = len(v)
+        hit = sum(1 for r in v if r["r5"] > 0) / n * 100
+        xs = [r["x5"] for r in v if r["x5"] is not None]
+        beat = sum(1 for x in xs if x > 0) / len(xs) * 100 if xs else 0
+        r10 = [r["r10"] for r in v if r["r10"] is not None]
+        best = max(v, key=lambda r: r["r5"])
+        return (f"| {label} | {n} | {hit:.0f}% | {sum(r['r5'] for r in v) / n * 100:+.2f}% | "
+                f"{(sum(xs) / len(xs) * 100) if xs else 0:+.2f}%p | {beat:.0f}% | "
+                f"{(sum(r10) / len(r10) * 100) if r10 else 0:+.2f}% ({len(r10)}) | {best['name']} {best['r5'] * 100:+.0f}% |")
+    head = ("| 전문가(채널) | 건수 | 5일 적중 | 5일 평균 | 시장 대비 | 시장 이김 | 10일 평균(건) | 제일 잘 맞힌 |\n"
+            "|---|---|---|---|---|---|---|---|")
+    print(head)
+    print(line("**전체**", allr))
+    big = sorted([(k, v) for k, v in per.items() if len(v) >= min_n],
+                 key=lambda kv: -sum(r["x5"] or 0 for r in kv[1]) / len(kv[1]))
+    for (ex, ch), v in big:
+        print(line(f"{ex}({ch})", v))
+    small = [r for k, v in per.items() if len(v) < min_n for r in v]
+    if small:
+        print(line(f"그 밖 {sum(1 for v in per.values() if len(v) < min_n)}명({min_n}건 미만 묶음)", small))
+    for ch in ("매경", "MTN"):
+        v = [r for r in allr if r["ch"] == ch]
+        if v:
+            print(line(f"채널 전체 {ch}", v))
+    print("\n※ 표본이 아직 작음(전문가 이름이 붙은 장부는 11-30~, 화면 카드는 12-07~) — 순위는 참고, 1~2달 쌓인 뒤 다시."
+          " 이름 받아쓰기가 갈린 사람(예: 강시원/강시완, 김도영/김도형)은 대장 확인 뒤 youtube_count.EXPERT_FIX로 합침.")
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    mn = int(a[a.index("--min") + 1]) if "--min" in a else 5
+    sc = a[a.index("--since") + 1] if "--since" in a else "2026-10-01"
+    main(mn, sc)
