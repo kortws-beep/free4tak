@@ -57,7 +57,7 @@ def main(since: str = "2026-12-01", clean: bool = False):
         print(f"| {label} | {s['n']} | {s['win']:.0f}% | {s['avg_win']:+,.0f}({s['avg_win_pct']:+.1f}%) | "
               f"{s['avg_loss']:+,.0f}({s['avg_loss_pct']:+.1f}%) | {s['ratio']:.1f}번 | {s['breakeven_win']:.0f}% | {s['total']:+,.0f} |")
         print("|  큰 손실 | " + " · ".join(f"{r['name']} {r['pnl']:+,.0f}({r['rate']:+.1f}%)" for r in s["worst"]) + " |||||||")
-    print("\n※ 키움 장부는 같은 날 같은 종목 두 번 매도면 한 줄만 남는 버그(12-23 발견) — 종목별 합은 실제와 다를 수 있음(일 합계는 정확)")
+    print("\n※ 키움 장부 같은 종목 두 줄 덮어쓰기는 12-23 고침(12-17~ 복구) — 그 전 손 입력 날은 종목 줄 합이 하루 합계와 조금 다를 수 있음")
 
 
 if __name__ == "__main__":
