@@ -355,5 +355,41 @@ class FillCheck(unittest.TestCase):
         A.handle("1", x, 10300.0, "1000", "paper", None)
         self.assertTrue(x.get("track_since"))
 
+
+class PreFillCheck(unittest.TestCase):
+    """★ 12-23 아라 #23①: 프리장 지정가 접수≠체결 — 키움은 체결 내역 확인 뒤에만 해제·차감."""
+    def setUp(self):
+        A.PRE_FILL_WAIT = 0
+    def _b(self, fills):
+        b = PreBroker()
+        b.fills_today = lambda code: fills
+        return b
+    def test_not_filled_keeps_registration(self):
+        x = dict(w(), account="daybot"); x["stage"] = 2
+        A.handle_pre("111111", x, 10800.0, "0805", "live", self._b([]))
+        r = A.handle_pre("111111", x, 10470.0, "0806", "live", self._b([]))      # 고점 -3% → 최종 매도 접수, 체결 0
+        self.assertFalse(r["deregister"]); self.assertEqual(x["qty"], 100); self.assertIn("아직 안 잡힘", r["msgs"][0])
+        self.assertIsNone(A.handle_pre("111111", x, 10400.0, "0807", "live", self._b([]))["sell_price"])   # 다시 안 냄
+    def test_filled_deregisters(self):
+        x = dict(w(), account="daybot"); x["stage"] = 2
+        A.handle_pre("111111", x, 10800.0, "0805", "live", self._b([]))
+        r = A.handle_pre("111111", x, 10470.0, "0806", "live", self._b([{"tm": "23:59:59", "side": "sell", "qty": 100}]))
+        self.assertTrue(r["deregister"])
+    def test_part_filled_keeps_rest(self):
+        x = dict(w(), account="daybot"); x["stage"] = 2
+        A.handle_pre("111111", x, 10800.0, "0805", "live", self._b([]))
+        r = A.handle_pre("111111", x, 10470.0, "0806", "live", self._b([{"tm": "235959", "side": "sell", "qty": 40}]))
+        self.assertFalse(r["deregister"]); self.assertEqual(x["qty"], 60)
+    def test_digits(self):
+        self.assertEqual(A._digits("08:07:19"), "080719"); self.assertEqual(A._digits("080719"), "080719")
+
+
+class OffhoursMargin(unittest.TestCase):
+    def test_margin(self):
+        import market_hours as M
+        self.assertTrue(M.offhours_loss_block("0830", 10000, 10030))      # +0.3% → 장외엔 안 팖(+0.5% 여유)
+        self.assertFalse(M.offhours_loss_block("0830", 10000, 10060))
+        self.assertFalse(M.offhours_loss_block("1000", 10000, 9000))      # 정규장 손절은 그대로
+
 if __name__ == "__main__":
     unittest.main()

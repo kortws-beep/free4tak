@@ -297,7 +297,7 @@ flowchart TD
     SYNC -->|"2회 연속 미보유 (등록 5분↑)<br/>단, 키움 급감 시 응답오류 의심 스킵"| AUTO_DEL["자동 등록 해제 + log"]
     SYNC -->|"수량 다름 (12-22~)"| QSYNC["sync_to_holdings: 등록 수량=잔고<br/>더 사서 평단 바뀌면 고점·단계 지우고 새 평단 +3%부터(12-23 서연이화)"]
     SYNC -->|"보유 중 & 정규장(09:00~15:20)"| AUTO["manual_autosell.handle()"]
-    SYNC -->|"보유 중 & 프리장(08:00~08:50, 12-22~)"| PRE["manual_autosell.handle_pre()<br/>NXT 가격으로 따로(pre_peak) · 평단 +1%↑만 익절(손절 X)<br/>+5% 30% → 고점 -3% · NXT 없는 종목 건너뜀<br/>K = NXT 지정가 실매도(12-23 LINA_PRE_KIWOOM=live) / D·S = NXT 지정가 -2호가<br/>09:00 pre_* 지우고 정규장 새로"]
+    SYNC -->|"보유 중 & 프리장(08:00~08:50, 12-22~)"| PRE["manual_autosell.handle_pre()<br/>NXT 가격으로 따로(pre_peak) · 평단 +1%↑만 익절(손절 X)<br/>+5% 30% → 고점 -3% · NXT 없는 종목 건너뜀<br/>K = NXT 지정가 실매도(12-23 LINA_PRE_KIWOOM=live) · 3초 뒤 체결 확인, 팔린 만큼만 반영 / D·S = NXT 지정가 -2호가<br/>09:00 pre_* 지우고 정규장 새로"]
 
     AUTO --> STOP["손절선 도달 (평단 -15%, 하루 1회 DM 알림만)"]
     AUTO --> NUL{"널(nul) 종목 & 익일 15:10?"}

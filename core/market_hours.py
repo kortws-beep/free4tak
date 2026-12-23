@@ -48,6 +48,11 @@ def offhours_loss_block(hhmm: str, entry: float, price: float, reason: str = "")
     대장이 직접 낸 즉시매도('즉시매도' 사유)는 막지 않음. 평단·가격을 모르면 막지 않음."""
     if "즉시매도" in (reason or ""):
         return False
-    if not ("0800" <= hhmm < "0900" or hhmm >= "1530"):
+    # ★ 12-23 아라 #24②: 수능일처럼 개장·마감이 밀리는 날은 그만큼(shifted)
+    if not ("0800" <= hhmm < shifted("0900") or hhmm >= shifted("1530")):
         return False
-    return bool(entry and price and float(price) < float(entry))
+    # ★ 12-23 아라 #24①: 평단과 딱 같은 값이면 장외 지정가(-2·-3호가)로 미세 손실 체결 → 평단 +0.5% 위에서만 판다
+    return bool(entry and price and float(price) < float(entry) * (1 + OFFHOURS_MIN_PROFIT / 100))
+
+
+OFFHOURS_MIN_PROFIT = 0.5

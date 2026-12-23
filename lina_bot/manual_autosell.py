@@ -24,6 +24,7 @@ manual_autosell.py — 리나등록 종목 자동 익절 (2026-10-14 대장 지�
   손절은 대장 직접(다른 리나 등록과 같음).
 """
 import datetime
+import time
 import os
 
 
@@ -376,6 +377,12 @@ def _advance(w: dict, act: dict, qty):
 PRE_START, PRE_END = "0800", "0850"     # NXT 프리장(08:50~09:00은 주문 안 받음)
 PRE_MIN_PROFIT = 1.0                    # 평단 대비 이만큼(%) 이상일 때만 프리장 매도
 PRE_KEYS = ("pre_peak", "pre_stage", "pre_day", "pre_since")
+PRE_FILL_WAIT = 3.0                     # 프리장 지정가 낸 뒤 체결 확인까지 기다림(초) — 12-23 1주 시험은 같은 초에 체결
+
+
+def _digits(t) -> str:
+    """'08:07:19'·'080719' → '080719'(★ 아라 #23③ 체결 시각 칸 콜론 유무 상관없이 숫자만 비교)."""
+    return "".join(ch for ch in str(t or "") if ch.isdigit())[:6]
 
 
 def in_pre(hhmm: str) -> bool:
@@ -477,22 +484,39 @@ def handle_pre(code: str, w: dict, price: float, hhmm: str, md: str, broker=None
         out["changed"] = True
         out["msgs"].append(f"⚠️ [리나등록] {name}({code}) {act['reason']} — {label} 매도가능수량 0, 프리장 주문 안 냄")
         return out
+    t0 = datetime.datetime.now().strftime("%H%M%S")
     ok, msg = broker.sell_pre(code, qty, credit=held.get("credit"), nx_price=price)
-    if not ok:
-        out["msgs"].append(f"🚨 [리나등록] {name}({code}) 프리장 매도 주문 실패({qty}주) — {msg} · 다음 루프에 다시 시도")
+    # ★ 12-23 아라 교차 검토 #23①②: 프리장은 지정가라 접수≠체결 — 예전엔 접수만 되면 등록 해제·수량 차감(안 잡히면 감시 끊김),
+    #   신용+현금 섞이면 한쪽만 실패해도 '실패'로 봄 → 체결 내역을 바로 확인해 실제 팔린 만큼만 반영(키움: fills_today)
+    filled = qty if ok else 0
+    if callable(getattr(broker, "fills_today", None)):
+        time.sleep(PRE_FILL_WAIT)
+        rows = broker.fills_today(code)
+        if rows is not None:
+            filled = min(qty, sum(int(r.get("qty") or 0) for r in rows
+                                  if r.get("side") == "sell" and _digits(r.get("tm")) >= t0))
+    if filled <= 0:
+        if not ok:
+            out["msgs"].append(f"🚨 [리나등록] {name}({code}) 프리장 매도 주문 실패({qty}주) — {msg} · 다음 루프에 다시 시도")
+            return out
+        w["pre_stage"] = 2 if act["type"] == "partial" else 3       # 걸어 둔 주문이 있으니 이번 프리장엔 다시 안 냄
+        out["changed"] = True
+        out["msgs"].append(f"⏳ [리나등록] {name}({code}) {act['reason']} — 프리장 {qty}주 지정가 접수됐지만 아직 안 잡힘"
+                           f"(호가 얇음) · 등록 그대로, 3분 잔고 확인·09:00 정규장 규칙으로 이어감 · {msg}")
         return out
     out["changed"] = True
     out["sell_price"] = price
     if act["type"] == "partial":
         w["pre_stage"] = 2
-        _advance(w, act, qty)                        # 정규장 쪽도 30% 끝(stage 2)·수량 차감
+        _advance(w, act, filled)                     # 정규장 쪽도 30% 끝(stage 2)·실제 팔린 만큼 차감
     else:
         w["pre_stage"] = 3
-        if want and qty < want:
-            w["qty"] = want - qty
+        if (want and filled < want) or filled < qty:
+            w["qty"] = (want or qty) - filled        # 일부만 잡힘 — 남은 수량 등록 유지
         else:
-            _advance(w, act, qty)
+            _advance(w, act, filled)
             out["deregister"] = True
+    qty = filled
     out["msgs"].append(f"💰 [리나등록] {name}({code}) {act['reason']} — {label} 프리장 {qty}주 매도 주문"
                        f"(NXT 지정가, {price:,.0f}원 부근) · {msg}"
                        + ("" if out["deregister"] else f" · 남은 {w.get('qty')}주는 09:00부터 정규장 규칙으로"))
@@ -543,8 +567,8 @@ def new_buys_since(broker, code: str, w: dict, key: str = "track_since") -> list
         return []
     since = w.get(key) or ""
     today = datetime.date.today().isoformat()
-    cut = since[11:19] if since[:10] == today else "00:00:00"
-    return [r for r in rows if r.get("side") == "buy" and (r.get("tm") or "") > cut]
+    cut = _digits(since[11:19]) if since[:10] == today else "000000"
+    return [r for r in rows if r.get("side") == "buy" and _digits(r.get("tm")) > cut]
 
 
 def reset_for_rebuy(w: dict, buys: list, held: dict, reason: str, code: str = "") -> str:

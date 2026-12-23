@@ -872,9 +872,11 @@ class SBot:
             import market_hours as _mh
             _ep = float(self.positions.get(code, {}).get("entry_price") or 0)
             if _mh.offhours_loss_block(_t, _ep, sell_price, reason):
-                _k = (code, _t[:2])
-                if getattr(self, "_offhours_note", None) != _k:
-                    self._offhours_note = _k
+                _k = (code, _t[:2])                      # ★ 아라 #24③: 종목 여러 개면 매분 반복 → 시간대별로 한 번씩(set)
+                if not hasattr(self, "_offhours_note") or not isinstance(self._offhours_note, set):
+                    self._offhours_note = set()
+                if _k not in self._offhours_note:
+                    self._offhours_note.add(_k)
                     print(f"⏸️ [SWING] {self._name(code)}({code}) {reason} — 장외라 손절 보류(익절만), 정규장에서 다시 판단")
                 return False
         except Exception as e:
