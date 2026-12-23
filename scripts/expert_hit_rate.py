@@ -73,7 +73,10 @@ def load_picks(since: str) -> list:
 PANEL = {
     "매경": {"실전·수급·테마": ["조기준", "박병주", "최원범", "노광민", "이가람"],
              "종목 상담": ["성하준", "강시완", "김용환", "이효근", "백인엽", "최창림", "조선일", "한규수", "김흥태"]},
-    "MTN": {},
+    # ★ 12-23 대장이 찾아 준 MTN 라인업(MTNW 홈피·유튜브)
+    "MTN": {"단기·수급·주도주": ["김동우", "황태규", "아이린", "김프로", "임광빈"],
+            "시황·테마": ["김성준", "최명장", "최태훈", "김도형"],
+            "기술적 분석": ["박소운", "박태준", "최관국", "나종식"]},
 }
 
 
@@ -182,10 +185,13 @@ def main(min_n: int = 5, since: str = "2026-10-01"):
     small = [r for k, v in per.items() if len(v) < min_n for r in v]
     if small:
         print(line(f"그 밖 {sum(1 for v in per.values() if len(v) < min_n)}명({min_n}건 미만 묶음)", small))
-    for g in ("실전·수급·테마", "종목 상담"):
-        v = [r for r in allr if panel_group(r["expert"], r["ch"]) == g]
-        if v:
-            print(line(f"매경 {g} 패널 묶음", v))
+    for ch, gs in PANEL.items():
+        for g in gs:
+            v = [r for r in allr if r["ch"] == ch and panel_group(r["expert"], ch) == g]
+            if v:
+                print(line(f"{ch} {g} 패널 묶음", v))
+    v = [r for r in allr if not panel_group(r["expert"], r["ch"])]
+    print(line("명단 밖(객원·이름 미확인)", v))
     for ch in ("매경", "MTN"):
         v = [r for r in allr if r["ch"] == ch]
         if v:
