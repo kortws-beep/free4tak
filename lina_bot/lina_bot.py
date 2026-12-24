@@ -2795,6 +2795,13 @@ async def low_pbr_watch_loop():
         if now.weekday() == 0 or not lpw.current():
             n = await asyncio.to_thread(lpw.rebuild)
             print(f"📉 [저PBR] 목록 다시 고름 {n}종목")
+        try:                                 # ★ 12-25 💰 저PBR2(중소형 저PBR × 영업이익 70%↑, 아라 #32 기준) — 같은 날 다시 고름
+            import lowpbr2
+            if now.weekday() == 0 or not lowpbr2.current()["week"]:
+                n2 = await asyncio.to_thread(lowpbr2.rebuild)
+                print(f"💰 [저PBR2] 목록 다시 고름 {n2}종목")
+        except Exception as e:
+            print(f"⚠️ [저PBR2] 오류: {e}")
         n = await asyncio.to_thread(lpw.daily)
         print(f"📉 [저PBR] {today} {n}종목 기록")
     except Exception as e:

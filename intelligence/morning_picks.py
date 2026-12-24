@@ -84,7 +84,7 @@ def counter_block() -> dict:
 
 
 PRE_HHMM = "0600"           # ★ 12-02 대장 — 고무공·반도체·반작용은 전일 종가 기준이라 새벽(06:00)에 미리
-PRE_PARTS = ("rubber", "semi", "counter", "anchor", "prop")   # ★ 12-06 ⚓ 미국 닻(어젯밤 미국장 → 아침 한 번 판정, 대시보드 전용) · ★ 12-25 🏔️ 버팀목(대시보드 전용, 대장 키움 실 테스트)
+PRE_PARTS = ("rubber", "semi", "counter", "anchor", "prop", "lowpbr2")   # ★ 12-06 ⚓ 미국 닻(어젯밤 미국장 → 아침 한 번 판정, 대시보드 전용) · ★ 12-25 🏔️ 버팀목(대시보드 전용, 대장 키움 실 테스트)
 ALL_PARTS = PRE_PARTS + ("shield",)
 
 
@@ -130,6 +130,12 @@ def run(api=None, parts=ALL_PARTS) -> dict:
             prop_pick.record(today, out["prop"]["good"], kim)
         except Exception as e:
             out["prop_err"] = str(e)
+    if "lowpbr2" in parts:                   # ★ 12-25 💰 저PBR2(중소형 저PBR × 영업이익 70%↑ 점프, 매주 월 16:40 다시 고름 — 여기선 읽기만)
+        try:
+            import lowpbr2
+            out["lowpbr2"] = lowpbr2.current()
+        except Exception as e:
+            out["lowpbr2_err"] = str(e)
     if "anchor" in parts:
         try:
             import us_pairs

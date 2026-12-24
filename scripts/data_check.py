@@ -28,6 +28,7 @@ CATALOG = [
     ("intelligence/manual_daily.db", "eval_picks", "date", None, "평가서 보고 산 종목 실전 검증 장부(12-15~, 대장 말로)"),
     ("intelligence/ai_usage.db", "calls", "ts", 3, "AI 호출 토큰 계량기(기능·모델·입출력 토큰, 12-08~)"),
     ("intelligence/us_intraday.db", "ticks", "ts", 3, "우리 장중 미국(QQQ·SMH·NQ)·아시아·한국 1분 기록(12-07~)"),
+    ("intelligence/low_pbr_watch.db", "picks2", "week", 10, "💰 저PBR2 주간 목록(중소형 저PBR × 영업이익 70%↑, 월요일 16:40)"),
     ("intelligence/prop_watch.db", "picks", "date", 4, "🏔️ 버팀목 vs 김태성표 매일 목록(나란히 쌓기, 12-28~ 06:00) — 1월 말 D+5·D+20 비교"),
     ("intelligence/theme_ledger.db", "theme_daily", "date", 4, "테마 장부 v1 — 키움 테마 전부 하루 한 줄(강15·약5, 일봉 기준, 2026-01~ 소급, 리나 21:00)"),
     ("intelligence/buy_tunnel.db", "tunnel_log", "day", None, "매수 터널 판정 기록(12-28~ 실전, 산 것·대기·skip 전부 — 1달 뒤 조이기)"),

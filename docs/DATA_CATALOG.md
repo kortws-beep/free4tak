@@ -130,6 +130,7 @@
 | `intelligence/intraday_flow.db` | 장중 잠정 수급(라운드별), 거래원(외국계 창구·상위 5 창구) 스냅샷 — 대상: 거래대금 100억↑ + ★12-14 리나 등록 대장 종목 전부 | 리나 15:45, 거래원 09:30~15:50 | 🔒 |
 | `intelligence/sector_monitor.db` | 키움 테마 흐름, 테마 안 종목 모멘텀(분 단위) | `yeongam9-sector` 서비스 | 🔒 |
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
+| `intelligence/low_pbr_watch.db` · picks2 | ★ 12-25 **💰 저PBR2** — 시총 1,000~5,000억 & 0<PBR<1.0 중 영업이익 +70%↑(연간 확정·최근 분기 전년비·올해 추정 중 하나, 직전 30억 미만 안 셈) & 증권사·부채비율 200%↑·분기 적자·거래정지 뺌: week·code·name·pbr·mcap_eok·n_jump·g(성장률 JSON) — 아라 #32 기준, 12-25 첫 목록 71종목 | 리나 월요일 16:40 `lowpbr2.rebuild`(목록 없으면 먼저) → `morning_picks`가 읽어 `/picks` 칸 | 🔁 |
 | `intelligence/prop_watch.db` · picks | ★ 12-25 **🏔️ 버팀목 vs 김태성표 나란히 쌓기**(아라 #33·대장) — 매일 06:00 버팀목(고점 -10% 이내·5일 수급·이익↑) 상위 8과 김태성(반도체·반작용 💎) 목록: date·side(버팀목/김태성)·rank·code·name·dd·src → 1월 말 D+5·D+20 비교(지금이 버티기장인지 반등장인지) | 리나 06:00 `morning_picks` → `prop_pick.record`(같은 날 덮어씀) | 🔁 |
 | `intelligence/theme_ledger.db` · theme_daily | ★ 12-25 2차 ⑤-가 **테마 장부 v1** — 키움 테마 139개(kiwoom_theme_member 구성) × 전 종목 일봉으로 하루 한 줄: 대표 이름(이름 사전 — 인포스탁 짝)·등락(구성 종목 단순 평균)·오른 종목/전체·거래대금·대장주·특징주 수·그날 이유(theme_issue) · 강 15 + 약 5 · 2026-01-02~ 소급(247일) — 1월 말 분야 재분류 뼈대 | 리나 21:00 `intelligence/theme_daily.py save`(같은 날 덮어씀) · 16:00 저녁 성적표엔 키움 장중 상위 10줄 | 🔁 |
 

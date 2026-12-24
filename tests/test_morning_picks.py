@@ -50,7 +50,7 @@ class MorningPicks(unittest.TestCase):
         d = tempfile.mkdtemp()
         old = (M.OUT, M.counter_block, M.shield, M.HIST_DB)
         M.HIST_DB = os.path.join(d, "h.db")
-        saved = {k: sys.modules.get(k) for k in ("rubber_ball", "semi_pick", "kr_heatmap", "prop_pick")}
+        saved = {k: sys.modules.get(k) for k in ("rubber_ball", "semi_pick", "kr_heatmap", "prop_pick", "lowpbr2")}
         rec = []
         M.OUT = os.path.join(d, "p.json")
         sys.modules["rubber_ball"] = types.SimpleNamespace(candidates=lambda api=None: [{"name": "디아이", "code": "1"}])
@@ -60,11 +60,13 @@ class MorningPicks(unittest.TestCase):
         sys.modules["kr_heatmap"] = types.SimpleNamespace(build=lambda force=True: {})
         sys.modules["prop_pick"] = types.SimpleNamespace(block=lambda: {"good": [{"code": "P", "name": "버"}], "n": 1},
                                                          record=lambda day, prop, kim: rec.append((prop, kim)))   # ★ 12-25 진짜 prop_watch.db 안 씀
+        sys.modules["lowpbr2"] = types.SimpleNamespace(current=lambda: {"week": "w", "n": 1, "good": [{"name": "저2"}]})
         try:
             a = M.run(parts=M.PRE_PARTS)                       # 06:00 새벽 — 방패 없음
             self.assertTrue(a.get("pre_at") and "shield" not in a and a["rubber"][0]["name"] == "디아이")
             self.assertIn("semi_err", a)                        # 하나 실패해도 나머지 저장
             self.assertEqual(a["prop"]["good"][0]["name"], "버")   # ★ 12-25 🏔️ 버팀목
+            self.assertEqual(a["lowpbr2"]["good"][0]["name"], "저2")
             self.assertEqual(rec[0][1], [(None, "HD현대중공업", None, "counter")])   # 김태성 쪽(반작용 💎)도 나란히 기록
             b = M.run(parts=("shield",))                        # 09:10 — 방패만 더함, 새벽 것 유지
             self.assertEqual((b["rubber"][0]["name"], b["counter"]["good"][0]["name"]), ("디아이", "HD현대중공업"))

@@ -34,6 +34,7 @@ HTML = """<!DOCTYPE html>
  <div class="card"><h2>🏔️ 버팀목 (고점 근처 + 수급 + 이익↑)</h2><div class="why">김태성표(많이 빠진 종목)의 <b>반대편</b> — 6개월 고점 -10% 이내 & 최근 5일 외인·기관 순매수 & 이익 증가(김태성 기준) & 20일 대금 30억↑ · 관심그룹 전부(대형주 포함) · 쌍끌이 먼저 · 하락장엔 덜 깨지고 반등장엔 덜 오름(아라 실측) → 김태성표와 나란히 쌓아 비교 · <b>대장 키움 실 테스트용</b>(12-25~, 봇 연결 X)</div><div id="pp"></div></div>
  <div class="card"><h2>⚓ 미국 닻 (어젯밤 → 오늘 아침)</h2><div class="why">미국 대표주가 크게 움직이면 한국 묶음이 같은 방향으로 시작 — 효과는 거의 시가 갭에서 끝남(후행), 봇 매매엔 안 씀 · 단타 아침 지도용</div><div id="an"></div></div>
  <div class="card"><h2>💰 저PBR (지금 등락)</h2><div class="why">질 좋은 저PBR 목록(매주 갱신, 리나 !저PBR)의 지금 등락 오른 순 — 12-07~ 지주사·저PBR로 돈이 도는 흐름(대장 추정: 주가 누르기 방지) · 🏛️ 지주사 · 2분마다 새로</div><div id="lp">불러오는 중…</div><div class="small" style="margin-top:4px">고점 = 6개월 고점 대비 · 💎 -50%↓ 👀 -30~-50% 🌱 -10~-30% · 📈 올해 영업이익 증가(증권사 추정) 📊 추정치는 없지만 실적으로 증가(최근 4분기 합 > 작년 연간 & 최근 분기 전년비 증가) 📉 감소 ❓ 판단 못 함(통과 안 시킴) · 5일 = 최근 5거래일 등락, 🔥 +15%↑ 이미 달린 종목(오리온홀딩스 3일 +22% 교훈) (!반도체와 같은 김태성 기준) · 🏛️ 지주사는 자회사 편입으로 영업이익이 튈 수 있어 본업·지배주주 순이익 한 번 확인</div></div>
+ <div class="card"><h2>💰 저PBR2 (중소형 · 실적 점프)</h2><div class="why">시총 1,000~5,000억 & PBR 1 미만 중 <b>영업이익 +70%↑</b>(연간 확정·최근 분기 전년비·올해 추정 중 하나라도, 직전 30억 미만 저기저는 안 셈) · 증권사·부채비율 200%↑·분기 적자·거래정지 뺌 · 점프 많은 순 → PBR 낮은 순 · 매주 월요일 다시 고름(아라 #32 기준 — 11-17→12-24 18개 중 15승) · 분할·연결 편입으로 튄 숫자는 공시 확인 · <b>대장 키움 실 테스트용</b></div><div id="p2"></div></div>
  <div class="card"><h2>📺 유튜브 카드 (매경·MTN)</h2><div class="why">두 방송 화면 추천 카드(매수·목표·손절) 중 <b>최근 10방송일 3번 이상</b> 추천된 종목만(같은 전문가가 2일 안에 다른 방송 = 1번) — 말로만 언급·지난 성과 카드는 뺌 · 2분마다 새로 (12-09~)</div><div id="mk">불러오는 중…</div></div>
  <div class="card"><h2>🛡️ 방패</h2><div class="why">대장 관심그룹 '방패_' · AI 빠지는데 방패 버티면 헤지 작동 중</div><div id="sh"></div></div>
 </div>
@@ -55,6 +56,11 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
   ((s.watch||[]).length?`<div class="small" style="margin-top:6px">👀 지켜보기(-30~-50% & 이익 증가): ${(s.watch||[]).map(r=>esc(r.name)+`<span class="pl" data-c="${esc(r.code)}"></span>`+'('+(+r.dd).toFixed(0)+'%)').join(', ')}</div>`:'')+
   ((s.hold||[]).length?`<div class="small" style="margin-top:6px">📒 내 보유: ${(s.hold||[]).map(h=>`${h[5]}${esc(h[0])}(${h[1]}) ${sg(h[4])}${(+h[4]).toFixed(0)}%`).join(' · ')}</div>`:'');};
  val('sm',d.semi||{},d.semi_err);
+ const L2=d.lowpbr2||{},jp=v=>v==null?'':`${v>=0?'+':''}${Math.round(v).toLocaleString()}%`;
+ document.getElementById('p2').innerHTML=d.lowpbr2_err?`<div class="warn">계산 오류: ${esc(d.lowpbr2_err)}</div>`:(!d.lowpbr2?'<div class="small">이날 기록엔 저PBR2 없음(12-25 신설)</div>':
+  ((L2.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. <b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">PBR ${(+r.pbr).toFixed(2)} · ${Math.round(r.mcap||0).toLocaleString()}억</span></span>
+   <span class="small">영업익 ${r.op_y!=null?`연간(${esc(r.y_label||'')}) ${jp(r.op_y)}`:''}${r.op_q!=null?` · 분기(${esc(r.q_label||'')}) ${jp(r.op_q)}`:''}${r.op_e!=null?` · ${esc(r.y_e||'')}E ${jp(r.op_e)}`:''}${r.debt!=null?` · 부채 ${Math.round(r.debt)}%`:''}</span></div>`).join('')||'<div class="small">이번 주 통과 없음</div>')+
+  `<div class="small" style="margin-top:4px">${esc(L2.week||'')} 고름 · 통과 ${L2.n||0}종목 중 위 ${(L2.good||[]).length}개</div>`);
  const P=d.prop||{};
  document.getElementById('pp').innerHTML=d.prop_err?`<div class="warn">계산 오류: ${esc(d.prop_err)}</div>`:(!d.prop?'<div class="small">이날 기록엔 버팀목 없음(12-25 신설 — 다음 거래일 06:00부터)</div>':
   ((P.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.both?'<span title="외인·기관 쌍끌이">🤝</span>':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">${esc((r.groups||[]).slice(0,1).join(''))}</span></span>
@@ -64,7 +70,7 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
  if(document.querySelectorAll('.pl').length)fetch('api/picks_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(L=>{
   const q=L.q||{};document.querySelectorAll('.pl').forEach(e=>{const v=q[e.dataset.c];if(v&&v.chg!=null)e.innerHTML=' '+pc(v.chg);});
   const note=L.err?('지금 등락 못 받음: '+L.err):`이름 옆 색 숫자 = 지금 등락(${L.session} ${L.at}, 1분마다 새로 받음)`;
-  ['rb','sm','ct','pp'].forEach(id=>{const el=document.getElementById(id);if(el&&el.innerHTML)el.insertAdjacentHTML('afterbegin',`<div class="small" style="margin-bottom:4px">${esc(note)}</div>`)});
+  ['rb','sm','ct','pp','p2'].forEach(id=>{const el=document.getElementById(id);if(el&&el.innerHTML)el.insertAdjacentHTML('afterbegin',`<div class="small" style="margin-bottom:4px">${esc(note)}</div>`)});
  }).catch(()=>{});
 /*ANCHOR_JS*/
  const S=d.shield||{};
