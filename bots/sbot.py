@@ -1632,12 +1632,15 @@ class SBot:
                 return []
             import lowpbr_pick
             today = today_str()
-            if getattr(self, "_lowpbr_cache", (None, []))[0] != today:
+            cache = getattr(self, "_lowpbr_cache", (None, [], False))
+            if cache[0] != today or (cache[2] and not lowpbr_pick.filling()):
+                # ★ 아라 #31②: 재료를 뒤에서 채우는 중에 뽑은 목록(빈 목록일 수 있음)은 채우기가 끝나면 한 번 다시 뽑음
                 lowpbr_pick.prepare([r[0] for r in lowpbr_pick.universe()], today)      # 빠진 재료는 뒤에서 채움
-                self._lowpbr_cache = (today, lowpbr_pick.candidates(today))
+                self._lowpbr_cache = (today, lowpbr_pick.candidates(today), lowpbr_pick.filling())
                 names = ", ".join(c["name"] for c in self._lowpbr_cache[1]) or "없음(칸은 일반에 양보)"
-                print(f"   💎 저PBR 칸(김태성표) 후보: {names}")
-            cands = [c for c in self._lowpbr_cache[1] if c["code"] not in self.positions]
+                print(f"   💎 저PBR 칸(김태성표) 후보: {names}" + (" (재료 채우는 중 — 끝나면 다시)" if self._lowpbr_cache[2] else ""))
+            cands = [c for c in self._lowpbr_cache[1] if c["code"] not in self.positions
+                     and c["code"] not in getattr(self, "_general_codes", set())]   # ★ 아라 #31③ 일반 소스에도 뜬 종목은 일반으로
             held = any(self.code_tag_map.get(c) == "lowpbr" for c in self.positions)
             self._lowpbr_today = bool(cands) or held
             return [dict(c) for c in cands]
@@ -1662,6 +1665,7 @@ class SBot:
         all_candidates += [self._normalize_pool_candidate(c) for c in self._pool_candidates]
 
         all_candidates += self._get_megacap_candidates(psbl_cash)
+        self._general_codes = {c.get("code") for c in all_candidates if c.get("code")}
         all_candidates += self._get_lowpbr_candidates()
 
         all_candidates = self._drop_low_vol(all_candidates)
@@ -1792,7 +1796,7 @@ class SBot:
                 continue
 
             # ★ 시장 상태 체크 (약세장이라도 new 종목은 허용)
-            is_new = cand["is_new"]
+            is_new = cand.get("is_new", False)
             allow, reason = self.risk.allow_buy_in_market(
                 self.market_status, is_sector_match=is_new,
             )
@@ -1858,7 +1862,13 @@ class SBot:
                     continue
 
             # ★ 1주도 못 사면 패스
-            if buy_amount < cand["curr"]:
+            _tun_on = False
+            try:
+                import buy_tunnel
+                _tun_on = buy_tunnel.mode() == "on"
+            except Exception:
+                pass
+            if buy_amount < cand["curr"] and not _tun_on:     # ★ 아라 #31④ 터널 켜지면 고가주(2주 ≤ 시드 20% → 1주)는 터널이 판단
                 print(f"⏭️ [SWING] {code} 패스 — 예산({buy_amount:,}원) < 주가({cand['curr']:,.0f}원)")
                 continue
 

@@ -63,6 +63,11 @@ def _cache(path: str, today: str, max_days: int = CACHE_MAX_DAYS, ver=None) -> d
         return {}
 
 
+def filling() -> bool:
+    """재료를 뒤에서 채우는 중인가(★ 아라 #31②: 채우기 전에 뽑은 빈 목록을 하루 종일 쓰지 않게)."""
+    return bool(_FILL["busy"])
+
+
 def prepare(codes: list, today: str = None) -> None:
     """빠진 종목의 6개월 고점·재무를 뒤에서 채움(네이버 — 175종목 첫 계산 2~3분, 5분 간격으로만 다시)."""
     import semi_pick
@@ -90,12 +95,16 @@ def _flow5(code: str, c) -> tuple:
     return (sum(r[0] or 0 for r in rows), sum(r[1] or 0 for r in rows)) if rows else (None, None)
 
 
-def _ma20(name: str, c) -> tuple:
-    rows = [r[0] for r in c.execute("SELECT close_price FROM kr_stock_daily_data WHERE stock_name=? AND close_price>0 "
-                                    "ORDER BY date DESC LIMIT 20", (name,))]
-    if len(rows) < 20:
-        return (rows[0] if rows else None), None
-    return rows[0], sum(rows) / 20
+def _ma20(name: str, c, latest: str = None) -> tuple:
+    """→ (마지막 종가, 20일선) — ★ 아라 #31⑤ 거래정지(마지막 거래일이 시장 최신 날짜가 아니거나 거래량 0)면 (None, None)."""
+    rows = c.execute("SELECT date, close_price, volume FROM kr_stock_daily_data WHERE stock_name=? AND close_price>0 "
+                     "ORDER BY date DESC LIMIT 20", (name,)).fetchall()
+    if not rows or (latest and rows[0][0] < latest) or not (rows[0][2] or 0):
+        return None, None
+    closes = [r[1] for r in rows]
+    if len(closes) < 20:
+        return closes[0], None
+    return closes[0], sum(closes) / 20
 
 
 def candidates(today: str = None, limit: int = LIMIT, paths: dict = None, hi: dict = None, fin: dict = None) -> list:
@@ -114,6 +123,7 @@ def candidates(today: str = None, limit: int = LIMIT, paths: dict = None, hi: di
         return []
     out = []
     try:
+        latest = dc.execute("SELECT MAX(date) FROM kr_stock_daily_data").fetchone()[0]
         for code, name, pbr, mcap in uni:
             f = fin.get(code) or {}
             has_cons = f.get("op_diff") is not None
@@ -123,12 +133,13 @@ def candidates(today: str = None, limit: int = LIMIT, paths: dict = None, hi: di
             fr, ins = _flow5(code, fc)
             if fr is None or not (fr > 0 or ins > 0):
                 continue
-            close, ma = _ma20(name, dc)
+            close, ma = _ma20(name, dc, latest)
             if not close or not ma or close <= ma:
                 continue
             h = hi.get(code)
             dd = ((close / max(h, close) - 1) * 100) if h else None
             out.append({"code": code, "name": name, "grade": "lowpbr", "score": 0, "curr": close, "pbr": pbr, "dd": dd,
+                        "is_new": False,          # ★ 아라 #31①: sbot 매수 루프가 cand["is_new"]를 읽음(없으면 KeyError로 루프 중단)
                         "ai_reason": (f"저PBR {pbr:.2f} · 이익↑({'추정' if has_cons else '실적'}) · 5일 "
                                       f"{'외인+' if fr > 0 else ''}{'기관+' if ins > 0 else ''} · 20일선 위"
                                       + (f" · 6개월 고점 {dd:+.0f}%" if dd is not None else ""))})
