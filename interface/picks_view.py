@@ -7,8 +7,10 @@ dashboard.py의 /picks(화면)·/api/picks(데이터). 데이터는 리나가 �
 
 try:
     import anchor_card as _ac
+    import fold_js as _fj
 except ImportError:
     from interface import anchor_card as _ac
+    from interface import fold_js as _fj
 
 HTML = """<!DOCTYPE html>
 <html lang="ko"><head>
@@ -24,7 +26,7 @@ HTML = """<!DOCTYPE html>
  .row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--bd);font-size:13px}
  .row b{font-weight:600}.small{font-size:11px;color:var(--sub)}.p{color:var(--g)}.m{color:var(--r)}
  .warn{color:var(--y);font-size:12px;margin:4px 0}
- /*ANCHOR_CSS*/
+ /*ANCHOR_CSS*//*FOLD_CSS*/
 </style></head><body>
 <h1>🎯 오늘의 후보</h1><div class="sub" id="sub">불러오는 중…</div>
 <div class="grid">
@@ -40,6 +42,7 @@ HTML = """<!DOCTYPE html>
 </div>
 <div class="small" style="margin-top:10px">리나가 거래일 06:00(고무공·반도체·반작용·🏔️버팀목·⚓닻, 전일 종가·어젯밤 미국장 기준)·09:10(방패, 특별일은 밀림)에 계산 · 매매 신호 아님 — 대장 판단 재료 · 리나 <b>!고무공</b> <b>!반도체</b> <b>!반작용</b> <b>!방패</b>로 지금 값 다시 보기</div>
 <script>
+/*FOLD_JS*/
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const sg=v=>v>0?'+':'';const pc=v=>v==null?'-':`<span class="${v>0?'p':(v<0?'m':'')}">${sg(v)}${(+v).toFixed(1)}%</span>`;
 fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
@@ -47,24 +50,24 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
  document.getElementById('sub').innerHTML=d.date?`${esc(d.date)} `+(d.pre_at?`새벽 ${esc(d.pre_at)} 계산(고무공·반도체·반작용 = 전일 종가 기준)`+(d.shield_at?` · 방패 ${esc(d.shield_at)}`:' · 방패는 09:10'):`${esc(d.at)} 계산`)+(d.date!==today?' · <span class="warn">⚠️ 오늘 것 아님(마지막 기록)</span>':''):'아직 계산 기록 없음 — 거래일 09:10에 생겨요';
  const rb=d.rubber||[];
  document.getElementById('rb').innerHTML=d.rubber_err?`<div class="warn">계산 오류: ${esc(d.rubber_err)}</div>`:(rb.length?rb.map((r,i)=>`<div class="row"><span>${i+1}. ${r.mat?'🔥':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">${esc((r.groups||[]).slice(0,2).join('·'))}</span></span>
-  <span class="small">1개월 ${(+r.dd1m).toFixed(0)}% · 3개월 ${sg(r.r3m)}${(+r.r3m).toFixed(0)}%${r.rb_avg!=null?` · 반등 +${(+r.rb_avg).toFixed(0)}%`:''}</span></div>`).join(''):'<div class="small">오늘 후보 없음(3개월 주도 유지 종목이 급락한 게 없음)</div>');
+  <span class="small">1개월 ${(+r.dd1m).toFixed(0)}% · 3개월 ${sg(r.r3m)}${(+r.r3m).toFixed(0)}%${r.rb_avg!=null?` · 반등 +${(+r.rb_avg).toFixed(0)}%`:''}</span></div>`).join(''):'<div class="small">오늘 후보 없음(3개월 주도 유지 종목이 급락한 게 없음)</div>');fold('rb');
  const val=(el,s,err)=>{document.getElementById(el).innerHTML=err?`<div class="warn">계산 오류: ${esc(err)}</div>`:
   ((s.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.new?'<span class="warn" title="어제 💎에 없던 종목 — 실적 좋은데 새로 -50%↓, 파 볼 놈">🆕</span>':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span>${(r.leader||[]).length?' <span class="small" title="관심그룹 안 시가총액 1등">👑</span>':''}${(r.new_tags||[]).length?` <span class="small warn">${esc(r.new_tags.join(' · '))}</span>`:''} <span class="small">${esc((r.groups||[]).slice(0,1).join(''))}</span></span>
    <span class="small">고점 ${(+r.dd).toFixed(0)}% · ${esc(r.y_this||'')}E 영업익 ${r.op_this!=null?Math.round(r.op_this).toLocaleString()+'억':'-'}${r.op_diff!=null?` (${sg(r.op_diff)}${Math.round(r.op_diff).toLocaleString()}억)`:''}</span></div>`).join('')||'<div class="small">없음</div>')+
   ((s.new||[]).length?`<div class="small warn" style="margin-top:6px">🆕 새로 💎 진입: ${(s.new||[]).map(esc).join(', ')} — 대장주(👑)면 섹터 붕괴 경고 · 같은 분야 여러 개면 섹터 문제 · 2~3등주 혼자면 반등 실마리 쪽</div>`:'')+
   ((s.swap||[]).length?`<div class="small" style="margin-top:6px">🔁 교체 후보(이익 감소): ${(s.swap||[]).map(r=>esc(r.name)+`<span class="pl" data-c="${esc(r.code)}"></span>`+'('+(+r.dd).toFixed(0)+'%)').join(', ')}</div>`:'')+
   ((s.watch||[]).length?`<div class="small" style="margin-top:6px">👀 지켜보기(-30~-50% & 이익 증가): ${(s.watch||[]).map(r=>esc(r.name)+`<span class="pl" data-c="${esc(r.code)}"></span>`+'('+(+r.dd).toFixed(0)+'%)').join(', ')}</div>`:'')+
-  ((s.hold||[]).length?`<div class="small" style="margin-top:6px">📒 내 보유: ${(s.hold||[]).map(h=>`${h[5]}${esc(h[0])}(${h[1]}) ${sg(h[4])}${(+h[4]).toFixed(0)}%`).join(' · ')}</div>`:'');};
+  ((s.hold||[]).length?`<div class="small" style="margin-top:6px">📒 내 보유: ${(s.hold||[]).map(h=>`${h[5]}${esc(h[0])}(${h[1]}) ${sg(h[4])}${(+h[4]).toFixed(0)}%`).join(' · ')}</div>`:'');fold(el);};
  val('sm',d.semi||{},d.semi_err);
  const L2=d.lowpbr2||{},jp=v=>v==null?'':`${v>=0?'+':''}${Math.round(v).toLocaleString()}%`;
  document.getElementById('p2').innerHTML=d.lowpbr2_err?`<div class="warn">계산 오류: ${esc(d.lowpbr2_err)}</div>`:(!d.lowpbr2?'<div class="small">이날 기록엔 저PBR2 없음(12-25 신설)</div>':
   ((L2.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. <b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">PBR ${(+r.pbr).toFixed(2)} · ${Math.round(r.mcap||0).toLocaleString()}억</span></span>
    <span class="small">영업익 ${r.op_y!=null?`연간(${esc(r.y_label||'')}) ${jp(r.op_y)}`:''}${r.op_q!=null?` · 분기(${esc(r.q_label||'')}) ${jp(r.op_q)}`:''}${r.op_e!=null?` · ${esc(r.y_e||'')}E ${jp(r.op_e)}`:''}${r.debt!=null?` · 부채 ${Math.round(r.debt)}%`:''}</span></div>`).join('')||'<div class="small">이번 주 통과 없음</div>')+
-  `<div class="small" style="margin-top:4px">${esc(L2.week||'')} 고름 · 통과 ${L2.n||0}종목 중 위 ${(L2.good||[]).length}개</div>`);
+  `<div class="small" style="margin-top:4px">${esc(L2.week||'')} 고름 · 통과 ${L2.n||0}종목 중 위 ${(L2.good||[]).length}개</div>`);fold('p2');
  const P=d.prop||{};
  document.getElementById('pp').innerHTML=d.prop_err?`<div class="warn">계산 오류: ${esc(d.prop_err)}</div>`:(!d.prop?'<div class="small">이날 기록엔 버팀목 없음(12-25 신설 — 다음 거래일 06:00부터)</div>':
   ((P.good||[]).map((r,i)=>`<div class="row"><span>${i+1}. ${r.both?'<span title="외인·기관 쌍끌이">🤝</span>':''}<b>${esc(r.name)}</b><span class="pl" data-c="${esc(r.code)}"></span> <span class="small">${esc((r.groups||[]).slice(0,1).join(''))}</span></span>
-   <span class="small">고점 ${(+r.dd).toFixed(1)}% · 5일 ${esc(r.flow)}(${esc(r.flow_src)}) · ${r.grow_src==='실적'?'📊':'📈'} ${r.op_diff!=null?`영업익 ${sg(r.op_diff)}${Math.round(r.op_diff).toLocaleString()}억`:(r.ttm_diff!=null?`4분기 합 ${sg(r.ttm_diff)}${Math.round(r.ttm_diff).toLocaleString()}억`:'')} · 대금 ${r.amt20}억</span></div>`).join('')||`<div class="small">오늘 통과 없음(관심그룹 ${P.n||0}종목 중)</div>`));
+   <span class="small">고점 ${(+r.dd).toFixed(1)}% · 5일 ${esc(r.flow)}(${esc(r.flow_src)}) · ${r.grow_src==='실적'?'📊':'📈'} ${r.op_diff!=null?`영업익 ${sg(r.op_diff)}${Math.round(r.op_diff).toLocaleString()}억`:(r.ttm_diff!=null?`4분기 합 ${sg(r.ttm_diff)}${Math.round(r.ttm_diff).toLocaleString()}억`:'')} · 대금 ${r.amt20}억</span></div>`).join('')||`<div class="small">오늘 통과 없음(관심그룹 ${P.n||0}종목 중)</div>`));fold('pp');
  val('ct',d.counter||{},d.counter_err||(d.date&&!d.counter?'이날 기록엔 반작용 없음(12-01 신설)':''));
  // ★ 12-13 대장 '고무공·반도체·반작용만 현재가가 빠져 괴리감' — 이름 옆에 지금 등락(닻 카드와 같은 방식, 1분 캐시)
  if(document.querySelectorAll('.pl').length)fetch('api/picks_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(L=>{
@@ -73,11 +76,12 @@ fetch('api/picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{
   ['rb','sm','ct','pp','p2'].forEach(id=>{const el=document.getElementById(id);if(el&&el.innerHTML)el.insertAdjacentHTML('afterbegin',`<div class="small" style="margin-bottom:4px">${esc(note)}</div>`)});
  }).catch(()=>{});
 /*ANCHOR_JS*/
+ fold('an','.an-item');
  const S=d.shield||{};
  document.getElementById('sh').innerHTML=d.shield_err?`<div class="warn">계산 오류: ${esc(d.shield_err)}</div>`:
   ((S.groups||[]).length?`<div class="row"><b>방패 평균 ${pc(S.avg)}</b><span>🤖 AI 분야 ${pc(S.ai)}</span></div>`+
    S.groups.map(g=>`<div class="row"><span><b>${esc(g.group)}</b> ${pc(g.chg_w)}</span><span class="small">${g.members.slice(0,4).map(m=>esc(m.name)+' '+pc(m.chg)).join(' · ')}</span></div>`).join('')
-   :'<div class="small">방패 분야 없음 — 한투 관심그룹을 "방패_…"로</div>');
+   :'<div class="small">방패 분야 없음 — 한투 관심그룹을 "방패_…"로</div>');fold('sh');
 }).catch(e=>{document.getElementById('sub').textContent='불러오기 실패: '+e});
 const hot5=r=>r.r5==null?'':` · 5일 ${r.r5>0?'+':''}${(+r.r5).toFixed(0)}%${r.r5>=15?' 🔥':''}`;
 const kimTag=r=>r.dd==null?'':` · 고점 ${(+r.dd).toFixed(0)}%${r.bucket&&r.bucket!=='·'?' '+r.bucket:''}${r.grow===true?(r.grow_src==='실적'?' 📊':' 📈'):(r.grow===false?' 📉':' ❓')}`;
@@ -90,7 +94,7 @@ fetch('api/lowpbr_live?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then
    P.kim.map(r=>`<div class="row"><span>${r.bucket} ${r.hold?'🏛️':''}<b>${esc(r.name)}</b> ${pc(r.chg)}</span><span class="small">고점 ${(+r.dd).toFixed(0)}% · PBR ${(+r.pbr).toFixed(2)}${hot5(r)} · ${r.grow_src==='실적'?'📊 최근 4분기 영업익 작년보다':'영업익'} ${r.op_diff>0?'+':''}${Math.round(r.op_diff||0).toLocaleString()}억</span></div>`).join('')
    :(P.kim_ready?'<div class="small" style="margin-top:6px">🔬 김태성 기준(고점 -30%↓ & 이익 증가) 통과 없음</div>':'<div class="small" style="margin-top:6px">🔬 김태성 기준 계산 중(첫 계산 2~3분, 새로고침)</div>'))+
   (P.nocons?`<div class="small" style="margin-top:4px">❓ 증권사 추정치 없는 종목 ${P.nocons}개는 김태성 통과 판정에서 빠짐</div>`:'')+
-  `<div class="small" style="margin-top:4px">${esc(P.session)} ${esc(P.at)} 기준 · 목록 ${P.total}종목 중 시세 있는 ${P.n}종목 · 매매 신호 아님</div>`;
+  `<div class="small" style="margin-top:4px">${esc(P.session)} ${esc(P.at)} 기준 · 목록 ${P.total}종목 중 시세 있는 ${P.n}종목 · 매매 신호 아님</div>`;fold('lp');
 }).catch(()=>{document.getElementById('lp').innerHTML='<div class="small">시세 못 받음</div>';});
 fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=>{
  const el=document.getElementById('mk'),won=v=>v?(+v).toLocaleString():'-';let h='';
@@ -98,6 +102,7 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
   h+=`<div class="row"><span><b>${esc(r.stock)}</b> <span class="warn">${r.n}회</span> ${r.vs_buy==null?'':'매수가 대비 '+pc(r.vs_buy)} ${r.hit?'<b>'+r.hit+'</b>':''}</span>`+
    `<span class="small">매수 ${r.buy?won(r.buy):esc(r.buy_raw||'-')} · 목표 ${won(r.target)}${r.to_target!=null&&!r.hit?' (남은 '+sg(r.to_target)+r.to_target+'%)':''} · 손절 ${won(r.stop)}${r.price?' · 지금 '+won(r.price):''}<br>${esc((r.picks||[]).join(' · '))}</span></div>`}
  el.innerHTML=(h||'<div class="small">최근 10방송일에 3번 이상 추천된 종목이 없어요</div>')+(M.err?`<div class="warn">시세 못 받음: ${esc(M.err)}</div>`:'')+
-  `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 카드 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;
+  `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 카드 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;fold('mk');
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기 실패</div>';});
-</script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=False)).replace("/*ANCHOR_JS*/", _ac.js(guest=False))
+</script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=False)).replace("/*ANCHOR_JS*/", _ac.js(guest=False)) \
+    .replace("/*FOLD_CSS*/", _fj.CSS).replace("/*FOLD_JS*/", _fj.JS)
