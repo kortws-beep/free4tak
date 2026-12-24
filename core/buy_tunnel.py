@@ -536,6 +536,49 @@ def rest_buys_today(bot: str, now: datetime.datetime = None, db: str = None) -> 
         return 0
 
 
+def fill_follow(today: str = None, db: str = None, daily_db: str = None, days_back: int = 25) -> int:
+    """★ 12-25 터널 판정 뒤 성적 채점(대장 '1달 뒤 평가' — 만들기는 누리 담당) → 채운 줄 수.
+    그날 종목별 마지막 판정(buy·wait·skip — 15:20에 닫힌 대기는 skip)마다: 사려던 값 대비 당일 종가·D+1·D+5·D+10 종가 수익(%).
+    매일 저녁(리나 20:45, 일봉 20:10 수집 뒤) 최근 days_back일 판정 중 빈 칸만 채움. 읽기는 일봉 DB(종목명)."""
+    today = today or datetime.date.today().isoformat()
+    since = (datetime.date.fromisoformat(today) - datetime.timedelta(days=days_back * 2)).isoformat()
+    try:
+        c = _conn(db)
+        d = _ro(daily_db or DAILY_DB)
+    except Exception:
+        return 0
+    n = 0
+    try:
+        rows = c.execute("SELECT day, bot, code, name, action, price, ts FROM tunnel_log WHERE day>=? AND day<=? ORDER BY ts",
+                         (since, today)).fetchall()
+        last = {}
+        for day, bot, code, name, action, price, ts in rows:
+            if price or action == "skip":
+                k = (day, bot, code)
+                prev = last.get(k)
+                last[k] = (name, action, price if price else (prev[2] if prev else None))
+        for (day, bot, code), (name, action, price) in last.items():
+            done = c.execute("SELECT d10 FROM follow WHERE day=? AND bot=? AND code=? AND action=?", (day, bot, code, action)).fetchone()
+            if done and done[0] is not None:
+                continue
+            closes = d.execute("SELECT date, close_price FROM kr_stock_daily_data WHERE stock_name=? AND date>=? AND close_price>0 "
+                               "ORDER BY date LIMIT 11", (name, day)).fetchall()
+            if not closes or closes[0][0] != day:
+                continue
+            base = float(price) if price else closes[0][1]
+
+            def ret(i):
+                return round((closes[i][1] / base - 1) * 100, 2) if len(closes) > i and base else None
+            c.execute("INSERT OR REPLACE INTO follow VALUES (?,?,?,?,?,?,?,?,?)",
+                      (day, bot, code, action, base, ret(0), ret(1), ret(5), ret(10)))
+            n += 1
+        c.commit()
+    finally:
+        c.close()
+        d.close()
+    return n
+
+
 def summary(day: str = None, db: str = None) -> str:
     """15:40 산야 요약 — 봇별 즉시·대기→매수·skip 건수, skip·대기 이유 상위, 거래량 미달·김태성표(저PBR) 통과 수."""
     day = day or datetime.date.today().isoformat()

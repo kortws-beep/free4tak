@@ -2988,6 +2988,15 @@ async def fair_value_loop():
                 print(f"🧲 [키움 통합 수급] {today} {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']}")
             except Exception as e:
                 print(f"⚠️ [키움 통합 수급] 오류: {e}")
+        # ★ 12-25 매수 터널 판정 뒤 성적 채점(당일·D+1·D+5·D+10) — 일봉 수집(20:10~20:3x) 뒤 · 1달 평가 재료(만들기 누리)
+        if _fv_state.get("tunnel_follow") != today and hhmm >= "2045":
+            _fv_state["tunnel_follow"] = today
+            try:
+                import buy_tunnel
+                k = await asyncio.to_thread(buy_tunnel.fill_follow, today)
+                print(f"🚇 [매수 터널 채점] {today} {k}줄")
+            except Exception as e:
+                print(f"⚠️ [매수 터널 채점] 오류: {e}")
     except Exception as e:
         print(f"⚠️ [적정주가] 오류: {e}")
 

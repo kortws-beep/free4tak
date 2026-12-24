@@ -179,5 +179,27 @@ class Log(Base):
         self.assertNotIn("new", m["000001"]["groups"])
 
 
+
+class Follow(Base):
+    def test_fill_follow(self):
+        c = sqlite3.connect(self.p["daily"])
+        days = ["2026-12-28", "2026-12-29", "2026-12-30", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"]
+        for i, d in enumerate(days):
+            c.execute("INSERT INTO kr_stock_daily_data VALUES (?, '배', ?, ?)", (d, 10000 + i * 100, 0))
+        c.commit(); c.close()
+        T.log("daybot", self.j(hm="0905"), "000010", "배", 10000, now=at("0905"), db=self.log_db)       # 대기
+        T.log("daybot", self.j(hm="1000"), "000010", "배", 9900, now=at("1000"), db=self.log_db)        # 그 뒤 매수
+        T.log("daybot", {"action": "skip", "why": ["과열"], "factors": {"engine": "swing"}, "amount": 0},
+              "000020", "밥", 5000, now=at("1001"), db=self.log_db)
+        n = T.fill_follow("2027-01-07", db=self.log_db, daily_db=self.p["daily"])
+        self.assertEqual(n, 1)                                                   # 밥은 일봉 없음 → 건너뜀
+        c = sqlite3.connect(self.log_db)
+        r = c.execute("SELECT action, price, close0, d1, d5, d10 FROM follow WHERE code='000010'").fetchone()
+        self.assertEqual(r[0], "buy"); self.assertEqual(r[1], 9900)              # 종목별 마지막 판정
+        self.assertAlmostEqual(r[2], 1.01, places=2)                             # 10000/9900
+        self.assertAlmostEqual(r[3], 2.02, places=2)                             # 10100/9900
+        self.assertAlmostEqual(r[4], 6.06, places=2)                             # 5거래일 뒤 10500
+        self.assertIsNone(r[5])                                                  # 10거래일은 아직
+
 if __name__ == "__main__":
     unittest.main()
