@@ -14,6 +14,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ★ 11-14 테스트가 실제 master_trades.db(성적표·손실한도 근거)에 쓰지 못하게 — 모든 테스트가 이 파일을 먼저 import
 os.environ["YEONGAM9_MASTER_DB"] = os.path.join(tempfile.mkdtemp(prefix="master_db_test_"), "master_trades.db")
+# ★ 12-25 매수 터널(core/buy_tunnel.py)은 기본 꺼 둠 — 켜면 실제 intelligence/buy_tunnel.db에 기록하므로.
+#   터널을 시험하는 테스트(test_buy_tunnel·test_buy_tunnel_bots)는 임시 DB로 직접 켬.
+os.environ["BUY_TUNNEL"] = "off"
 
 # ★ 2026-10-06: 테스트는 실제 .env를 절대 읽지 않는다. kiki_cmd/kiki_briefing/
 #   kiki_data/collect_daily_data가 import 시 load_dotenv(..., override=True)를

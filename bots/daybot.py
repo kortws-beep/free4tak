@@ -120,7 +120,7 @@ except Exception:
 # ============================================================
 BOT_STATE_FILE = "daybot_state.json"
 
-BASE_MAX_POSITIONS = 3                # ★ 2026-10-02 대장 지정(2→3) — 종목당 매수금액을
+BASE_MAX_POSITIONS = 4                # ★ 2026-10-02 대장 지정(2→3) — 종목당 매수금액을   # ★ 12-25 매수 터널(대장): 5칸 = 일반 4 + 자사주 1(잉여 +1은 터널이) — 예전 3
                                        # 낮추는 대신 슬롯 수를 늘려 분산
 # ★ 2026-10-01 대장 지정 — 매수가능금액이 이 이상이면 4번째 보너스슬롯
 #   오픈(sbot/sbo2의 BONUS_SLOT_MIN_CASH와 동일 컨셉 — 여유자금 놀리지
@@ -489,6 +489,9 @@ class DayBot:
         self._bear_turn       = (None, False)  # ★ 12-19 안건 9 (확인한 날, 오늘이 하락장(<35%) 전환일인가)
         self._last_manual_check_ts = 0.0
         self._is_paused       = False
+        self._tunnel_last     = {}     # ★ 12-25 매수 터널 종목별 마지막 판정(buy/wait/skip)
+        self._rest_mode       = False  # ★ 12-25 날씨판 아침 쉼 — 공격 분야 1칸(터널)
+        self._weather_pause   = False  # ★ 12-25 날씨판이 건 멈춤(아침·장중 쉼) — 자사주 칸은 이때도 가동
         # ★ 2026-10-02 대장 지적 — 스캔 사이클(240초)을 넘나드는 겹침종목
         #   탐지용. {code: {tag: last_seen_ts}} — OVERLAP_WINDOW_SEC 안의
         #   태그를 전부 모아서 겹침(2개 이상 조건) 판정(아래 _rank_candidates
@@ -946,6 +949,8 @@ class DayBot:
                     continue
                 self.code_name_map.setdefault(code, name)
                 ok = self._do_buy(code, name, price, swing_pick.TAG, amount_cap=amount)
+                if not ok and getattr(self, "_tunnel_last", {}).get(code) == "wait":
+                    sw["tried"].remove(code)               # ★ 12-25 터널 대기 — 다음 1분에 다시(10시 뒤엔 _tunnel_retry가)
                 rel = not (swing_pick.BUY_FROM <= now_hhmm() < swing_pick.BUY_UNTIL)   # ★ 12-08 해제 뒤 1시간 창에서 산 것(따로 평가)
                 self.db.log_candidate(code, name, f"swing_{src}" + ("_rel" if rel else ""), price, 0.0, bought=ok,
                                       skip_reason="" if ok else "매수실패:" + getattr(self, "_last_buy_fail", ""))
@@ -1086,6 +1091,67 @@ class DayBot:
             print(f"⚠️ [daybot] 나눠 사기 확인 오류(막지 않음): {e}")
             return ""
 
+    def _tunnel_gate(self, code: str, name: str, price: float, source_tier: str, amount: int, psbl_cash: int,
+                     amount_cap: int = 0) -> tuple:
+        """★ 12-25 매수 터널(core/buy_tunnel.py, 대장 12-23 설계) → (살까?, 금액). 자사주 엔진 = 'buyback'(전용 1칸, 쉼에도).
+        판정 오류면 옛 방식(fail-open) · BUY_TUNNEL=log면 기록만."""
+        import buy_tunnel
+        md = buy_tunnel.mode()
+        if md == "off":
+            return True, amount
+        engine = "buyback" if source_tier == buyback_signal.TAG else (source_tier or "")
+        try:
+            st = _read_state()
+            with self._positions_lock:
+                held = list(self.positions) + [c for c in self._pending_orders if c not in self.positions]
+                pos = {c: {"engine": "buyback" if (self.positions.get(c) or {}).get("buy_tag") == buyback_signal.TAG else
+                           (self.positions.get(c) or {}).get("buy_tag", "")} for c in held}
+            res = buy_tunnel.judge(
+                "daybot", code, name, price, engine, positions=pos, other_codes=buy_tunnel.held_codes("sbot"),
+                state=st, psbl_cash=psbl_cash, seed=st.get("seed_total") or 0, quote=buy_tunnel.quote_of(self.api, code),
+                rest_buys_today=buy_tunnel.rest_buys_today("daybot"),
+                waited_min=buy_tunnel.waited_minutes("daybot", code))
+            buy_tunnel.log("daybot", res, code, name, price,
+                           args={"price": price, "source_tier": source_tier, "amount_cap": amount_cap})
+        except Exception as e:
+            print(f"⚠️ [매수 터널] 판정 오류 — 옛 방식으로 진행: {e}")
+            return True, amount
+        if not hasattr(self, "_tunnel_last"):
+            self._tunnel_last = {}
+        self._tunnel_last[code] = res["action"]
+        if md == "log":
+            return True, amount
+        if res["action"] != "buy":
+            self._buy_fail(code, f"터널 {'대기' if res['action'] == 'wait' else 'skip'}: " + " · ".join(res["why"]))
+            return False, amount
+        ta = int(res.get("amount") or 0)
+        if ta > 0:
+            amount = min(ta, psbl_cash) if res["factors"].get("high_price") else min(amount, ta)
+        return True, amount
+
+    def _tunnel_retry(self):
+        """★ 12-25 터널에서 '대기'된 종목을 1분마다 다시 판정 — 스윙 엔진은 10시에 닫혀 대기 종목이 그대로 버려지던 것.
+        15:20 지나면 buy_tunnel.pending()이 skip으로 닫음."""
+        if time.time() - getattr(self, "_tunnel_retry_ts", 0) < 60:
+            return
+        self._tunnel_retry_ts = time.time()
+        try:
+            import buy_tunnel
+            if buy_tunnel.mode() != "on":
+                return
+            items = buy_tunnel.pending("daybot")
+        except Exception:
+            return
+        for it in items:
+            code, a = it["code"], it.get("args") or {}
+            if code in self.positions or code in self._pending_orders or code in self.sold_today:
+                continue
+            price = self._get_current_price(code)
+            if price <= 0:
+                continue
+            self._do_buy(code, it.get("name") or self._name(code), price, a.get("source_tier") or it.get("engine") or "",
+                         amount_cap=int(a.get("amount_cap") or 0))
+
     def _do_buy(self, code: str, name: str, price: float, source_tier: str,
                 is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         with self._order_guard():                         # ★ 12-06 아라 1-3 — 보충매수와 같은 현금을 동시에 보지 않게
@@ -1118,6 +1184,9 @@ class DayBot:
             #   100만 한도를 먼저 건 뒤 절반.
             amount = int(min(amount, BUY_AMT_PER_SLOT) * WEAK_MARKET_RATIO)
             print(f"📏 [daybot] 약한 장(20일선 위 {breadth:.0f}%) — {code} 매수금 {amount:,}원으로 축소")
+        _ok, amount = self._tunnel_gate(code, name, price, source_tier, amount, psbl_cash, amount_cap)   # ★ 12-25 매수 터널
+        if not _ok:
+            return False
         ok, orgno, odno, qty = self.api.buy(
             code, price, amount, code_name_map=self.code_name_map,
             psbl_cash=psbl_cash, round_over=BUY_ROUND_OVER,       # ★ 12-08 고가주 반올림(sbot과 같게)
@@ -1125,6 +1194,11 @@ class DayBot:
         if not ok or qty <= 0:
             self._buy_fail(code, "주문실패·수량0")
             return False
+        try:
+            import buy_tunnel
+            buy_tunnel.mark_bought("daybot", code, qty, price)
+        except Exception:
+            pass
 
         now = now_hms()
         with self._positions_lock:
@@ -2506,7 +2580,17 @@ class DayBot:
 
                 # 4-1) 키키 !daybot정지/!daybot시작 반영 — sbot과 동일 패턴:
                 #      정지돼도 보유종목 매도체크는 계속 돌고, 신규매수(9번)만 멈춘다.
-                self._is_paused = _read_state().get("paused", False)
+                _st_now = _read_state()
+                self._is_paused = _st_now.get("paused", False)
+                # ★ 12-25 매수 터널: 날씨판 멈춤(weather_rest)이면 — 아침 쉼은 공격 분야 1칸 열기(_rest_mode), 자사주 칸은 쉼에도(대장)
+                self._rest_mode = self._weather_pause = False
+                try:
+                    import buy_tunnel
+                    if self._is_paused and _st_now.get("pause_reason") == "weather_rest" and buy_tunnel.mode() == "on":
+                        self._weather_pause = True
+                        self._rest_mode = buy_tunnel.rest_mode(_st_now)
+                except Exception as e:
+                    print(f"⚠️ [daybot] 아침 쉼 1칸 확인 오류(그대로 멈춤): {e}")
                 # ★ 2026-10-06: 전봇 긴급중단(키키 !리스크중단)도 반영 — 기존엔 cbot만
                 #   확인했음. 신규매수(9번)만 멈추고 매도감시는 계속.
                 if not self._is_paused:
@@ -2571,7 +2655,7 @@ class DayBot:
                 #     (중복실행 방지).
                 # 9-0) ★ 10-30 음봉 엔진(14:30~, 하락장 슬롯 비었을 때, 60초마다) — 스캔과 같은 스레드 칸을 써서 동시 매수 방지
                 # 9-00) ★ 12-03 단기 스윙 엔진(09:01~10:00, 빈 스윙 슬롯 채우기, 60초마다)
-                if (not self._is_paused and self._swing_due(now_t)
+                if ((not self._is_paused or self._rest_mode) and self._swing_due(now_t)
                         and (self._scan_thread is None or not self._scan_thread.is_alive())):
                     self._scan_thread = threading.Thread(target=self._run_swing_engine, daemon=True)
                     self._scan_thread.start()
@@ -2588,7 +2672,7 @@ class DayBot:
                     self._scan_thread.start()
 
                 # 9-2) ★ 11-07 자사주 엔진(주주가치 목적·상장주식 1%↑ 자사주 취득 공시, 60초마다, 전용 1슬롯 50만)
-                if (not self._is_paused and self._bb_due(now_t)
+                if ((not self._is_paused or self._weather_pause) and self._bb_due(now_t)
                         and (self._scan_thread is None or not self._scan_thread.is_alive())):
                     self._scan_thread = threading.Thread(target=self._run_buyback_engine, daemon=True)
                     self._scan_thread.start()
@@ -2604,6 +2688,10 @@ class DayBot:
                     self._scan_thread = threading.Thread(
                         target=self._run_candidate_scan_and_maybe_buy, daemon=True)
                     self._scan_thread.start()
+
+                # 9-9) ★ 12-25 매수 터널 대기 종목 다시 판정(1분마다, 정규장만)
+                if (not self._is_paused or self._rest_mode) and BUY_START_TIME <= now_t < "1520":
+                    self._tunnel_retry()
 
                 # 10) 상태 저장
                 self._save_state()

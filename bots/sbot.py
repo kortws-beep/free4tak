@@ -742,8 +742,41 @@ class SBot:
     # ============================================================
     # 매수 / 매도 (★ 핵심 개선)
     # ============================================================
+    def _tunnel_gate(self, code: str, price: float, amount: int, engine: str) -> tuple:
+        """★ 12-25 매수 터널(core/buy_tunnel.py, 대장 12-23 설계) — 엔진이 고른 새 매수만. → (살까?, 금액).
+        판정 오류면 옛 방식으로 진행(fail-open). BUY_TUNNEL=log면 판정만 기록하고 그대로 삼."""
+        import buy_tunnel
+        md = buy_tunnel.mode()
+        if md == "off" or not engine:
+            return True, amount
+        try:
+            st = _read_state()
+            held = list(self.positions) + [c for c in self._pending_orders if c not in self.positions]
+            pos = {c: {"engine": self.code_tag_map.get(c, "")} for c in held}
+            res = buy_tunnel.judge(
+                "sbot", code, self._name(code), price, engine, positions=pos, other_codes=buy_tunnel.held_codes("daybot"),
+                state=st, psbl_cash=getattr(self, "_last_psbl_cash", 0) or 0, seed=st.get("seed_total") or 0,
+                quote=buy_tunnel.quote_of(self.api, code), rest_buys_today=buy_tunnel.rest_buys_today("sbot"),
+                active_reserved=[],                     # 저PBR 칸 엔진 붙기 전엔 6칸 다 일반(아라 '0개면 양보')
+                waited_min=buy_tunnel.waited_minutes("sbot", code),
+                restricted=getattr(self, "_tunnel_restricted", ""))
+            buy_tunnel.log("sbot", res, code, self._name(code), price, args={"price": price, "amount": amount, "engine": engine})
+        except Exception as e:
+            print(f"⚠️ [매수 터널] 판정 오류 — 옛 방식으로 진행: {e}")
+            return True, amount
+        if md == "log":
+            return True, amount
+        if res["action"] != "buy":
+            print(f"🚇 [SWING] {self._name(code)}({code}) 터널 {'대기' if res['action'] == 'wait' else 'skip'}: "
+                  + " · ".join(res["why"]))
+            return False, amount
+        ta = int(res.get("amount") or 0)
+        if ta > 0:
+            amount = ta if res["factors"].get("high_price") else min(amount, ta)
+        return True, amount
+
     def _do_buy(self, code: str, price: float, amount: int,
-                is_second: bool = False) -> bool:
+                is_second: bool = False, engine: str = "") -> bool:
         """
         매수 주문 실행. 주문 접수 여부를 bool로 반환(★ 2026-10-06 — 호출부가
         성공 여부를 몰라 실패해도 "매수 완료"를 보고/주문가능금액 차감을 못 했음).
@@ -754,12 +787,22 @@ class SBot:
         if _nb:                                          # ★ 12-16 매수 금지 종목 — 어느 길로 와도 마지막 안전망
             print(f"   ⛔ [매수 금지] {code} {_nb}")
             return False
+        if engine and not is_second:                     # ★ 12-25 매수 터널 — 대장 명령 매수·보충·물타기는 안 거침
+            _ok, amount = self._tunnel_gate(code, price, amount, engine)
+            if not _ok:
+                return False
         # ★ 11-17 실제 주문가능이 계획 금액의 절반(최대 20만) 미만이면 안 삼 — 자투리 매수로 슬롯 차지 방지
         ok, orgno, odno, qty = self.api.buy(code, price, amount, self.code_name_map,
                                             min_cash=min(int(amount * 0.5), SBOT_MIN_BUY_CASH),
                                             round_over=BUY_ROUND_OVER)    # ★ 12-08 고가주 반올림
         if not ok or qty <= 0:
             return False
+        if engine and not is_second:
+            try:
+                import buy_tunnel
+                buy_tunnel.mark_bought("sbot", code, qty, price)
+            except Exception:
+                pass
         # ★ 미체결 주문 등록 — ★ 2026-10-06: 2차매수 여부도 같이 기억(미체결
         #   취소 시 1차분까지 통째로 지우던 버그 방지, 아래 취소 루프 참고)
         self._pending_orders[code] = (orgno or "", odno or "", qty, is_second)
@@ -1666,6 +1709,8 @@ class SBot:
             reason = getattr(self, "_regime_reason", getattr(self, "_pause_reason", ""))
             if not reason and weather_control.today_weather(_read_state()) == "방어":
                 reason = "하락장(키키 날씨판 방어)"
+            if getattr(self, "_rest_mode", False):        # ★ 12-25 아침 쉼 — 공격 분야 1칸만(대장 "계속 쉬면 검증 못 해")
+                reason = "하락장(날씨 쉼 — 공격 분야 1칸)"
             self._pause_reason = reason
         except Exception as e:
             print(f"⚠️ [SWING] 날씨판 확인 오류(막지 않음): {e}")
@@ -1677,6 +1722,9 @@ class SBot:
                 return
             print(f"🧭 [SWING] {self._pause_reason} — 하락장 {DOWN_SLOTS}슬롯 운영(남은 자리 {down_left})")
             slots = min(slots, down_left)
+            self._tunnel_restricted = "하락장 1칸"          # ★ 12-25 대장: 그 1칸은 그날 '공격' 분야 종목만(매수 터널)
+        else:
+            self._tunnel_restricted = ""
 
         # ★ 2026-10-19 대장 결정 — 장중 하락 확대 감지(core/intraday_guard.py)가 켜지면 그날 남은 시간 신규매수 쉬기
         guard, new = self._intraday_guard.check(today_str(), now_t)
@@ -1822,7 +1870,7 @@ class SBot:
             if code in sbo2_pos:
                 print(f"⛔ {code} sbo2 보유 중 — sbot 매수 제외")
                 continue
-            if not self._do_buy(code, cand["curr"], buy_amount):
+            if not self._do_buy(code, cand["curr"], buy_amount, engine=grade or "pool"):
                 continue
             try:
                 import weather_control
@@ -2297,6 +2345,15 @@ class SBot:
 
                 st              = _read_state()
                 self._is_paused = st.get("paused", False)
+                # ★ 12-25 매수 터널: 날씨판이 건 '아침 쉼' 멈춤이면 매수 길은 열고(하락장 1칸 = 공격 분야만) — 대장이 건 멈춤·
+                #   손실 한도·장중 날씨 쉼은 그대로 멈춤
+                self._rest_mode = False
+                try:
+                    import buy_tunnel
+                    if self._is_paused and buy_tunnel.rest_mode(st):
+                        self._is_paused, self._rest_mode = False, True
+                except Exception as e:
+                    print(f"⚠️ [SWING] 아침 쉼 1칸 확인 오류(그대로 멈춤): {e}")
                 # ★ 2026-10-06: 키키 !리스크중단(전봇 긴급중단)을 sbot은 확인 안 해서
                 #   "전봇 중단"이라고 답해도 계속 매수했음 — 신규매수만 멈추고
                 #   보유종목 매도체크는 일시중단 분기에서 그대로 계속된다.

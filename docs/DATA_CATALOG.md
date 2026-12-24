@@ -131,6 +131,14 @@
 | `intelligence/sector_monitor.db` | 키움 테마 흐름, 테마 안 종목 모멘텀(분 단위) | `yeongam9-sector` 서비스 | 🔒 |
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
 
+**🚇 매수 터널 `intelligence/buy_tunnel.db` (12-28~ 실전, 대장 12-23 설계 · `core/buy_tunnel.py`)**
+
+| 표 | 내용 | 쓰는 곳 / 언제 | 보존 |
+|---|---|---|---|
+| tunnel_log | 봇이 사려던 순간마다 판정(buy·wait·skip) · 이유 · 고려 1~7 값(JSON: 날씨·칸·금액·분야·물량 일정 '미수집/없음'·전일 대비·잔량비·거래량·위치·수급·화면 카드…) · 실제 산 수량·가격 | sbot `_do_buy`·데이봇 `_do_buy_locked`(엔진 매수만) | 🔒 |
+| wait_list | 오늘 대기 중 종목(첫 대기 시각·이유·다시 살 때 쓸 값) — 15:20에 skip으로 닫음 | 터널 · 데이봇 `_tunnel_retry`(1분) | 하루 |
+| follow | 판정 뒤 성적(당일 종가·D+1·D+5·D+10) — 1달 평가용(채우는 스크립트는 아라 몫) | (예정) | 🔒 |
+
 **자금시장 날씨판 `intelligence/money_weather.db` (11-17~, 대장 "자금시장 자체의 날씨판 — 키키가 관제탑")**
 
 | 표 | 내용 | 쓰는 곳 / 언제 | 출처 칸 | 보존 |

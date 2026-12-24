@@ -134,7 +134,8 @@ flowchart LR
 | `core/account_sync.py` | **기동 시 DB 정합성 동기화** | `sbot` 재시작 시 실계좌 잔고와 `sbot_trade_history.db`를 맞춰 누락 매수 추가·이미 없는 미청산 행 정리 | `sbot` 시작 시 1회 |
 | `core/kis_api.py` | **한투 API 창구 (`KIS_*2`)** | 스윙 계좌 REST 호출(초당 ~12회 스로틀), KRX/NXT 분기, 반올림 매수(`round_qty` +30%) | `sbot` 수시 호출 |
 | `core/kis_websocket.py` | **한투 실시간 전화선** | `H0STCNI0` 체결통보 수신으로 예수금(`cash`)·포지션 실시간 갱신 (장외/주말/휴일엔 중지) | `sbot` 내 데몬 스레드 |
-| `core/seed_ladder.py` | **시드 계단 계산기** | 매일 `08:30` 계좌 총액 확인 → 600만~1,200만 계단 터치 시 슬롯당 금액(120만~200만) 상향, 1,200만 초과 시 출금 알림 | `sbot` 08:30 일 1회 |
+| `core/seed_ladder.py` | **종목당 금액(12-25 매수 터널 규칙)** | 매일 `08:30` 계좌 총액 ÷ 6칸, 10만 단위 내림 **양방향**(600만 100만·660만 110만·590만 90만) · 1,200만 초과 시 출금 알림 | `sbot` 08:30 일 1회 |
+| `core/buy_tunnel.py` | **🚇 매수 터널(12-28~)** | 엔진 매수(통합 후보 `grade`)만 `_do_buy` 앞에서: 관문 skip(정규장만·칸 6(저PBR 1칸 붙기 전엔 6칸 일반)+잉여·고가주 20%·30일 재매수·물량 일정·같은 분야 2·과열 +5%) / 대기(09:10 전·장중 쉼·셋 다 10분 하락·잔량비<1·거래량<10만, 다음 루프에 다시) / 점수 기록 · 금액 = min(봇 금액, 칸 금액) · 하락장·방어 1칸과 **아침 쉼 1칸 = 그날 '공격' 분야만** · 대장 명령 매수·보충·물타기는 안 거침 · `BUY_TUNNEL=on/log/off` · 기록 `intelligence/buy_tunnel.db` | `sbot` 매수마다 |
 | `core/market_regime.py` · `weather_control.py` | **시장 국면 · 날씨판 연동** | 20일선 위 비율(`<35%` 하락장 / `<50%` 약한 장) 계산, 키키가 적은 날씨(`쉼`·`방어`) 읽기 | `sbot` 매수 시 참조 |
 | `core/master_db.py` · `common_utils.py` · `interface/notifier.py` | **통합 장부 · 도구 · 알림** | `master_trades.db` 갱신·`sbo2` 교차보유/긴급중단 확인, 파일락 상태 저장, `[SBOT]` 디스코드 알림 | `sbot` 매 루프·매매마다 |
 
@@ -216,7 +217,7 @@ flowchart LR
 | `pace_buys` | `{date, times:[HHMM…]}` | ★12-15 자동 신규 매수 시각 — 아침 방어·쉼을 대장이 해제한 날 **나눠 사기**(`weather_control.pace_check`: 매수 한 건 뒤 30분, 11:50 전엔 남은 슬롯 절반·최소 1) 판단용 |
 | `paused` / `pause_reason` | 매수 정지 플래그 & 사유(`"weather_rest"` / `"manual"` / `""`) | `weather_control`·`kiki_cmd` → `sbot`, `kiki` |
 | `daily_loss` / `loss_date` | 손절 카운터 (`!s시작` 재개 시 `kiki_cmd`가 `0`으로 리셋) | `sbot`, `kiki_cmd` → `sbot` |
-| `seed_checked` / `seed_level` / `seed_total` | 시드 계단 오늘 점검일 / 현재 계단(600만~1,200만) / 마지막 계좌 총액 | `sbot`(`seed_ladder`) → `sbot`, `evening_report` |
+| `seed_checked` / `seed_level` / `seed_total` | 오늘 점검일 / 그날 총액(12-25~ 계단 = 총액) / 마지막 계좌 총액 | `sbot`(`seed_ladder`) → `sbot`, `evening_report` |
 | `watchlist` / `watchlist_expire` / `watchlist_source` / `hts_watchlist` / `hts_updated_at` | 키키가 `09:00/11:00/14:00` 및 명령으로 동기화해 두는 관심종목 목록 | `kiki` → `kiki_cmd` |
 | `pending_cmd` / `cmd_result` | 키키 원격 명령(`sell` / `buy` / `hold`) ↔ `sbot` 처리 결과 | `kiki_cmd`·`sell_at_breakeven` ↔ `sbot` |
 | `score_enter` | 기본 매수 진입 기준점(85) | `sbot` |

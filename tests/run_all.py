@@ -21,7 +21,8 @@ def run_tests() -> bool:
     for path in sorted(glob.glob(os.path.join(HERE, "test_*.py"))):
         name = os.path.basename(path)
         # 파일을 직접 실행(tests/가 import 경로에 잡혀 _helpers를 찾음, 각 파일은 unittest.main())
-        res = subprocess.run([sys.executable, path], cwd=REPO, capture_output=True, text=True)
+        res = subprocess.run([sys.executable, path], cwd=REPO, capture_output=True, text=True,
+                             env=dict(os.environ, BUY_TUNNEL=os.environ.get("BUY_TUNNEL_TEST", "off")))   # ★ 12-25 터널 기본 끔
         passed = res.returncode == 0
         ok &= passed
         print(f"{'✅' if passed else '❌'} {name}")

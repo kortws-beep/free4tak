@@ -205,6 +205,13 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
     except Exception:
         pass
     L.append("⚠️ " + " / ".join(warn) if warn else "✅ 이상 없음")
+    try:                                     # ★ 12-25 매수 터널 하루 요약(대장 12-23 — 첫 주 매일 보고, 1달 뒤 조이기)
+        import buy_tunnel
+        t = buy_tunnel.summary(date)
+        if t:
+            L.append(t)
+    except Exception:
+        pass
     return "\n".join(L)
 
 
