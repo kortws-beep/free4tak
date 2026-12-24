@@ -67,6 +67,16 @@ class T(unittest.TestCase):
         c.execute("DELETE FROM release_obs")
         q["NQ=F"] = (99.9, ts)
         self.assertEqual(w._release_watch(c, day, now, q), [])                       # 선물 10분 하락 → 안 풂
+        # ★ 아라 #34①: 쉼 → 방어 풀었을 것 뒤엔 그 시각부터 방어 → 보통도
+        c.execute("INSERT INTO alerts VALUES (?, '10:05', '쉼', 'A', '')", (day,))
+        q["NQ=F"] = (100.1, ts)
+        self.assertIn("'쉼' → '방어'", w._release_watch(c, day, now, q)[0])
+        for s, p in (("069500", 99.8), ("229200", 99.8), ("NQ=F", 100.1)):
+            c.execute("INSERT INTO ticks VALUES (?,?,?,?)", (f"{day} 10:15", s, p, f"{day} 10:15"))
+        later = datetime.datetime(2026, 12, 28, 10, 30)
+        ts2 = later.strftime("%Y-%m-%d %H:%M")
+        q2 = {"069500": (100.6, ts2), "229200": (100.6, ts2), "NQ=F": (100.2, ts2)}
+        self.assertIn("'방어' → '보통", w._release_watch(c, day, later, q2)[0])
 
     def test_stale_baseline(self):
         db = os.path.join(tempfile.mkdtemp(), "u.db")

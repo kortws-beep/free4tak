@@ -1162,6 +1162,11 @@ class DayBot:
                 with self._positions_lock:
                     if code in self.positions:
                         self.positions[code]["swing_src"] = src
+                try:                                       # ★ 아라 #34③: 후보 기록도(_wait = 터널 대기 뒤 매수 — 01-16 따로 성적)
+                    self.db.log_candidate(code, it.get("name") or self._name(code), f"swing_{src}_wait", price, 0.0,
+                                          bought=True, skip_reason="")
+                except Exception:
+                    pass
 
     def _do_buy(self, code: str, name: str, price: float, source_tier: str,
                 is_last_slot: bool = False, amount_cap: int = 0) -> bool:

@@ -21,14 +21,14 @@ class Ledger(unittest.TestCase):
             os.makedirs(os.path.join(self.base, d))
         c = sqlite3.connect(os.path.join(self.base, "intelligence", "sector_engine.db"))
         c.execute("CREATE TABLE kiwoom_theme_member (theme_nm TEXT, code TEXT, updated_at TEXT)")
-        for th, codes in (("반도체장비", "000001 000002"), ("바이오", "000003 000004"), ("혼자", "000005")):
+        for th, codes in (("반도체장비", "000001 000002 000006"), ("바이오", "000003 000004"), ("혼자", "000005")):
             for cd in codes.split():
                 c.execute("INSERT INTO kiwoom_theme_member VALUES (?,?,'t')", (th, cd))
         c.commit(); c.close()
         c = sqlite3.connect(os.path.join(self.base, "lina_bot", "kr_theme_finance.db"))
         c.execute("CREATE TABLE kr_stock_master (code TEXT, name TEXT, market TEXT)")
         c.execute("CREATE TABLE kr_stock_daily_data (date TEXT, stock_name TEXT, close_price REAL, trade_value REAL)")
-        for cd, nm, p0, p1 in (("000001", "가", 100, 110), ("000002", "나", 100, 102),
+        for cd, nm, p0, p1 in (("000001", "가", 100, 110), ("000002", "나", 100, 102), ("000006", "분할", 500, 100),
                                ("000003", "다", 100, 95), ("000004", "라", 100, 97), ("000005", "마", 100, 130)):
             c.execute("INSERT INTO kr_stock_master VALUES (?,?,'KOSDAQ')", (cd, nm))
             c.execute("INSERT INTO kr_stock_daily_data VALUES (?,?,?,1e9)", (PREV, nm, p0))
@@ -48,7 +48,7 @@ class Ledger(unittest.TestCase):
         self.assertEqual([x["kiwoom"] for x in r], ["반도체장비", "바이오"])         # 1종목 테마(혼자)는 뺌
         a = r[0]
         self.assertEqual((a["flu_rt"], a["rising"], a["leader"], a["feat_cnt"], a["amt_b"]), (6.0, "2/2", "가", 1, 20))
-        self.assertEqual(r[1]["flu_rt"], -4.0)
+        self.assertEqual(r[1]["flu_rt"], -4.0)                                         # 분할(-80%)은 평균에서 빠짐(아라 #34②)
 
     def test_save_sides_and_overwrite(self):
         self.assertEqual(T.save(DAY, self.base, self.db), 2)

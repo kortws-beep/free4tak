@@ -974,6 +974,7 @@ def picks_codes(d: dict) -> list:
         s = d.get(k) or {}
         for part in ("good", "swap", "watch"):
             out += [r.get("code") for r in (s.get(part) or [])]
+    out += [r.get("code") for r in ((d.get("prop") or {}).get("good") or [])]      # ★ 12-25 🏔️ 버팀목
     return list(dict.fromkeys(c for c in out if c))
 
 

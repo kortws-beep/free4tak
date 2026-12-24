@@ -358,7 +358,11 @@ class Watch:
         if not a:
             return []
         at0, lv = a
-        if conn.execute("SELECT 1 FROM release_obs WHERE date=? AND from_lv=?", (day, lv)).fetchone():
+        done = conn.execute("SELECT at FROM release_obs WHERE date=? AND from_lv=?", (day, lv)).fetchone()
+        if done and lv == "쉼":                     # ★ 아라 #34①: 쉼→방어 풀었을 것 뒤엔 그 시각부터 방어→보통도 관찰
+            at0, lv = done[0], "방어"
+            done = conn.execute("SELECT 1 FROM release_obs WHERE date=? AND from_lv='방어'", (day,)).fetchone()
+        if done:
             return []
         since, rbs = f"{day} {at0}", {}
         for s in KR:
@@ -370,8 +374,12 @@ class Watch:
             rbs[s] = (q[s][0] / lo - 1) * 100
         if CONFIRM not in q or not fresh(q[CONFIRM][1], now):
             return []
-        ago = (now - datetime.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
-        r = conn.execute("SELECT price FROM ticks WHERE sym=? AND ts<=? AND ts>=? ORDER BY ts DESC LIMIT 1",
+        try:                                        # ★ 아라 #34①: 야후 선물은 ~10분 지연 → 기록 시각(ts) 말고 시세 시각(quote_ts)으로 10분
+            qnow = datetime.datetime.strptime(q[CONFIRM][1], "%Y-%m-%d %H:%M")
+        except (TypeError, ValueError):
+            return []
+        ago = (qnow - datetime.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
+        r = conn.execute("SELECT price FROM ticks WHERE sym=? AND quote_ts<=? AND ts>=? ORDER BY ts DESC LIMIT 1",
                          (CONFIRM, ago, since)).fetchone()
         if not r or not r[0]:
             return []

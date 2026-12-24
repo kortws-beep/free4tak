@@ -29,6 +29,7 @@ SM_DB = os.path.join(_BASE, "intelligence", "sector_monitor.db")
 MASTER_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
 TOP_N, BOTTOM_N = 15, 5          # 저장: 강한 15 · 약한 5
 SHOW_TOP, SHOW_BOTTOM = 10, 3    # 저녁 보고: 강한 10 · 약한 3
+MAX_ABS_RT = 30.5                # 하루 등락이 이보다 크면 미수정 주가(액면분할·권리락) — 테마 평균에서 뺌
 
 
 def _ro(p):
@@ -123,6 +124,8 @@ def ledger(day: str, base: str = None, d: dict = None) -> list:
             p = px.get(names.get(cd, ""), {})
             if day in p and prev in p and p[prev][0]:
                 rt = (p[day][0] / p[prev][0] - 1) * 100
+                if abs(rt) > MAX_ABS_RT:                   # ★ 아라 #34②: 가격제한 ±30% 밖 = 분할·권리락 등 미수정 주가 → 평균에서 뺌
+                    continue
                 rts.append(rt)
                 amt += p[day][1]
                 if lead[1] is None or rt > lead[1]:
@@ -166,10 +169,13 @@ def quick(day: str = None, base: str = None) -> dict:
 def save(day: str = None, base: str = None, db: str = None, d: dict = None) -> int:
     """그날 테마 한 줄(일봉 기준 강 15·약 5)을 장부에 저장(같은 날은 덮어씀) → 저장한 줄 수. 일봉 없으면 0."""
     day = day or datetime.date.today().isoformat()
-    rows = _dedupe(ledger(day, base, d))
-    if not rows:
+    raw = ledger(day, base, d)
+    if not raw:
         return 0
-    b = {"date": day, "top": rows[:TOP_N], "bottom": [r for r in reversed(rows[TOP_N:]) if r["flu_rt"] < 0][:BOTTOM_N]}
+    top = _dedupe(raw)[:TOP_N]
+    tops = {r["canon"] for r in top}
+    bottom = [r for r in _dedupe(list(reversed(raw))) if r["canon"] not in tops and r["flu_rt"] < 0][:BOTTOM_N]   # ★ 아라 #34②
+    b = {"date": day, "top": top, "bottom": bottom}
     now = datetime.datetime.now().isoformat(timespec="seconds")
     c = _conn(db)
     try:
