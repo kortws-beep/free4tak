@@ -2117,10 +2117,10 @@ class SBot:
         self._apply_seed_amount(r["level"])
         if r["total"] is None:
             return
-        print(f"🪜 [sbot] 시드 계단 — 총액 {r['total']:,.0f}원 · 계단 {r['level'] // 10000:,}만 · 종목당 {r['amount']:,}원")
-        if r["raised"]:
-            self._notify(f"🪜 sbot 총액 {r['total'] // 10000:,.0f}만 — {r['level'] // 10000:,}만 터치! "
-                         f"종목당 {r['amount'] // 10000:,}만으로 올림", critical=True)
+        print(f"🪜 [sbot] 시드 — 총액 {r['total']:,.0f}원 · 종목당 {r['amount']:,}원(6칸)")
+        if r["raised"] or r.get("lowered"):          # ★ 12-25 매수 터널: 시드 ÷ 6칸, 10만 단위 — 양방향(아라 #30⑦)
+            self._notify(f"🪜 sbot 총액 {r['total'] // 10000:,.0f}만 — 종목당 {r['amount'] // 10000:,}만으로 "
+                         f"{'올림' if r['raised'] else '내림'}(시드 ÷ 6칸)", critical=True)
         if r["over"] > 0:
             self._notify(f"🎯 sbot 총액 {r['total'] // 10000:,.0f}만 — 목표 1200만 넘음, "
                          f"넘은 {r['over'] // 10000:,}만 출금하면 돼요(대장 규칙)", critical=True)

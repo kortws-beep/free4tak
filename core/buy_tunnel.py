@@ -192,7 +192,9 @@ def volume_events(name: str, days: list, db: str = None) -> tuple:
     except Exception:
         return [], False
     collected = any(o == "인포스탁 스케줄" for _d, _t, o in rows)
-    hits = [f"{d} {t}" for d, t, _o in rows if name and t.replace(" ", "").startswith(name.replace(" ", ""))
+    # ★ 아라 #30④: '삼현'이 '삼현철강 추가상장'에 걸리던 오탐 → 이름 바로 뒤가 띄어쓰기·괄호·물량 낱말이어야
+    pat = re.compile(r"^" + re.escape((name or "").strip()) + r"(\s|\(|" + "|".join(VOL_WORDS) + ")") if name else None
+    hits = [f"{d} {t}" for d, t, _o in rows if pat and pat.match((t or "").strip())
             and any(w in t.replace(" ", "") for w in VOL_WORDS)]
     return hits, collected
 
@@ -333,6 +335,13 @@ def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: dat
     f["slot"] = info
     if not ok:
         return out("skip", reason)
+    if not seed or seed <= 0:                      # ★ 아라 #30②: 08:30 전·조회 실패면 시드 0 → 고가주 전부 막혔음 → 기본 시드
+        try:
+            import seed_ladder
+            seed = seed_ladder.RULES[bot]["base_level"]
+            f["seed_fallback"] = True
+        except Exception:
+            pass
     amt = slot_amount(bot, seed)
     amt2, hp = high_price_check(price, amt, seed)
     f["amount"], f["slot_amount"] = amt2, amt

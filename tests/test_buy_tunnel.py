@@ -112,6 +112,15 @@ class Gates(Base):
         r = self.j()
         self.assertEqual(r["action"], "skip"); self.assertIn("물량", r["why"][0])
         self.assertEqual(self.j(code="000020", name="밥")["factors"]["volume_event"], "없음")
+        c = sqlite3.connect(self.p["mw"])
+        c.execute("INSERT INTO events VALUES (?, '물량(상장·보호예수)', '밥상 추가상장(CB전환)', '인포스탁 스케줄')", (DAY,))
+        c.commit(); c.close()
+        self.assertEqual(self.j(code="000020", name="밥")["action"], "buy")            # 아라 #30④ '밥'≠'밥상'
+
+    def test_seed_zero_fallback(self):
+        r = self.j(price=900_000, seed=0)                                               # 아라 #30② 시드 모르면 기본 400만
+        self.assertTrue(r["factors"].get("seed_fallback")); self.assertEqual(r["action"], "skip")   # 2주 180만 > 80만
+        self.assertEqual(self.j(seed=0)["amount"], 800_000)
 
     def test_sector_two(self):
         r = self.j(code="000003", name="다", positions={"000001": {"engine": "swing"}}, other_codes=["000002"])

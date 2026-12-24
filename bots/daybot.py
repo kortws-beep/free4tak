@@ -869,10 +869,10 @@ class DayBot:
         self._apply_seed_amount(r["level"])
         if r["total"] is None:
             return
-        print(f"🪜 [daybot] 시드 계단 — 총액 {r['total']:,.0f}원 · 계단 {r['level'] // 10000:,}만 · 종목당 {r['amount']:,}원")
-        if r["raised"]:
-            self._notify(f"🪜 daybot 총액 {r['total'] // 10000:,.0f}만 — {r['level'] // 10000:,}만 터치! "
-                         f"종목당 {r['amount'] // 10000:,}만으로 올림", critical=True)
+        print(f"🪜 [daybot] 시드 — 총액 {r['total']:,.0f}원 · 종목당 {r['amount']:,}원(5칸)")
+        if r["raised"] or r.get("lowered"):          # ★ 12-25 매수 터널: 시드 ÷ 5칸, 5만 단위 — 올라갈 때도 내려갈 때도(아라 #30⑦)
+            self._notify(f"🪜 daybot 총액 {r['total'] // 10000:,.0f}만 — 종목당 {r['amount'] // 10000:,}만으로 "
+                         f"{'올림' if r['raised'] else '내림'}(시드 ÷ 5칸)", critical=True)
         if r["over"] > 0:
             self._notify(f"🎯 daybot 총액 {r['total'] // 10000:,.0f}만 — 목표 500만 넘음, "
                          f"넘은 {r['over'] // 10000:,}만 출금하면 돼요(대장 규칙)", critical=True)
@@ -1160,6 +1160,9 @@ class DayBot:
     def _do_buy_locked(self, code: str, name: str, price: float, source_tier: str,
                        is_last_slot: bool = False, amount_cap: int = 0) -> bool:
         self._last_buy_fail = ""
+        if code in self.positions or code in self._pending_orders:      # ★ 12-25 아라 #30③: 두 엔진이 같은 종목을 동시에
+            self._buy_fail(code, "이미 보유·주문 중")
+            return False
         _why = self._pace_block()               # ★ 12-15 해제 뒤 나눠 사기 — 엔진 앞에서도 보지만 마지막 안전망
         if _why:
             self._buy_fail(code, _why)
@@ -2593,13 +2596,13 @@ class DayBot:
                     print(f"⚠️ [daybot] 아침 쉼 1칸 확인 오류(그대로 멈춤): {e}")
                 # ★ 2026-10-06: 전봇 긴급중단(키키 !리스크중단)도 반영 — 기존엔 cbot만
                 #   확인했음. 신규매수(9번)만 멈추고 매도감시는 계속.
-                if not self._is_paused:
-                    try:
-                        from master_db import is_paused_all as _is_paused_all
-                        if _is_paused_all():
-                            self._is_paused = True
-                    except Exception:
-                        pass
+                try:                                       # ★ 12-25 아라 #30①: 날씨 멈춤인 날도 !리스크중단(전봇 긴급)은 봐야 —
+                    from master_db import is_paused_all as _is_paused_all          #   안 그러면 자사주·아침 쉼 1칸이 계속 삼
+                    if _is_paused_all():
+                        self._is_paused = True
+                        self._rest_mode = self._weather_pause = False
+                except Exception:
+                    pass
 
                 # 5) 일일 초기화 — 새 날이면 당일 관련 플래그 리셋.
                 #    ★ 이 지점에 도달했다는 것 자체가 "오늘은 주말도 휴장일도
@@ -2690,8 +2693,13 @@ class DayBot:
                     self._scan_thread.start()
 
                 # 9-9) ★ 12-25 매수 터널 대기 종목 다시 판정(1분마다, 정규장만)
-                if (not self._is_paused or self._rest_mode) and BUY_START_TIME <= now_t < "1520":
-                    self._tunnel_retry()
+                if ((not self._is_paused or self._rest_mode) and BUY_START_TIME <= now_t < "1520"
+                        and time.time() - getattr(self, "_tunnel_retry_ts", 0) >= 60
+                        and (self._scan_thread is None or not self._scan_thread.is_alive())):
+                    # ★ 12-25 아라 #30③: 메인 루프에서 바로 돌리면 손절·익절 감시가 늦어지고 스윙 엔진(스레드)과 같은 종목을
+                    #   동시에 살 수 있었음 → 다른 엔진과 같은 스캔 스레드 칸으로
+                    self._scan_thread = threading.Thread(target=self._tunnel_retry, daemon=True)
+                    self._scan_thread.start()
 
                 # 10) 상태 저장
                 self._save_state()
