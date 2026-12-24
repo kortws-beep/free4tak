@@ -153,5 +153,43 @@ class Sbot(Daybot):
         b._do_buy("222220", 1_480_000, 1_000_000, engine="s7")
         self.assertEqual(b.api.buys[-1][1], 1_500_000)                             # 고가주는 1주 값
 
+
+class SbotLowPbr(unittest.TestCase):
+    def setUp(self):
+        os.environ["BUY_TUNNEL"] = "on"
+        import lowpbr_pick
+        self.L = lowpbr_pick
+        self.cands = [{"code": "333330", "name": "저", "grade": "lowpbr", "score": 0, "curr": 5000, "ai_reason": "x"}]
+        lowpbr_pick.candidates = lambda today=None, **k: list(self.cands)
+        lowpbr_pick.prepare = lambda codes, today=None: None
+        lowpbr_pick.universe = lambda db=None: []
+
+    def tearDown(self):
+        os.environ["BUY_TUNNEL"] = "off"
+
+    def test_reserved_when_candidates(self):
+        b = mk_s()
+        r = b._get_lowpbr_candidates()
+        self.assertEqual([c["code"] for c in r], ["333330"]); self.assertTrue(b._lowpbr_today)
+        seen = {}
+        buy_tunnel.judge = lambda bot, code, *a, **k: (seen.update(k) or {"action": "buy", "why": [], "factors": {}, "amount": 0})
+        for n in ("log", "mark_bought"):
+            setattr(buy_tunnel, n, lambda *a, **k: None)
+        buy_tunnel.held_codes = lambda bot: []
+        buy_tunnel.quote_of = lambda api, code: {}
+        buy_tunnel.rest_buys_today = lambda bot: 0
+        buy_tunnel.waited_minutes = lambda bot, code: 0
+        b._do_buy("333330", 5000, 1_000_000, engine="lowpbr")
+        self.assertEqual(seen["active_reserved"], ["lowpbr"])
+
+    def test_yield_when_none(self):
+        self.cands = []
+        b = mk_s()
+        self.assertEqual(b._get_lowpbr_candidates(), []); self.assertFalse(b._lowpbr_today)   # 0개면 일반에 양보
+
+    def test_off_when_tunnel_off(self):
+        os.environ["BUY_TUNNEL"] = "off"
+        self.assertEqual(mk_s()._get_lowpbr_candidates(), [])
+
 if __name__ == "__main__":
     unittest.main()

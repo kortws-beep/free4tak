@@ -241,6 +241,7 @@ CAP_STATE = os.path.join(_BASE, "lina_bot", "cap_alert_state.json")   # 리나 �
 SLOT_KISNEW = "kisnew"     # KIS "new" 관심그룹
 SLOT_S7     = "s7"         # 대형주 급락매수(S7)
 SLOT_LABEL = {
+    "lowpbr": "저PBR(김태성)",       # ★ 12-25 매수 터널 저PBR 전용 칸(core/lowpbr_pick.py)
     SLOT_KISNEW: "KIS관심그룹",
     SLOT_S7:     "S7급락매수",
 }
@@ -757,7 +758,7 @@ class SBot:
                 "sbot", code, self._name(code), price, engine, positions=pos, other_codes=buy_tunnel.held_codes("daybot"),
                 state=st, psbl_cash=getattr(self, "_last_psbl_cash", 0) or 0, seed=st.get("seed_total") or 0,
                 quote=buy_tunnel.quote_of(self.api, code), rest_buys_today=buy_tunnel.rest_buys_today("sbot"),
-                active_reserved=[],                     # 저PBR 칸 엔진 붙기 전엔 6칸 다 일반(아라 '0개면 양보')
+                active_reserved=["lowpbr"] if getattr(self, "_lowpbr_today", False) else [],   # 김태성표 0개면 일반에 양보(아라)
                 waited_min=buy_tunnel.waited_minutes("sbot", code),
                 restricted=getattr(self, "_tunnel_restricted", ""))
             buy_tunnel.log("sbot", res, code, self._name(code), price, args={"price": price, "amount": amount, "engine": engine})
@@ -1577,7 +1578,7 @@ class SBot:
         keep, dropped = [], []
         for c in cands:
             name = c.get("name") or ""
-            if c.get("grade") == SLOT_S7 or not name:
+            if c.get("grade") in (SLOT_S7, "lowpbr") or not name:      # ★ 12-25 저PBR 칸은 원래 덜 움직이는 종목
                 keep.append(c)
                 continue
             if name not in cache:
@@ -1621,6 +1622,29 @@ class SBot:
             self._pool_candidates, positions_view, MAX_POSITIONS, api=self.api,
         )
 
+    def _get_lowpbr_candidates(self) -> list:
+        """★ 12-25 대장 '6칸 중 1칸은 저PBR — 김태성표'(core/lowpbr_pick.py) — 매수 터널이 켜졌을 때만, 하루 한 번 뽑음.
+        통과 0개면 self._lowpbr_today=False → 터널이 그 칸을 일반 후보에 양보(아라)."""
+        self._lowpbr_today = False
+        try:
+            import buy_tunnel
+            if buy_tunnel.mode() != "on" or os.getenv("SBOT_LOWPBR", "on").strip().lower() == "off":
+                return []
+            import lowpbr_pick
+            today = today_str()
+            if getattr(self, "_lowpbr_cache", (None, []))[0] != today:
+                lowpbr_pick.prepare([r[0] for r in lowpbr_pick.universe()], today)      # 빠진 재료는 뒤에서 채움
+                self._lowpbr_cache = (today, lowpbr_pick.candidates(today))
+                names = ", ".join(c["name"] for c in self._lowpbr_cache[1]) or "없음(칸은 일반에 양보)"
+                print(f"   💎 저PBR 칸(김태성표) 후보: {names}")
+            cands = [c for c in self._lowpbr_cache[1] if c["code"] not in self.positions]
+            held = any(self.code_tag_map.get(c) == "lowpbr" for c in self.positions)
+            self._lowpbr_today = bool(cands) or held
+            return [dict(c) for c in cands]
+        except Exception as e:
+            print(f"⚠️ [SWING] 저PBR 칸 후보 오류(일반 칸으로): {e}")
+            return []
+
     def _get_unified_candidates(self, now_t: str, score_enter: int, psbl_cash: int) -> list:
         """모든 소스(키움/new/모멘텀/추세/완화/유튜브/S7)를 하나의 점수순
         랭킹 리스트로 병합."""
@@ -1638,6 +1662,7 @@ class SBot:
         all_candidates += [self._normalize_pool_candidate(c) for c in self._pool_candidates]
 
         all_candidates += self._get_megacap_candidates(psbl_cash)
+        all_candidates += self._get_lowpbr_candidates()
 
         all_candidates = self._drop_low_vol(all_candidates)
 
