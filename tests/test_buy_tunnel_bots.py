@@ -96,6 +96,14 @@ class Daybot(unittest.TestCase):
         self.assertEqual(self.calls[-1][2][2], "buyback")                         # 자사주 = 전용 칸
         self.assertEqual(b.api.buys[-1][1], 800_000)                              # 자사주도 80만(대장)
 
+    def test_swing_src_passed(self):          # ★ 12-25 2차 ⑤-나②: 고무공 출처가 터널까지
+        b = mk()
+        b._swing_src_hint = {"111110": "rubber"}
+        b._do_buy("111110", "가", 10000, daybot.swing_pick.TAG)
+        self.assertEqual(self.calls[-1][3]["sub"], "rubber")
+        b._do_buy("111112", "다", 10000, daybot.buyback_signal.TAG)
+        self.assertEqual(self.calls[-1][3]["sub"], "")
+
     def test_log_mode_buys_anyway(self):
         os.environ["BUY_TUNNEL"] = "log"
         self.res = {"action": "skip", "why": ["과열"], "factors": {}, "amount": 0}

@@ -948,6 +948,8 @@ class DayBot:
                 if price <= 0:
                     continue
                 self.code_name_map.setdefault(code, name)
+                self._swing_src_hint = getattr(self, "_swing_src_hint", {})
+                self._swing_src_hint[code] = src               # ★ 12-25 2차 ⑤-나②: 터널이 고무공 갭 대기를 알게
                 ok = self._do_buy(code, name, price, swing_pick.TAG, amount_cap=amount)
                 if not ok and getattr(self, "_tunnel_last", {}).get(code) == "wait":
                     sw["tried"].remove(code)               # ★ 12-25 터널 대기 — 다음 1분에 다시(10시 뒤엔 _tunnel_retry가)
@@ -1100,6 +1102,7 @@ class DayBot:
         if md == "off":
             return True, amount
         engine = "buyback" if source_tier == buyback_signal.TAG else (source_tier or "")
+        sub = (getattr(self, "_swing_src_hint", {}) or {}).get(code, "") if source_tier == swing_pick.TAG else ""
         try:
             st = _read_state()
             with self._positions_lock:
@@ -1110,9 +1113,9 @@ class DayBot:
                 "daybot", code, name, price, engine, positions=pos, other_codes=buy_tunnel.held_codes("sbot"),
                 state=st, psbl_cash=psbl_cash, seed=st.get("seed_total") or 0, quote=buy_tunnel.quote_of(self.api, code),
                 rest_buys_today=buy_tunnel.rest_buys_today("daybot"),
-                waited_min=buy_tunnel.waited_minutes("daybot", code))
+                waited_min=buy_tunnel.waited_minutes("daybot", code), sub=sub)
             buy_tunnel.log("daybot", res, code, name, price,
-                           args={"price": price, "source_tier": source_tier, "amount_cap": amount_cap})
+                           args={"price": price, "source_tier": source_tier, "amount_cap": amount_cap, "swing_src": sub})
         except Exception as e:
             print(f"⚠️ [매수 터널] 판정 오류 — 옛 방식으로 진행: {e}")
             return True, amount
@@ -1149,8 +1152,16 @@ class DayBot:
             price = self._get_current_price(code)
             if price <= 0:
                 continue
-            self._do_buy(code, it.get("name") or self._name(code), price, a.get("source_tier") or it.get("engine") or "",
-                         amount_cap=int(a.get("amount_cap") or 0))
+            src = a.get("swing_src") or ""
+            if src:
+                self._swing_src_hint = getattr(self, "_swing_src_hint", {})
+                self._swing_src_hint[code] = src
+            ok = self._do_buy(code, it.get("name") or self._name(code), price, a.get("source_tier") or it.get("engine") or "",
+                              amount_cap=int(a.get("amount_cap") or 0))
+            if ok and src:                                 # ★ 12-25 대기 뒤 산 스윙 종목도 출처 남김(반작용 칸 셈·성적표)
+                with self._positions_lock:
+                    if code in self.positions:
+                        self.positions[code]["swing_src"] = src
 
     def _do_buy(self, code: str, name: str, price: float, source_tier: str,
                 is_last_slot: bool = False, amount_cap: int = 0) -> bool:

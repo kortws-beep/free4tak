@@ -31,6 +31,7 @@ BEAR_TURN_STOP_PCT = 10.0   # ★ 12-19 안건 9(대장 전체 OK): 하락장(<3
 HOLD_DAYS = 7
 CLOSE_AT = "1510"
 STRONG_REGIME = 50.0
+RUBBER_DEEP_CUT = -40.0   # ★ 12-25 2차 ⑤-나①(대장 OK): 1개월 고점 대비 -40%↓ 고무공은 안 삼(아라 2년 검증 — 손절 22%·평균 +0.14%, -15~-25%는 손절 8%·+0.78%)
 
 
 def load_picks(today: str, path: str = PICKS) -> dict:
@@ -47,7 +48,7 @@ def candidates(picks: dict, regime) -> tuple:
     """→ (주 슬롯 후보, 반작용 후보) 각각 [(code, name, src)] 순서대로."""
     def lst(key):
         if key == "rubber":
-            rows = picks.get("rubber") or []
+            rows = [r for r in (picks.get("rubber") or []) if r.get("dd1m") is None or r["dd1m"] > RUBBER_DEEP_CUT]
         else:
             rows = (picks.get(key) or {}).get("good") or []
         return [(r.get("code"), r.get("name"), key) for r in rows if r.get("code")]

@@ -48,6 +48,7 @@ REBUY_DAYS = 30                   # 7-c
 BREAKEVEN_PCT = 0.3               # 7-c '본절' = 수익률 이 % 이하
 SECTOR_MAX = 2                    # 7-a
 OVERHEAT_PCT = 5.0                # 4-a
+RUBBER_GAP_PCT = 2.0              # ★ 12-25 2차 ⑤-나②(대장 OK): 고무공은 전일 대비 +2%↑면 눌림 대기(아라 2년 검증 — 갭상승 +2~5% 날 +0.48% vs 갭하락 +1.98%)
 OPEN_WAIT_END = "0910"            # 고려1
 TRI_MIN = 10                      # 고려3 몇 분 등락
 TRI_STALE_MIN = 25                # 고려3 이보다 오래된 값이면 '없음'(fail-open) — 야후 나스닥 선물은 약 10분 늦음
@@ -286,16 +287,19 @@ def card_today(code: str, day: str, db: str = None) -> str:
 def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: datetime.datetime = None,
           positions: dict = None, other_codes=(), state: dict = None, psbl_cash: float = 0, seed: float = 0,
           quote: dict = None, rest_buys_today: int = 0, active_reserved=None, waited_min: float = 0,
-          restricted: str = "", paths: dict = None) -> dict:
+          restricted: str = "", paths: dict = None, sub: str = "") -> dict:
     """→ {"action": "buy"|"wait"|"skip", "why": [...], "factors": {...}, "amount": 원}
     positions = 이 봇 보유(대기 주문 포함) {code: {"engine": ...}}, other_codes = 다른 봇 보유 종목(7-a 분야 셈).
-    quote = 한투 복수시세 한 종목 {"prev_close","volume","ask_rsqn","bid_rsqn","open"}(없으면 그 관문은 통과·기록)."""
+    quote = 한투 복수시세 한 종목 {"prev_close","volume","ask_rsqn","bid_rsqn","open"}(없으면 그 관문은 통과·기록).
+    sub = 엔진 안 세부 출처(데이봇 스윙: rubber·semi·counter) — 고무공 갭 대기에 씀."""
     now = now or datetime.datetime.now()
     paths = paths or {}
     hm = now.strftime("%H%M")
     day = now.strftime("%Y-%m-%d")
     positions = positions or {}
     f = {"engine": engine, "price": price, "hhmm": hm}
+    if sub:
+        f["sub"] = sub
     why = []
 
     def out(action, reason=""):
@@ -385,6 +389,8 @@ def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: dat
         return out("wait", "장 시작 10분")
     if intra.get("level") == "쉼" and not is_bb:
         return out("wait", "장중 날씨 쉼")
+    if sub == "rubber" and f.get("chg_vs_prev") is not None and f["chg_vs_prev"] >= RUBBER_GAP_PCT:
+        return out("wait", f"고무공 전일 대비 {f['chg_vs_prev']:+.1f}% — +{RUBBER_GAP_PCT:g}% 아래 눌림 대기")
     tri = tri_returns(now, paths.get("ticks"))
     f["tri"] = {k: (round(v, 2) if v is not None else None) for k, v in tri.items()}
     if all(v is not None and v < 0 for v in tri.values()):

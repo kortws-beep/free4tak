@@ -2997,6 +2997,15 @@ async def fair_value_loop():
                 print(f"🚇 [매수 터널 채점] {today} {k}줄")
             except Exception as e:
                 print(f"⚠️ [매수 터널 채점] 오류: {e}")
+        # ★ 12-25 2차 ⑤-가 테마 장부 v1 — 일봉 수집(20:10~20:4x) 끝난 뒤 키움 테마 전부 한 줄 저장(theme_ledger.db) · 쉬는 날은 0줄
+        if _fv_state.get("theme_ledger") != today and hhmm >= "2100":
+            _fv_state["theme_ledger"] = today
+            try:
+                import theme_daily
+                k = await asyncio.to_thread(theme_daily.save, today)
+                print(f"📒 [테마 장부] {today} {k}줄")
+            except Exception as e:
+                print(f"⚠️ [테마 장부] 오류: {e}")
     except Exception as e:
         print(f"⚠️ [적정주가] 오류: {e}")
 

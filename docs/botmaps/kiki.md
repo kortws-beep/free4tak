@@ -223,6 +223,7 @@ flowchart TB
 |---|---|---|---|
 | `ticks` | `ts, sym, price, quote_ts` + 인덱스 `ix_ticks(ts, sym)` | **R / W** | 개장일 09:00~15:20 매 1분 `QQQ, SMH, NQ=F, ^N225, ^TWII, 069500, 229200` 시세 누적 및 09:01 대비·장중 고점 대비 수익률 계산(★12-15 09:00 첫 기록은 개장 전 값이라 뺌). |
 | `alerts` | `date, at, level, basis, detail` | **W** | 장중 날씨 판정(★12-15 A·B·C) 발동 시 하루 레벨당 1회 기록(같은 내용이 `money_weather.db:intraday_weather`에도). |
+| `release_obs` | `date, at, from_lv, to_lv, alert_at, kospi_rb, kosdaq_rb, nq10, kospi_px` | **W** | ★12-25 2차 ① **자동 해제 관찰** — 걸린 뒤 저점 대비 코스피200·코스닥150 둘 다 +0.7%↑ & 나스닥 선물 10분 안 빠짐이면 "여기서 한 단계 풀었을 것" DM·기록(하루 레벨당 1회, **봇 태세는 안 바꿈** → 01-16 1차 점검 때 실전 결정). `report`에 그 뒤 코스피200 흐름 같이. |
 
 ### 4.3 매매 · 리스크 · 시장 · 뉴스 · AI 사용량 DB
 | DB 파일 | 테이블 & 핵심 컬럼 | 키키 R/W | 키키 내 사용처 & 타 모듈 연계 |

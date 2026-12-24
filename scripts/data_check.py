@@ -28,6 +28,7 @@ CATALOG = [
     ("intelligence/manual_daily.db", "eval_picks", "date", None, "평가서 보고 산 종목 실전 검증 장부(12-15~, 대장 말로)"),
     ("intelligence/ai_usage.db", "calls", "ts", 3, "AI 호출 토큰 계량기(기능·모델·입출력 토큰, 12-08~)"),
     ("intelligence/us_intraday.db", "ticks", "ts", 3, "우리 장중 미국(QQQ·SMH·NQ)·아시아·한국 1분 기록(12-07~)"),
+    ("intelligence/theme_ledger.db", "theme_daily", "date", 4, "테마 장부 v1 — 키움 테마 전부 하루 한 줄(강15·약5, 일봉 기준, 2026-01~ 소급, 리나 21:00)"),
     ("intelligence/buy_tunnel.db", "tunnel_log", "day", None, "매수 터널 판정 기록(12-28~ 실전, 산 것·대기·skip 전부 — 1달 뒤 조이기)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
     # ── 리나 관찰·시장 ──

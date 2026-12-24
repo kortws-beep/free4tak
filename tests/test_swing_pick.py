@@ -18,6 +18,11 @@ class T(unittest.TestCase):
         self.assertEqual([c[0] for c in S.candidates(PICKS, 40)[0]], ["S1", "X", "R1"])   # 그 밑 반도체 먼저
         self.assertEqual(ctr, [("C1", "작1", "counter")])
 
+    def test_rubber_deep_cut(self):          # ★ 12-25 2차 ⑤-나①: 1개월 -40%↓ 고무공은 안 삼
+        p = {"rubber": [{"code": "D", "name": "깊", "dd1m": -41.0}, {"code": "R", "name": "보", "dd1m": -30.0},
+                        {"code": "N", "name": "모름"}]}
+        self.assertEqual([c[0] for c in S.candidates(p, 72.7)[0]], ["R", "N"])
+
     def test_free_slots(self):
         bb = {"buyback"}
         self.assertEqual(S.free_slots({}, bb), (2, 1))                       # 반작용 1 고정

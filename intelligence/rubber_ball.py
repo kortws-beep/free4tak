@@ -11,7 +11,7 @@ rubber_ball.py — 급락장 '고무공' 후보 순위 (2026-11-17, 대장 "적�
   · 되돌림 성격: 최근 약 6개월 '5일 고점 -15%↓ 급락' 때마다 그 뒤 5거래일 안 최고 반등(평균·+10%↑ 비율) — 11-11 거친 측정과 같은 방식
   · 재료 표시: 오늘 [특징주] 뉴스·리나 테마 순위 대장에 나왔으면 🔥 (대장 보충 "급반등은 부각 종목+급락+재료가 버무려질 때")
   · 오늘 시세: 지금 등락·당일 저가 대비 반등(장중이면)
-순위: 1개월 낙폭 구간(-25%↓ 먼저) → 되돌림 점수. 점수 단독 매수 X — 대장 판단 재료.
+순위: 1개월 낙폭 구간(-25~-40% 먼저, -40%↓는 맨 뒤 ⚠️ — 12-25 2차) → 되돌림 점수. 점수 단독 매수 X — 대장 판단 재료.
 실행: venv/bin/python intelligence/rubber_ball.py
 """
 import datetime
@@ -30,6 +30,8 @@ FEATURE_DB = os.path.join(_HERE, "feature_news.db")
 # ★ 11-17 대장 — new·SUB는 대장이 직접 고른 종목이라 고무공 후보에 넣음(디아이가 new에만 있어 빠졌던 것). 알림용 그룹만 제외.
 NOT_SECTOR = {"isee5", "끼", "v알림"}
 
+
+DEEP_CUT = -40.0          # ★ 12-25 2차 ⑤-나①: 1개월 -40%↓ = 깊은 낙폭(아라 2년 검증 손절 22%) — 목록 맨 뒤 ⚠️, 데이봇 안 삼
 
 def _history(names: set, today: str, days: int = 190) -> dict:
     c = sqlite3.connect(f"file:{DAILY_DB}?mode=ro", uri=True, timeout=10)
@@ -117,8 +119,8 @@ def candidates(today: str = None, api=None, live: bool = True) -> list:
         except Exception as e:
             print(f"⚠️ [고무공] 시세 조회 실패: {e}")
 
-    def tier(r):
-        return 0 if r["dd1m"] <= -25 else 1
+    def tier(r):          # ★ 12-25 2차 ⑤-나①: -40%↓는 맨 뒤(손절 22% — 구조 깨진 종목 섞임), 데이봇은 아예 안 삼(swing_pick)
+        return 2 if r["dd1m"] <= DEEP_CUT else (0 if r["dd1m"] <= -25 else 1)
     rows.sort(key=lambda r: (tier(r), -(r["rb_avg"] or 0), r["dd1m"]))
     return rows
 
@@ -133,8 +135,8 @@ def format_rows(rows: list, top: int = 10) -> str:
         today = (f" · 오늘 {r['chg']:+.1f}%" if r.get("chg") is not None else "") + \
                 (f"(저가 대비 +{r['bounce']:.1f}%)" if r.get("bounce") else "")
         lines.append(f"{i}. {'🔥' if r['mat'] else ''}**{r['name']}**({r['code']}) [{'·'.join(r['groups'][:2])}] "
-                     f"1개월 {r['dd1m']:.0f}% · 3개월 {r['r3m']:+.0f}% · {rb}{today}")
-    lines.append("   (11-11 확인: 3개월 플러스 × 1개월 -25%↓ 평균 +24.6% 반등 · 🔥=오늘 특징주/테마 대장 재료 · 사려면 `단타 종목 금액`)")
+                     f"1개월 {r['dd1m']:.0f}%{' ⚠️깊음' if r['dd1m'] <= DEEP_CUT else ''} · 3개월 {r['r3m']:+.0f}% · {rb}{today}")
+    lines.append("   (11-11 확인: 3개월 플러스 × 1개월 -25%↓ 평균 +24.6% 반등 · ⚠️깊음=1개월 -40%↓ 손절 잦음(12-25 2차, 데이봇 안 삼) · 🔥=오늘 특징주/테마 대장 재료 · 사려면 `단타 종목 금액`)")
     return "\n".join(lines)
 
 

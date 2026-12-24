@@ -44,6 +44,30 @@ class T(unittest.TestCase):
         self.assertIn("쉼", U.report("2026-12-07", db))
         self.assertEqual(w.tick(datetime.datetime(2026, 12, 7, 15, 40)), [])  # 장 끝
 
+    def test_release_observation(self):          # ★ 12-25 2차 ①: 걸린 뒤 저점 +0.7%↑ 두 지수 & 선물 10분 안 빠짐 → 기록만
+        db = os.path.join(tempfile.mkdtemp(), "u.db")
+        c = U._conn(db)
+        day = "2026-12-28"
+        c.execute("INSERT INTO alerts VALUES (?, '10:00', '방어', 'A', '')", (day,))
+        for hm, k2, k1, nq in (("10:00", 100.0, 100.0, 100.0), ("10:05", 99.0, 99.0, 100.0), ("10:10", 99.5, 99.5, 100.0)):
+            for s, p in (("069500", k2), ("229200", k1), ("NQ=F", nq)):
+                c.execute("INSERT INTO ticks VALUES (?,?,?,?)", (f"{day} {hm}", s, p, f"{day} {hm}"))
+        c.commit()
+        w = U.Watch(db, fetch_us=lambda: {}, fetch_k=lambda: {}, mw_db=os.path.join(os.path.dirname(db), "mw.db"),
+                    state_now=lambda: "방어", live=False)
+        now = datetime.datetime(2026, 12, 28, 10, 15)
+        ts = now.strftime("%Y-%m-%d %H:%M")
+        q = {"069500": (99.6, ts), "229200": (99.8, ts), "NQ=F": (100.1, ts)}
+        self.assertEqual(w._release_watch(c, day, now, q), [])                       # 코스피200 +0.6%뿐 → 아직
+        q["069500"] = (99.8, ts)
+        m = w._release_watch(c, day, now, q)
+        self.assertTrue(m and "풀었을 것" in m[0] and "보통" in m[0])
+        self.assertEqual(w._release_watch(c, day, now, q), [])                       # 하루 레벨별 한 번
+        self.assertIn("풀었을 것", U.report(day, db))
+        c.execute("DELETE FROM release_obs")
+        q["NQ=F"] = (99.9, ts)
+        self.assertEqual(w._release_watch(c, day, now, q), [])                       # 선물 10분 하락 → 안 풂
+
     def test_stale_baseline(self):
         db = os.path.join(tempfile.mkdtemp(), "u.db")
         c = U._conn(db)

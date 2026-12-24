@@ -133,6 +133,13 @@ class Gates(Base):
 
 
 class Waits(Base):
+    def test_rubber_gap_wait(self):          # ★ 12-25 2차 ⑤-나②
+        q = {"prev_close": 9780, "volume": 500_000, "ask_rsqn": 3000, "bid_rsqn": 1000}       # +2.2%
+        r = self.j(sub="rubber", quote=q)
+        self.assertEqual(r["action"], "wait"); self.assertIn("고무공", r["why"][0])
+        self.assertEqual(self.j(sub="semi", quote=dict(q))["action"], "buy")                 # 반도체는 그대로
+        self.assertEqual(self.j(sub="rubber", quote=dict(q, prev_close=9850))["action"], "buy")   # +1.5%면 삼
+
     def test_open_ten_minutes(self):
         self.assertEqual(self.j(hm="0905")["action"], "wait")
 

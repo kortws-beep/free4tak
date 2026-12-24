@@ -50,6 +50,9 @@ CO_KR_DEF, CO_KR_REST = -1.0, -1.6        # C: 국내 고점 대비 + 미국(QQQ
 SUSTAIN = {"A": 3, "B": 1, "C": 2}
 TRIGGER_NAME = {"A": "국내 지수 고점 대비 꺾임", "B": "미국 장중 급락", "C": "국내+미국 동조 꺾임"}
 MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")
+RELEASE_PCT = 0.7       # ★ 12-25 2차 ①(대장 "누리 제안대로"): 걸린 뒤 저점에서 두 지수 모두 +0.7%↑ & 나스닥 선물 10분 안 빠짐 → '한 단계 풀었을 것'
+RELEASE_OBS = True      #   첫 주는 기록만(봇 태세 안 바꿈) — 13일 재생: 브레이크가 주로 바닥 근처에서 걸려 그 뒤 종가까지 평균 + → 01-16 1차 점검 때 실전 결정
+RELEASE_UP = {"쉼": "방어", "방어": "보통(아침 태세)"}
 LIVE = True    # ★ 12-19 안건 17(대장 전체 OK): 실전 — 걸리면 봇 태세를 내림(weather_control.apply_intraday). False면 예전 관찰 모드
 
 
@@ -58,6 +61,8 @@ def _conn(db: str = DB):
     c.execute("CREATE TABLE IF NOT EXISTS ticks (ts TEXT, sym TEXT, price REAL, quote_ts TEXT)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_ticks ON ticks(ts, sym)")
     c.execute("CREATE TABLE IF NOT EXISTS alerts (date TEXT, at TEXT, level TEXT, basis TEXT, detail TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS release_obs (date TEXT, at TEXT, from_lv TEXT, to_lv TEXT, alert_at TEXT, "
+              "kospi_rb REAL, kosdaq_rb REAL, nq10 REAL, kospi_px REAL, PRIMARY KEY(date, from_lv))")
     return c
 
 
@@ -263,6 +268,11 @@ class Watch:
                 msgs.append(self.status_line(q, now))
             if BRAKE_START <= hhmm <= BRAKE_END:
                 msgs += self._brake(conn, day, now, rets, dds, MAIN in q and fresh(q[MAIN][1], now))
+            if RELEASE_OBS:
+                try:
+                    msgs += self._release_watch(conn, day, now, q)
+                except Exception as e:
+                    print(f"⚠️ [장중 날씨] 자동 해제 관찰 오류: {e}")
         finally:
             conn.close()
         return msgs
@@ -340,6 +350,44 @@ class Watch:
         return [f"🌩️ **[장중 날씨 실전] {at} '{lv}'{'로 내림' if changed else ' 조건 — 태세는 그대로'}** — {why}\n   {nums}\n{acts}\n"
                 f"   (내리기만 함 · 올리려면 `!날씨해제` — 해제 뒤 {30}분은 안 내리고, 장중 판정 뒤 다시 해제하면 오늘은 끝)"]
 
+    def _release_watch(self, conn, day: str, now: datetime.datetime, q: dict) -> list:
+        """★ 12-25 2차 ① 자동 해제 관찰 — 오늘 걸린 마지막 장중 날씨(alerts) 뒤 두 지수 저점 대비 반등 & 나스닥 선물 10분 변화.
+        조건 맞으면 release_obs에 한 번(레벨별) 기록하고 DM '여기서 풀었을 것'. 봇 태세는 안 바꿈(첫 주 기록만)."""
+        a = conn.execute("SELECT at, level FROM alerts WHERE date=? ORDER BY CASE level WHEN '쉼' THEN 0 ELSE 1 END, at DESC LIMIT 1",
+                         (day,)).fetchone()
+        if not a:
+            return []
+        at0, lv = a
+        if conn.execute("SELECT 1 FROM release_obs WHERE date=? AND from_lv=?", (day, lv)).fetchone():
+            return []
+        since, rbs = f"{day} {at0}", {}
+        for s in KR:
+            if s not in q or not fresh(q[s][1], now):
+                return []
+            lo = conn.execute("SELECT MIN(price) FROM ticks WHERE sym=? AND ts>=?", (s, since)).fetchone()[0]
+            if not lo:
+                return []
+            rbs[s] = (q[s][0] / lo - 1) * 100
+        if CONFIRM not in q or not fresh(q[CONFIRM][1], now):
+            return []
+        ago = (now - datetime.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
+        r = conn.execute("SELECT price FROM ticks WHERE sym=? AND ts<=? AND ts>=? ORDER BY ts DESC LIMIT 1",
+                         (CONFIRM, ago, since)).fetchone()
+        if not r or not r[0]:
+            return []
+        nq10 = (q[CONFIRM][0] / r[0] - 1) * 100
+        if not (all(v >= RELEASE_PCT for v in rbs.values()) and nq10 >= 0):
+            return []
+        hm = now.strftime("%H:%M")
+        conn.execute("INSERT OR IGNORE INTO release_obs VALUES (?,?,?,?,?,?,?,?,?)",
+                     (day, hm, lv, RELEASE_UP.get(lv, ""), at0, rbs.get("069500"), rbs.get("229200"), nq10,
+                      q.get("069500", (None,))[0]))
+        conn.commit()
+        return [f"🌤️ **[장중 날씨 자동 해제 관찰] {hm} 여기서 '{lv}' → '{RELEASE_UP.get(lv, '')}' 풀었을 것** (기록만 — 봇 태세 그대로)\n"
+                f"   {at0} 걸린 뒤 저점 대비 코스피200 {rbs['069500']:+.2f}% · 코스닥150 {rbs['229200']:+.2f}% "
+                f"(둘 다 +{RELEASE_PCT:g}%↑) · 나스닥 선물 10분 {nq10:+.2f}% (안 빠짐)\n"
+                f"   첫 주 기록 → 01-16 1차 점검 때 실전 여부 결정"]
+
     @staticmethod
     def status_line(q: dict, now: datetime.datetime) -> str:
         """첫날 확인용 — 미국 시세가 지금 시각으로 들어오나(야간 거래 잡히나)."""
@@ -364,6 +412,10 @@ def report(day: str = None, db: str = DB) -> str:
             z = conn.execute("SELECT price FROM ticks WHERE sym='069500' AND ts LIKE ? ORDER BY ts DESC LIMIT 1", (f"{day}%",)).fetchone()
             after = f"{(z[0] / a[0] - 1) * 100:+.2f}%" if a and z and a[0] else "-"
             out.append(f"{at} {lv} ({basis}) → 그 뒤 코스피200 {after}")
+        for at, f_lv, t_lv, px in conn.execute("SELECT at, from_lv, to_lv, kospi_px FROM release_obs WHERE date=? ORDER BY at", (day,)):
+            z = conn.execute("SELECT price FROM ticks WHERE sym='069500' AND ts LIKE ? ORDER BY ts DESC LIMIT 1", (f"{day}%",)).fetchone()
+            after = f"{(z[0] / px - 1) * 100:+.2f}%" if z and px else "-"
+            out.append(f"{at} 🌤️ 풀었을 것 {f_lv}→{t_lv} → 그 뒤 코스피200 {after}")
         return "\n".join(out) or "알림 없음"
     finally:
         conn.close()

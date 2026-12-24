@@ -277,6 +277,7 @@ flowchart TB
 | **18:00~23:50 (10분)** | 리나 루프 | `scalp_regime_turn` | 국면 `≥35%` 회복 시 단타 등록 정리 알림 | **리나 채널** |
 | **20:10 / 20:30** | 크론 | `collect_daily` / `backfill` | 전 종목 일봉 & 30일 외인·기관 수급 갱신 | `kr_theme_finance.db` |
 | **20:45** | 리나(`fair_value_loop`) | `buy_tunnel.fill_follow` | 🚇 매수 터널 판정 뒤 성적 채점(당일·D+1·D+5·D+10, 일봉 수집 뒤) — 12-28~ | `intelligence/buy_tunnel.db:follow` |
+| **21:00** | 리나(`fair_value_loop`) | `theme_daily.save` | 📒 ★12-25 2차 ⑤-가 **테마 장부 v1** — 키움 테마 139개 × 일봉으로 하루 한 줄(대표 이름·등락·오른 수·대금·대장주·특징주·이유), 강 15·약 5 (16:00 저녁 성적표엔 키움 장중 상위 10줄) | `intelligence/theme_ledger.db:theme_daily` |
 | **06~23시(30분) / 24h** | 리나 루프 | `event_hub` / `save_alerts` | 달력 이벤트 & `sector_engine` / D-Bus 세이브 역추적 | `events` / `save_alerts.db` |
 
 ### 6.2 `!리나등록` · `단타` 수동매매 추적 & 자동 익절 흐름도

@@ -108,7 +108,7 @@
 | `intelligence/manual_daily.db` · kiwoom_daily / daily_total | **대장 키움 수동매매 당일 내역**(종목·신용 여부·매수/매도 평균·수량·금액·수수료세금·손익·수익률) + 날짜별 합계 — 대장이 키움 화면 캡처를 주면 누리가 옮겨 적음(분석용, 12-10~) · ★12-17~ **키움 API 자동**(ka10074 합계·ka10170 종목별, 리나 15:45·20:05, `kiwoom_ledger.py`) — 대장 메모는 보존 · ★12-23 `seq` 칸(같은 날 같은 종목 여러 줄, 키(date, name, seq)) — 예전엔 뒤 줄이 앞 줄을 덮었음, 12-17~23 다시 받아 복구(12-22 서연이화·더즌 2줄씩) · 종목 줄 합은 하루 합계와 몇만 원 다를 수 있음(수수료·세금 반영 차이, 하루 합계가 정답) | 누리(대장 캡처) | date | 📝 |
 | `intelligence/manual_daily.db` · eval_picks | ★ 12-15 **실전 검증 장부** — 대장 "앞으로 되도록 한 종목씩 사서 실전 검증"(🧾 평가서·💎 3눈금 보고 산 종목): 날짜·종목·평단·수량·고른 이유·딱지·배지·한 방향 판정·✅/⚠️ 개수·산 때 평가서 전체(snapshot JSON) → 나중에 5일·20일 성적을 붙여 평가서 검증 첫 표본으로. 1호 = 12-15 엠케이전자 | 누리(대장 말) | date | 📝 |
 | `intelligence/ai_usage.db` · calls | AI(클로드) 호출마다 날짜·기능(부른 파일:함수)·모델·입력/출력 토큰 — 어디서 돈이 나가나 · 보기 `venv/bin/python core/ai_usage.py 7` | common_utils.extract_claude_text 자동 + 직접 부르는 6곳 (12-08~) | 🔓 |
-| `intelligence/us_intraday.db` · ticks / alerts | 우리 장중(09:00~15:20) 1분마다 미국 23시간 거래 QQQ·SMH·NQ 선물 + 닛케이·대만 + KODEX200·코스닥150, 장중 날씨 하향 관찰 알림 — 누가 먼저 움직였나 분석용 · ★ 12-15 09:00 첫 기록은 개장 전 값(국내 지수 전날 종가·한투 BAQ 지난 값)이라 기준·고점 계산에서 뺌 | 키키 `kiki_system.us_watch_once` (12-07~) | 🔓 |
+| `intelligence/us_intraday.db` · ticks / alerts | 우리 장중(09:00~15:20) 1분마다 미국 23시간 거래 QQQ·SMH·NQ 선물 + 닛케이·대만 + KODEX200·코스닥150, 장중 날씨 하향 관찰 알림 — 누가 먼저 움직였나 분석용 · ★ 12-25 release_obs: 걸린 뒤 두 지수 저점 +0.7%↑ & 나스닥 선물 10분 안 빠짐 = '여기서 풀었을 것'(기록만, 01-16 실전 결정) · ★ 12-15 09:00 첫 기록은 개장 전 값(국내 지수 전날 종가·한투 BAQ 지난 값)이라 기준·고점 계산에서 뺌 | 키키 `kiki_system.us_watch_once` (12-07~) | 🔓 |
 | `intelligence/youtube_picks.db` · youtube_picks / telegram_buzz + `logs/youtube_live/` | 유튜브 라이브 종목 추출과 받아쓰기 원문(60일 보관), 방송 텔레그램 코너 — MTN·매경(토마토는 12-05 중단), 추천 전문가 expert(12-05~) | `youtube-live` 서비스 | 🔒. 출처 칸은 channel, video_id |
 | `intelligence/ai_momentum_picks.db` | AI 모멘텀 스캐너 픽(08:55·오후)과 7·14일 판정 | lina | 🔒 |
 | `intelligence/expert_picks.db` | mbngold 전문가 픽 | cron 14:30 | 🔒 |
@@ -130,6 +130,7 @@
 | `intelligence/intraday_flow.db` | 장중 잠정 수급(라운드별), 거래원(외국계 창구·상위 5 창구) 스냅샷 — 대상: 거래대금 100억↑ + ★12-14 리나 등록 대장 종목 전부 | 리나 15:45, 거래원 09:30~15:50 | 🔒 |
 | `intelligence/sector_monitor.db` | 키움 테마 흐름, 테마 안 종목 모멘텀(분 단위) | `yeongam9-sector` 서비스 | 🔒 |
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
+| `intelligence/theme_ledger.db` · theme_daily | ★ 12-25 2차 ⑤-가 **테마 장부 v1** — 키움 테마 139개(kiwoom_theme_member 구성) × 전 종목 일봉으로 하루 한 줄: 대표 이름(이름 사전 — 인포스탁 짝)·등락(구성 종목 단순 평균)·오른 종목/전체·거래대금·대장주·특징주 수·그날 이유(theme_issue) · 강 15 + 약 5 · 2026-01-02~ 소급(247일) — 1월 말 분야 재분류 뼈대 | 리나 21:00 `intelligence/theme_daily.py save`(같은 날 덮어씀) · 16:00 저녁 성적표엔 키움 장중 상위 10줄 | 🔁 |
 
 **🚇 매수 터널 `intelligence/buy_tunnel.db` (12-28~ 실전, 대장 12-23 설계 · `core/buy_tunnel.py`)**
 

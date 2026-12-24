@@ -212,6 +212,13 @@ def build(date: str = None, db: str = MASTER_DB) -> str:
             L.append(t)
     except Exception:
         pass
+    try:                                     # ★ 12-25 2차 ⑤-가 테마 장부 v1 — 오늘 테마 한 줄(키움 장중 상위 10, 전체 장부는 21:00)
+        import theme_daily
+        t = theme_daily.report(date)
+        if t:
+            L.append(t)
+    except Exception:
+        pass
     return "\n".join(L)
 
 
