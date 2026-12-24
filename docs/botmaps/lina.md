@@ -276,6 +276,7 @@ flowchart TB
 | **16:05 / 16:40 / 18:30** | 리나 루프 | `signal_minute` / `low_pbr` / `market_flow` | 분봉 / 저PBR 추적 / 지수·투자자·금투협 | `intraday/low_pbr/leader_log` |
 | **18:00~23:50 (10분)** | 리나 루프 | `scalp_regime_turn` | 국면 `≥35%` 회복 시 단타 등록 정리 알림 | **리나 채널** |
 | **20:10 / 20:30** | 크론 | `collect_daily` / `backfill` | 전 종목 일봉 & 30일 외인·기관 수급 갱신 | `kr_theme_finance.db` |
+| **20:45** | 리나(`fair_value_loop`) | `buy_tunnel.fill_follow` | 🚇 매수 터널 판정 뒤 성적 채점(당일·D+1·D+5·D+10, 일봉 수집 뒤) — 12-28~ | `intelligence/buy_tunnel.db:follow` |
 | **06~23시(30분) / 24h** | 리나 루프 | `event_hub` / `save_alerts` | 달력 이벤트 & `sector_engine` / D-Bus 세이브 역추적 | `events` / `save_alerts.db` |
 
 ### 6.2 `!리나등록` · `단타` 수동매매 추적 & 자동 익절 흐름도
