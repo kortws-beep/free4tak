@@ -705,7 +705,7 @@ SUGAR_HTML = f"""<!DOCTYPE html>
 .lg i{{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}}
 </style></head><body><div class="wrap">
 <h1>🩸 대장 혈당</h1>
-<div class="sub">식전(아침 공복) · 밤 — 하루 두 번 · 같은 날 같은 때는 다시 넣으면 고쳐져요 · 저장: 다운로드/대장/생활/daejang_life.db</div>
+<div class="sub">식전(아침 공복) · 밤 — 하루 두 번 · <b class="r">100 넘으면 빨강</b> · <b class="b">100 이하 파랑</b>(주식처럼) · 같은 날 같은 때는 다시 넣으면 고쳐져요 · 저장: 다운로드/대장/생활/daejang_life.db</div>
 {_PIN_HTML}
 <div id="app" class="hide">
   <div class="card">
@@ -723,8 +723,7 @@ SUGAR_HTML = f"""<!DOCTYPE html>
   <div class="card">
     <h2>📈 그래프 <span class="chips" style="margin:0" id="per"></span></h2>
     <div id="chart"></div>
-    <div class="lg"><span><i style="background:#facc15"></i>식전</span><span><i style="background:#60a5fa"></i>밤</span><span><i style="background:#16a34a55;height:10px"></i>공복 참고 80~130</span><span>점선 = 180</span></div>
-    <div class="muted" style="font-size:11px;margin-top:6px">참고선은 대한당뇨병학회 일반 목표(공복 80~130, 식후 2시간 180 미만)예요. 대장 목표는 담당 의사 선생님 기준이 먼저예요.</div>
+    <div class="lg"><span><i style="background:#e2e8f0"></i>식전(실선)</span><span><i style="background:#94a3b8"></i>밤(점선)</span><span><b class="r">●</b> 100 넘음</span><span><b class="b">●</b> 100 이하</span><span>가운데 선 = 100</span></div>
   </div>
   <div class="card"><details><summary style="cursor:pointer;font-weight:600">🗒️ 기록 목록 (<span id="cnt">0</span>)</summary><div id="list" style="margin-top:8px"></div></details></div>
 </div>
@@ -753,20 +752,21 @@ async function save(){{
   loadAll();
 }}
 async function del(id){{if(!confirm('이 기록을 지울까요?'))return;await api('/api/sugar/del',{{id}});loadAll();}}
-function col(v,slot){{return slot==='식전'?(v<80?'b':(v<=130?'g':(v<180?'y':'r'))):(v<80?'b':(v<180?'g':'r'));}}
+const LINE=100;   // ★ 12-25 대장 "100 기준, 주식처럼 — 넘으면 빨강, 100 포함 아래면 파랑"
+function col(v){{return v>LINE?'r':'b';}}
 function render(){{
   const S=D.stats||{{}},k=(lbl,val,hint,c)=>`<div class="kpi"><div class="lbl">${{lbl}}</div><div class="val ${{c||''}}">${{val??'-'}}</div><div class="hint">${{hint}}</div></div>`;
-  const a=S['식전']||{{}},b=S['밤']||{{}};
+  const a=S['식전']||{{}},b=S['밤']||{{}},mins=[a.min,b.min].filter(x=>x!=null),mn=mins.length?Math.min(...mins):null;
   document.getElementById('kpi').innerHTML=
-    k('🌅 식전 7일 평균',a.avg7,`30일 평균 ${{a.avg30??'-'}} · ${{a.n||0}}번`,a.avg7?col(a.avg7,'식전'):'')+
-    k('🌙 밤 7일 평균',b.avg7,`30일 평균 ${{b.avg30??'-'}} · ${{b.n||0}}번`,b.avg7?col(b.avg7,'밤'):'')+
-    k('30일 최고',Math.max(a.max||0,b.max||0)||'-','식전·밤 중','')+
-    k('30일 최저',[a.min,b.min].filter(x=>x!=null).length?Math.min(...[a.min,b.min].filter(x=>x!=null)):'-','80 밑이면 저혈당 조심','');
+    k('🌅 식전 7일 평균',a.avg7,`30일 평균 ${{a.avg30??'-'}} · ${{a.n||0}}번`,a.avg7?col(a.avg7):'')+
+    k('🌙 밤 7일 평균',b.avg7,`30일 평균 ${{b.avg30??'-'}} · ${{b.n||0}}번`,b.avg7?col(b.avg7):'')+
+    k('30일 최고',Math.max(a.max||0,b.max||0)||'-','식전·밤 중',(a.max||b.max)?col(Math.max(a.max||0,b.max||0)):'')+
+    k('30일 최저',mn??'-','80 밑이면 저혈당 조심',mn!=null?col(mn):'');
   document.getElementById('per').innerHTML=[[14,'2주'],[30,'1달'],[90,'3달'],[365,'1년']].map(([n,t])=>`<span class="chip ${{n===DAYS?'on':''}}" onclick="DAYS=${{n}};loadAll()">${{t}}</span>`).join('');
   chart();
   const rows=(D.rows||[]).slice().reverse();
   document.getElementById('cnt').textContent=rows.length;
-  document.getElementById('list').innerHTML=rows.map(r=>`<div class="row"><span>${{esc(r.date)}} ${{r.slot==='식전'?'🌅':'🌙'}} ${{esc(r.slot)}} <b class="${{col(r.value,r.slot)}}">${{r.value}}</b> <span class="muted">${{esc(r.memo||'')}}</span></span><button class="sm dan" onclick="del(${{r.id}})">지우기</button></div>`).join('')||'<div class="empty">아직 기록이 없어요</div>';
+  document.getElementById('list').innerHTML=rows.map(r=>`<div class="row"><span>${{esc(r.date)}} ${{r.slot==='식전'?'🌅':'🌙'}} ${{esc(r.slot)}} <b class="${{col(r.value)}}">${{r.value}}</b> <span class="muted">${{esc(r.memo||'')}}</span></span><button class="sm dan" onclick="del(${{r.id}})">지우기</button></div>`).join('')||'<div class="empty">아직 기록이 없어요</div>';
 }}
 function chart(){{
   const W=720,H=300,L=46,R=10,T=10,B=32,rows=D.rows||[];
@@ -775,15 +775,15 @@ function chart(){{
   const x=ds=>L+(new Date(ds+'T00:00:00Z')-start)/864e5/Math.max(1,D.days-1)*(W-L-R);
   const y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
   let g=`<svg viewBox="0 0 ${{W}} ${{H}}" xmlns="http://www.w3.org/2000/svg">`;
-  g+=`<rect x="${{L}}" y="${{y(130)}}" width="${{W-L-R}}" height="${{y(80)-y(130)}}" fill="#16a34a" opacity=".16"/>`;
-  g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(180)}}" y2="${{y(180)}}" stroke="#f87171" stroke-dasharray="5 4" opacity=".7"/>`;
+  g+=`<rect x="${{L}}" y="${{T}}" width="${{W-L-R}}" height="${{y(LINE)-T}}" fill="#f87171" opacity=".06"/><rect x="${{L}}" y="${{y(LINE)}}" width="${{W-L-R}}" height="${{H-B-y(LINE)}}" fill="#60a5fa" opacity=".06"/>`;
   for(let v=Math.ceil(ymin/40)*40;v<=ymax;v+=40)g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(v)}}" y2="${{y(v)}}" stroke="#2a2d3a"/><text x="${{L-6}}" y="${{y(v)+4}}" fill="#94a3b8" font-size="17" text-anchor="end">${{v}}</text>`;
   const step=Math.max(1,Math.round(D.days/6));
   for(let i=0;i<D.days;i+=step){{const dt=new Date(start.getTime()+i*864e5).toISOString().slice(0,10);g+=`<text x="${{x(dt)}}" y="${{H-6}}" fill="#94a3b8" font-size="17" text-anchor="middle">${{dt.slice(5).replace('-','/')}}</text>`;}}
-  for(const [sl,c] of [['식전','#facc15'],['밤','#60a5fa']]){{
+  g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(LINE)}}" y2="${{y(LINE)}}" stroke="#e2e8f0" stroke-width="1.5" opacity=".55"/><text x="${{W-R-4}}" y="${{y(LINE)-6}}" fill="#e2e8f0" font-size="17" text-anchor="end" opacity=".7">100</text>`;
+  for(const [sl,c,dash] of [['식전','#e2e8f0',''],['밤','#94a3b8','7 6']]){{
     const p=rows.filter(r=>r.slot===sl);
-    if(p.length>1)g+=`<polyline fill="none" stroke="${{c}}" stroke-width="3" points="${{p.map(r=>x(r.date)+','+y(r.value)).join(' ')}}"/>`;
-    g+=p.map(r=>`<circle cx="${{x(r.date)}}" cy="${{y(r.value)}}" r="${{D.days>120?3:5}}" fill="${{c}}"><title>${{r.date}} ${{sl}} ${{r.value}}${{r.memo?' · '+r.memo:''}}</title></circle>`).join('');
+    if(p.length>1)g+=`<polyline fill="none" stroke="${{c}}" stroke-width="2" stroke-dasharray="${{dash}}" opacity=".6" points="${{p.map(r=>x(r.date)+','+y(r.value)).join(' ')}}"/>`;
+    g+=p.map(r=>`<circle cx="${{x(r.date)}}" cy="${{y(r.value)}}" r="${{D.days>120?3:5.5}}" fill="${{r.value>LINE?'#f87171':'#60a5fa'}}"><title>${{r.date}} ${{sl}} ${{r.value}}${{r.memo?' · '+r.memo:''}}</title></circle>`).join('');
   }}
   if(!rows.length)g+=`<text x="${{W/2}}" y="${{H/2}}" fill="#94a3b8" font-size="14" text-anchor="middle">기록을 넣으면 여기에 그래프가 그려져요</text>`;
   document.getElementById('chart').innerHTML=g+'</svg>';

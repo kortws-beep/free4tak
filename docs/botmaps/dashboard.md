@@ -279,4 +279,4 @@ flowchart TD
 - ✅ 12-21 홈 3단(아라 0cac2fb): `interface/work_board.py`(협업판 일감 표 읽기·완료·추가, flock) · `POST /api/tasks[/toggle|/add]` 모두 PIN · PIN은 회의실과 같이 브라우저 기억(dash_pin).
 - ✅ 12-22 손님 :5100에 `/theme`·`/api/theme_today` 추가(대장 OK — 시장 정보만) · 손님 홈 h1 옆 링크.
 - ✅ 12-22 대장 생활 코너(아라 f4fcbc6): `interface/life_store.py`(DB `~/다운로드/대장/생활/daejang_life.db` · todo·ledger·farm_plot·farm_log·farm_photo) · `interface/life_view.py` · `/todo` `/money` `/farm` `/smartfarm` + `/api/todo|money|farm…` 전부 PIN(`_life_pin_ok`, 헤더 X-Dash-Pin도) · 사진 PIL 검사·uuid 이름·realpath 확인 · 손님 없음.
-- ✅ 12-25 🩸 혈당 `/sugar`(대장 "식전 한 번·밤 한 번, 그래프로"): `life_store.add_glucose/glucose_summary/delete_glucose`(표 `glucose`) · `/api/sugar|sugar/add|sugar/del` PIN · 입력(지금 15시 전이면 식전·뒤면 밤 자동 선택)·7·30일 평균·최고/최저·SVG 그래프(2주·1달·3달·1년, 공복 참고 80~130 띠·180 점선) · 홈 타일·메뉴에 🩸 · 손님 없음.
+- ✅ 12-25 🩸 혈당 `/sugar`(대장 "식전 한 번·밤 한 번, 그래프로"): `life_store.add_glucose/glucose_summary/delete_glucose`(표 `glucose`) · `/api/sugar|sugar/add|sugar/del` PIN · 입력(지금 15시 전이면 식전·뒤면 밤 자동 선택)·7·30일 평균·최고/최저·SVG 그래프(2주·1달·3달·1년, 100 기준선 — 넘으면 빨강·이하 파랑, 대장 "주식처럼") · 홈 타일·메뉴에 🩸 · 손님 없음.
