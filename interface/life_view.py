@@ -723,7 +723,7 @@ SUGAR_HTML = f"""<!DOCTYPE html>
   <div class="card">
     <h2>📈 그래프 <span class="chips" style="margin:0" id="per"></span></h2>
     <div id="chart"></div>
-    <div class="lg"><span><i style="background:#e2e8f0"></i>식전(실선)</span><span><i style="background:#94a3b8"></i>밤(점선)</span><span><b class="r">●</b> 100 넘음</span><span><b class="b">●</b> 100 이하</span><span>가운데 선 = 100</span></div>
+    <div class="lg"><span><i style="background:#e2e8f0"></i>식전(실선)</span><span><i style="background:#94a3b8"></i>밤(점선)</span><span><b class="r">●</b> 100 넘음</span><span><b class="b">●</b> 100 이하</span><span>흰 선 = 100</span><span class="y">노란 점선 = 목표 상한 200</span></div>
   </div>
   <div class="card"><details><summary style="cursor:pointer;font-weight:600">🗒️ 기록 목록 (<span id="cnt">0</span>)</summary><div id="list" style="margin-top:8px"></div></details></div>
 </div>
@@ -753,15 +753,19 @@ async function save(){{
 }}
 async function del(id){{if(!confirm('이 기록을 지울까요?'))return;await api('/api/sugar/del',{{id}});loadAll();}}
 const LINE=100;   // ★ 12-25 대장 "100 기준, 주식처럼 — 넘으면 빨강, 100 포함 아래면 파랑"
+const GOAL=[100,200];   // ★ 12-25 대장 "우선 목표는 100~200 사이" — 색은 100 기준 그대로, 목표 안 비율·200 선만 더함
 function col(v){{return v>LINE?'r':'b';}}
 function render(){{
   const S=D.stats||{{}},k=(lbl,val,hint,c)=>`<div class="kpi"><div class="lbl">${{lbl}}</div><div class="val ${{c||''}}">${{val??'-'}}</div><div class="hint">${{hint}}</div></div>`;
   const a=S['식전']||{{}},b=S['밤']||{{}},mins=[a.min,b.min].filter(x=>x!=null),mn=mins.length?Math.min(...mins):null;
+  const d30=new Date(new Date(D.today+'T00:00:00Z').getTime()-29*864e5).toISOString().slice(0,10),r30=(D.rows||[]).filter(r=>r.date>=d30);
+  const inGoal={{n:r30.length,ok:r30.filter(r=>r.value>=GOAL[0]&&r.value<=GOAL[1]).length,hi:r30.filter(r=>r.value>GOAL[1]).length}};
   document.getElementById('kpi').innerHTML=
     k('🌅 식전 7일 평균',a.avg7,`30일 평균 ${{a.avg30??'-'}} · ${{a.n||0}}번`,a.avg7?col(a.avg7):'')+
     k('🌙 밤 7일 평균',b.avg7,`30일 평균 ${{b.avg30??'-'}} · ${{b.n||0}}번`,b.avg7?col(b.avg7):'')+
     k('30일 최고',Math.max(a.max||0,b.max||0)||'-','식전·밤 중',(a.max||b.max)?col(Math.max(a.max||0,b.max||0)):'')+
-    k('30일 최저',mn??'-','80 밑이면 저혈당 조심',mn!=null?col(mn):'');
+    k('30일 최저',mn??'-','80 밑이면 저혈당 조심',mn!=null?col(mn):'')+
+    k('🎯 목표 안 (100~200)',inGoal.n?Math.round(inGoal.ok/inGoal.n*100)+'%':'-',`최근 30일 ${{inGoal.ok}}/${{inGoal.n}}번 · 200 넘음 ${{inGoal.hi}}번`,inGoal.n?(inGoal.ok/inGoal.n>=0.7?'g':'y'):'');
   document.getElementById('per').innerHTML=[[14,'2주'],[30,'1달'],[90,'3달'],[365,'1년']].map(([n,t])=>`<span class="chip ${{n===DAYS?'on':''}}" onclick="DAYS=${{n}};loadAll()">${{t}}</span>`).join('');
   chart();
   const rows=(D.rows||[]).slice().reverse();
@@ -771,7 +775,7 @@ function render(){{
 function chart(){{
   const W=720,H=300,L=46,R=10,T=10,B=32,rows=D.rows||[];
   const end=new Date(D.today+'T00:00:00Z'),start=new Date(end.getTime()-(D.days-1)*864e5);
-  const vals=rows.map(r=>r.value),ymin=Math.min(60,...vals)-5,ymax=Math.max(200,...vals)+10;
+  const vals=rows.map(r=>r.value),ymin=Math.min(60,...vals)-5,ymax=Math.max(220,...vals)+10;
   const x=ds=>L+(new Date(ds+'T00:00:00Z')-start)/864e5/Math.max(1,D.days-1)*(W-L-R);
   const y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
   let g=`<svg viewBox="0 0 ${{W}} ${{H}}" xmlns="http://www.w3.org/2000/svg">`;
@@ -779,6 +783,7 @@ function chart(){{
   for(let v=Math.ceil(ymin/40)*40;v<=ymax;v+=40)g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(v)}}" y2="${{y(v)}}" stroke="#2a2d3a"/><text x="${{L-6}}" y="${{y(v)+4}}" fill="#94a3b8" font-size="17" text-anchor="end">${{v}}</text>`;
   const step=Math.max(1,Math.round(D.days/6));
   for(let i=0;i<D.days;i+=step){{const dt=new Date(start.getTime()+i*864e5).toISOString().slice(0,10);g+=`<text x="${{x(dt)}}" y="${{H-6}}" fill="#94a3b8" font-size="17" text-anchor="middle">${{dt.slice(5).replace('-','/')}}</text>`;}}
+  g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(GOAL[1])}}" y2="${{y(GOAL[1])}}" stroke="#facc15" stroke-width="1.5" stroke-dasharray="8 6" opacity=".8"/><text x="${{W-R-4}}" y="${{y(GOAL[1])-6}}" fill="#facc15" font-size="17" text-anchor="end">목표 200</text>`;
   g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(LINE)}}" y2="${{y(LINE)}}" stroke="#e2e8f0" stroke-width="1.5" opacity=".55"/><text x="${{W-R-4}}" y="${{y(LINE)-6}}" fill="#e2e8f0" font-size="17" text-anchor="end" opacity=".7">100</text>`;
   for(const [sl,c,dash] of [['식전','#e2e8f0',''],['밤','#94a3b8','7 6']]){{
     const p=rows.filter(r=>r.slot===sl);
