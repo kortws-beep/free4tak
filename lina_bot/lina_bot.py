@@ -2991,7 +2991,7 @@ async def fair_value_loop():
             try:
                 import kiwoom_flow
                 import broker_view
-                r = await asyncio.to_thread(kiwoom_flow.run_daily, broker_view.universe())
+                r = await asyncio.to_thread(kiwoom_flow.run_daily, kiwoom_flow.universe_wide())   # ★ 12-25 + 시총 1,000억↑
                 print(f"🧲 [키움 통합 수급] {today} {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']}")
             except Exception as e:
                 print(f"⚠️ [키움 통합 수급] 오류: {e}")

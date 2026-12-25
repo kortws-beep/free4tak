@@ -71,6 +71,26 @@ def save(code: str, rows: list, db: str = None) -> int:
     return len(rows)
 
 
+WIDE_MCAP_EOK = 1000   # ★ 12-25 대장 "시총 1,000억 이상을 대상으로 데이터 축적" — 관심그룹 쪽(broker_view.universe)에 더함(약 1,280종목, 매일 ~11분)
+
+
+def universe_wide(min_eok: float = WIDE_MCAP_EOK) -> list:
+    """키움 통합 수급 매일 대상 = 관심그룹·후보·S7(broker_view.universe) + 시총 min_eok억↑(low_pbr_watch.mcap, 월요일 갱신)."""
+    base = []
+    try:
+        import broker_view
+        base = broker_view.universe()
+    except Exception as e:
+        print(f"⚠️ [키움 수급] 관심 대상 못 읽음: {e}")
+    try:
+        import low_pbr_watch
+        wide = low_pbr_watch.mcap_codes(min_eok)
+    except Exception as e:
+        wide = []
+        print(f"⚠️ [키움 수급] 시총 목록 못 읽음: {e}")
+    return list(dict.fromkeys(base + wide))
+
+
 def _token():
     from kiwoom_api import KiwoomAPI
     return KiwoomAPI().get_token()
@@ -199,8 +219,7 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "core"))
     from dotenv import load_dotenv
     load_dotenv(os.path.join(os.path.dirname(_HERE), ".env"))
-    import broker_view
-    codes = broker_view.universe()
+    codes = universe_wide()
     if len(sys.argv) > 1 and sys.argv[1] == "backfill":
         print("과거 채움", backfill(codes), "줄")
     elif len(sys.argv) > 1 and sys.argv[1] == "line":

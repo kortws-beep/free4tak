@@ -30,6 +30,14 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(pb, 0.55, places=3)           # 0.5 × 132/120 (예전엔 0.5 × 132/100 = 0.66)
         self.assertEqual(W.last_close(db)["1"], 132)
 
+    def test_mcap_table(self):                # ★ 12-25 전 종목 시총 저장 → 키움 수급 대상(1,000억↑)
+        import tempfile
+        db = os.path.join(tempfile.mkdtemp(), "w.db")
+        self.assertEqual(W.save_mcaps([("1", "가", 500), ("2", "나", 3000), ("3", "다", 1200)], "2026-12-21", db), 3)
+        W.save_mcaps([("1", "가", 1500)], "2026-12-28", db)                   # 최근 주만 봄
+        self.assertEqual(W.mcap_codes(1000, db), ["1"])
+        self.assertEqual(W.mcap_codes(1000, os.path.join(tempfile.mkdtemp(), "x.db")), [])
+
     def test_mcap(self):
         self.assertEqual(W._mcap_eok("1조 8,845억"), 18845)
         self.assertEqual(W._mcap_eok("3,200억"), 3200)

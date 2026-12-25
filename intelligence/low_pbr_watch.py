@@ -36,6 +36,7 @@ def _conn(db=None):
               "PRIMARY KEY(week, code))")
     c.execute("CREATE TABLE IF NOT EXISTS daily (date TEXT, code TEXT, close REAL, pbr REAL, PRIMARY KEY(date, code))")
     c.execute("CREATE TABLE IF NOT EXISTS returns (acptno TEXT PRIMARY KEY, date TEXT, code TEXT, company TEXT, title TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS mcap (week TEXT, code TEXT, name TEXT, mcap_eok REAL, PRIMARY KEY(week, code))")
     return c
 
 
@@ -92,16 +93,44 @@ def rebuild(today: str = None, fetch=profile, db=None) -> int:
             return c, fetch(c)
         except Exception:
             return c, None
-    rows = []
+    rows, caps = [], []
     with cf.ThreadPoolExecutor(8) as ex:
         for c, p in ex.map(one, list(master)):
+            if p and p.get("mcap"):
+                caps.append((c, master[c], p["mcap"]))
             if p and qualifies(p):
                 rows.append((today, c, master[c], p["pbr"], p["mcap"], json.dumps(p["op"])))
     c = _conn(db)
     c.executemany("INSERT OR REPLACE INTO picks VALUES (?,?,?,?,?,?)", rows)
     c.commit()
     c.close()
+    save_mcaps(caps, today, db)       # ★ 12-25 전 종목 시총도 같이(키움 통합 수급 대상 = 시총 1,000억↑, 대장)
     return len(rows)
+
+
+def save_mcaps(rows: list, week: str = None, db=None) -> int:
+    """전 종목 시가총액 [(code, name, 억)] 이번 주 저장 → 줄 수."""
+    if not rows:
+        return 0
+    week = week or datetime.date.today().isoformat()
+    c = _conn(db)
+    c.executemany("INSERT OR REPLACE INTO mcap VALUES (?,?,?,?)", [(week, cd, nm, v) for cd, nm, v in rows])
+    c.commit()
+    c.close()
+    return len(rows)
+
+
+def mcap_codes(min_eok: float = 1000, db=None) -> list:
+    """최근 주 시총 min_eok억↑ 종목 코드(큰 순)."""
+    try:
+        c = _conn(db)
+        w = c.execute("SELECT MAX(week) FROM mcap").fetchone()[0]
+        out = [r[0] for r in c.execute("SELECT code FROM mcap WHERE week=? AND mcap_eok>=? ORDER BY mcap_eok DESC",
+                                       (w, min_eok))] if w else []
+        c.close()
+        return out
+    except sqlite3.Error:
+        return []
 
 
 def current(db=None) -> list:

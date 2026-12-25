@@ -439,7 +439,7 @@ flowchart LR
 
 - ✅ 12-17 손절선 알림 끔(`STOP_ALERT_ON=False`, 대장 — 보유 전부 등록이라 알림 폭탄 방지). 등록 메시지엔 '손절선 알림 꺼짐'.
 
-- ✅ 12-17 🧲 키움 통합 수급: `fair_value_loop` 20:10에 `kiwoom_flow.run_daily(broker_view.universe())`(ka10045 최근 10일 덮어쓰기 → `intelligence/kiwoom_flow.db:flow`) · 평가서(`stock_report.build`) 정보 줄 🧲(외국인·기관 연속·20일·60일 저점 뒤 누적·돌아선 날).
+- ✅ 12-17 🧲 키움 통합 수급: `fair_value_loop` 20:10에 `kiwoom_flow.run_daily(kiwoom_flow.universe_wide())`(★12-25 관심 대상 + 시총 1,000억↑ 약 1,300종목, ~11분)(ka10045 최근 10일 덮어쓰기 → `intelligence/kiwoom_flow.db:flow`) · 평가서(`stock_report.build`) 정보 줄 🧲(외국인·기관 연속·20일·60일 저점 뒤 누적·돌아선 날).
 
 - ✅ 12-17 📒 `kiwoom_ledger_loop`(1분 루프, 거래일 15:45·20:05) → `intelligence/kiwoom_ledger.run` — 키움 ka10074·ka10170 → manual_daily.db(daily_total·kiwoom_daily), 산야로 성적·신용 상환 권고.
 

@@ -69,5 +69,21 @@ class T(unittest.TestCase):
         self.assertEqual((r["rows"], r["fail"]), (0, 2))
 
 
+class Wide(unittest.TestCase):
+    def test_universe_wide(self):             # ★ 12-25 관심 대상 + 시총 1,000억↑, 겹치면 한 번
+        import types
+        saved = {k: sys.modules.get(k) for k in ("broker_view", "low_pbr_watch")}
+        sys.modules["broker_view"] = types.SimpleNamespace(universe=lambda: ["A", "B"])
+        sys.modules["low_pbr_watch"] = types.SimpleNamespace(mcap_codes=lambda m: ["B", "C"])
+        try:
+            self.assertEqual(F.universe_wide(), ["A", "B", "C"])
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+
 if __name__ == "__main__":
     unittest.main()
