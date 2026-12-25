@@ -688,3 +688,104 @@ async function loadAll(){{
   document.getElementById('app').classList.remove('hide');
 }}
 </script></body></html>"""
+
+# ============================================================
+# D. 🩸 혈당 (/sugar) — 2026-12-25 대장 "식전 한 번·밤 한 번, 그래프로"
+# ============================================================
+SUGAR_HTML = f"""<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="theme-color" content="#0f1117"><title>대장 혈당</title>
+<style>{_BASE_CSS}
+.big{{font-size:22px;font-weight:700;padding:10px 12px;width:100%;text-align:center}}
+.slotbtn{{flex:1;padding:12px;font-size:15px}}
+.slotbtn.on{{background:#1e3a5f;border-color:var(--b);color:#fff;font-weight:700}}
+#chart svg{{width:100%;height:auto;display:block}}
+.lg{{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:6px}}
+.lg i{{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}}
+</style></head><body><div class="wrap">
+<h1>🩸 대장 혈당</h1>
+<div class="sub">식전(아침 공복) · 밤 — 하루 두 번 · 같은 날 같은 때는 다시 넣으면 고쳐져요 · 저장: 다운로드/대장/생활/daejang_life.db</div>
+{_PIN_HTML}
+<div id="app" class="hide">
+  <div class="card">
+    <h2>✏️ 오늘 기록</h2>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="slotbtn" data-s="식전" onclick="pick('식전')">🌅 식전</button><button type="button" class="slotbtn" data-s="밤" onclick="pick('밤')">🌙 밤</button></div>
+    <div class="form-grid">
+      <div class="fld" style="grid-column:span 2"><label>혈당 (mg/dL)</label><input id="g-val" class="big" type="number" inputmode="numeric" min="20" max="600" placeholder="예: 112"></div>
+      <div class="fld"><label>날짜</label><input id="g-date" type="date"></div>
+      <div class="fld"><label>메모(선택)</label><input id="g-memo" placeholder="예: 회식, 운동, 약 거름" maxlength="200"></div>
+      <button class="pri" type="button" onclick="save()" style="padding:12px">저장</button>
+    </div>
+    <div class="muted" id="g-msg" style="font-size:12px;margin-top:6px"></div>
+  </div>
+  <div class="grid4" id="kpi"></div>
+  <div class="card">
+    <h2>📈 그래프 <span class="chips" style="margin:0" id="per"></span></h2>
+    <div id="chart"></div>
+    <div class="lg"><span><i style="background:#facc15"></i>식전</span><span><i style="background:#60a5fa"></i>밤</span><span><i style="background:#16a34a55;height:10px"></i>공복 참고 80~130</span><span>점선 = 180</span></div>
+    <div class="muted" style="font-size:11px;margin-top:6px">참고선은 대한당뇨병학회 일반 목표(공복 80~130, 식후 2시간 180 미만)예요. 대장 목표는 담당 의사 선생님 기준이 먼저예요.</div>
+  </div>
+  <div class="card"><details><summary style="cursor:pointer;font-weight:600">🗒️ 기록 목록 (<span id="cnt">0</span>)</summary><div id="list" style="margin-top:8px"></div></details></div>
+</div>
+</div>
+<script>{_PIN_JS}
+let SLOT='', DAYS=30, D=null;
+const kst=()=>new Date(Date.now()+9*3600e3);
+function pick(s){{SLOT=s;document.querySelectorAll('.slotbtn').forEach(b=>b.classList.toggle('on',b.dataset.s===s));}}
+function initForm(){{const n=kst();document.getElementById('g-date').value=n.toISOString().slice(0,10);pick(n.getUTCHours()<15?'식전':'밤');}}
+async function loadAll(){{
+  const d=await api('/api/sugar',{{days:DAYS}});
+  if(!d.ok){{document.getElementById('pin-msg').textContent=d.msg||'PIN이 틀렸어요.';return;}}
+  if(!D)initForm();
+  D=d;
+  document.getElementById('pin-bar').classList.add('hide');
+  document.getElementById('app').classList.remove('hide');
+  render();
+}}
+async function save(){{
+  const v=document.getElementById('g-val').value;
+  if(!v){{document.getElementById('g-msg').textContent='숫자를 넣어 주세요.';return;}}
+  const r=await api('/api/sugar/add',{{date:document.getElementById('g-date').value,slot:SLOT,value:v,memo:document.getElementById('g-memo').value}});
+  if(!r.ok){{document.getElementById('g-msg').textContent=r.msg||'저장 실패';return;}}
+  document.getElementById('g-msg').textContent=`✅ ${{r.date}} ${{r.slot}} ${{r.value}} 저장`;
+  document.getElementById('g-val').value='';document.getElementById('g-memo').value='';
+  loadAll();
+}}
+async function del(id){{if(!confirm('이 기록을 지울까요?'))return;await api('/api/sugar/del',{{id}});loadAll();}}
+function col(v,slot){{return slot==='식전'?(v<80?'b':(v<=130?'g':(v<180?'y':'r'))):(v<80?'b':(v<180?'g':'r'));}}
+function render(){{
+  const S=D.stats||{{}},k=(lbl,val,hint,c)=>`<div class="kpi"><div class="lbl">${{lbl}}</div><div class="val ${{c||''}}">${{val??'-'}}</div><div class="hint">${{hint}}</div></div>`;
+  const a=S['식전']||{{}},b=S['밤']||{{}};
+  document.getElementById('kpi').innerHTML=
+    k('🌅 식전 7일 평균',a.avg7,`30일 평균 ${{a.avg30??'-'}} · ${{a.n||0}}번`,a.avg7?col(a.avg7,'식전'):'')+
+    k('🌙 밤 7일 평균',b.avg7,`30일 평균 ${{b.avg30??'-'}} · ${{b.n||0}}번`,b.avg7?col(b.avg7,'밤'):'')+
+    k('30일 최고',Math.max(a.max||0,b.max||0)||'-','식전·밤 중','')+
+    k('30일 최저',[a.min,b.min].filter(x=>x!=null).length?Math.min(...[a.min,b.min].filter(x=>x!=null)):'-','80 밑이면 저혈당 조심','');
+  document.getElementById('per').innerHTML=[[14,'2주'],[30,'1달'],[90,'3달'],[365,'1년']].map(([n,t])=>`<span class="chip ${{n===DAYS?'on':''}}" onclick="DAYS=${{n}};loadAll()">${{t}}</span>`).join('');
+  chart();
+  const rows=(D.rows||[]).slice().reverse();
+  document.getElementById('cnt').textContent=rows.length;
+  document.getElementById('list').innerHTML=rows.map(r=>`<div class="row"><span>${{esc(r.date)}} ${{r.slot==='식전'?'🌅':'🌙'}} ${{esc(r.slot)}} <b class="${{col(r.value,r.slot)}}">${{r.value}}</b> <span class="muted">${{esc(r.memo||'')}}</span></span><button class="sm dan" onclick="del(${{r.id}})">지우기</button></div>`).join('')||'<div class="empty">아직 기록이 없어요</div>';
+}}
+function chart(){{
+  const W=720,H=300,L=46,R=10,T=10,B=32,rows=D.rows||[];
+  const end=new Date(D.today+'T00:00:00Z'),start=new Date(end.getTime()-(D.days-1)*864e5);
+  const vals=rows.map(r=>r.value),ymin=Math.min(60,...vals)-5,ymax=Math.max(200,...vals)+10;
+  const x=ds=>L+(new Date(ds+'T00:00:00Z')-start)/864e5/Math.max(1,D.days-1)*(W-L-R);
+  const y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
+  let g=`<svg viewBox="0 0 ${{W}} ${{H}}" xmlns="http://www.w3.org/2000/svg">`;
+  g+=`<rect x="${{L}}" y="${{y(130)}}" width="${{W-L-R}}" height="${{y(80)-y(130)}}" fill="#16a34a" opacity=".16"/>`;
+  g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(180)}}" y2="${{y(180)}}" stroke="#f87171" stroke-dasharray="5 4" opacity=".7"/>`;
+  for(let v=Math.ceil(ymin/40)*40;v<=ymax;v+=40)g+=`<line x1="${{L}}" x2="${{W-R}}" y1="${{y(v)}}" y2="${{y(v)}}" stroke="#2a2d3a"/><text x="${{L-6}}" y="${{y(v)+4}}" fill="#94a3b8" font-size="17" text-anchor="end">${{v}}</text>`;
+  const step=Math.max(1,Math.round(D.days/6));
+  for(let i=0;i<D.days;i+=step){{const dt=new Date(start.getTime()+i*864e5).toISOString().slice(0,10);g+=`<text x="${{x(dt)}}" y="${{H-6}}" fill="#94a3b8" font-size="17" text-anchor="middle">${{dt.slice(5).replace('-','/')}}</text>`;}}
+  for(const [sl,c] of [['식전','#facc15'],['밤','#60a5fa']]){{
+    const p=rows.filter(r=>r.slot===sl);
+    if(p.length>1)g+=`<polyline fill="none" stroke="${{c}}" stroke-width="3" points="${{p.map(r=>x(r.date)+','+y(r.value)).join(' ')}}"/>`;
+    g+=p.map(r=>`<circle cx="${{x(r.date)}}" cy="${{y(r.value)}}" r="${{D.days>120?3:5}}" fill="${{c}}"><title>${{r.date}} ${{sl}} ${{r.value}}${{r.memo?' · '+r.memo:''}}</title></circle>`).join('');
+  }}
+  if(!rows.length)g+=`<text x="${{W/2}}" y="${{H/2}}" fill="#94a3b8" font-size="14" text-anchor="middle">기록을 넣으면 여기에 그래프가 그려져요</text>`;
+  document.getElementById('chart').innerHTML=g+'</svg>';
+}}
+</script></body></html>"""

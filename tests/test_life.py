@@ -45,6 +45,20 @@ class LifeStoreTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_glucose(self):                  # ★ 12-25 🩸 혈당 — 식전·밤, 같은 날 같은 때 덮어씀, 숫자 범위, 7·30일 평균
+        self.assertTrue(LS.add_glucose("2026-12-20", "식전", 120, path=self.db)["ok"])
+        self.assertTrue(LS.add_glucose("2026-12-20", "식전", 110, "다시 잼", path=self.db)["ok"])     # 덮어씀
+        self.assertTrue(LS.add_glucose("2026-12-24", "식전", 130, path=self.db)["ok"])
+        self.assertTrue(LS.add_glucose("2026-12-24", "밤", 160, path=self.db)["ok"])
+        self.assertFalse(LS.add_glucose("2026-12-24", "점심", 100, path=self.db)["ok"])
+        self.assertFalse(LS.add_glucose("2026-12-24", "밤", 1200, path=self.db)["ok"])
+        s = LS.glucose_summary(30, path=self.db, today="2026-12-25")
+        self.assertEqual([(r["date"], r["slot"], r["value"]) for r in s["rows"]],
+                         [("2026-12-20", "식전", 110), ("2026-12-24", "식전", 130), ("2026-12-24", "밤", 160)])
+        self.assertEqual((s["stats"]["식전"]["avg7"], s["stats"]["식전"]["n"], s["stats"]["밤"]["max"]), (120, 2, 160))
+        self.assertTrue(LS.delete_glucose(s["rows"][0]["id"], path=self.db)["ok"])
+        self.assertEqual(len(LS.glucose_summary(30, path=self.db, today="2026-12-25")["rows"]), 2)
+
     def test_todo_lifecycle(self):
         self.assertTrue(LS.add_todo("지난 일", "2026-12-20", category="시골집", path=self.db)["ok"])
         r2 = LS.add_todo("오늘 일", "2026-12-22", "09:30", category="병원", path=self.db)
@@ -155,7 +169,7 @@ class LifeRoutesTest(unittest.TestCase):
 
     def test_pages_home_and_pin_protection(self):
         home = self.c.get("/").get_data(as_text=True)
-        for p in ("todo", "money", "farm", "smartfarm"):
+        for p in ("todo", "money", "farm", "smartfarm", "sugar"):
             self.assertIn(f'href="{p}"', home)
             self.assertEqual(self.c.get(f"/{p}").status_code, 200)
         self.assertIn("대장 할 일", home)
@@ -164,16 +178,19 @@ class LifeRoutesTest(unittest.TestCase):
         # PIN 없으면 전부 401
         with patch.object(D, "_pin_ok", side_effect=lambda d: d.get("pin") == "1234"):
             for ep in ("/api/pin_check", "/api/todo", "/api/todo/add", "/api/money", "/api/money/add",
-                       "/api/farm/overview", "/api/farm/log/add", "/api/farm/photo/1"):
+                       "/api/farm/overview", "/api/farm/log/add", "/api/farm/photo/1", "/api/sugar", "/api/sugar/add",
+                       "/api/sugar/del"):
                 self.assertEqual(self.c.post(ep, json={"pin": "wrong"}).status_code, 401, ep)
             self.assertEqual(self.c.post("/api/pin_check", json={"pin": "1234"}).status_code, 200)
             self.assertTrue(self.c.post("/api/todo/add", json={"pin": "1234", "title": "테스트"}).get_json()["ok"])
             self.assertEqual(self.c.post("/api/todo", json={"pin": "1234"}).get_json()["counts"]["active"], 1)
+            self.assertTrue(self.c.post("/api/sugar/add", json={"pin": "1234", "slot": "밤", "value": 140}).get_json()["ok"])
+            self.assertEqual(self.c.post("/api/sugar", json={"pin": "1234"}).get_json()["rows"][0]["value"], 140)
 
     def test_guest_dashboard_has_no_life_routes(self):
         gc = G.app.test_client()
         ok = {"REMOTE_ADDR": "127.0.0.1"}
-        for p in ("/todo", "/money", "/farm", "/smartfarm", "/api/pin_check",
+        for p in ("/todo", "/money", "/farm", "/smartfarm", "/sugar", "/api/sugar", "/api/pin_check",
                   "/api/todo", "/api/money", "/api/farm/overview", "/api/farm/photo/1"):
             self.assertEqual(gc.get(p, environ_base=ok).status_code, 404, p)
             self.assertEqual(gc.post(p, json={}, environ_base=ok).status_code, 404, p)

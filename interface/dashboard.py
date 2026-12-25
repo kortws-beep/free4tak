@@ -208,6 +208,7 @@ HTML = """<!DOCTYPE html>
       <a class="nav-tile highlight" href="money" data-p="money"><span class="ico">💰</span><span>가계부</span></a>
       <a class="nav-tile highlight" href="farm" data-p="farm"><span class="ico">🌱</span><span>농사</span></a>
       <a class="nav-tile" href="smartfarm" data-p="smartfarm"><span class="ico">🏠</span><span>스마트팜(준비 중)</span></a>
+      <a class="nav-tile highlight" href="sugar" data-p="sugar"><span class="ico">🩸</span><span>혈당</span></a>
     </div>
   </aside>
 
@@ -1380,7 +1381,7 @@ def api_theme_today():
 
 
 # ============================================================
-# 대장 개인 생활 코너: /todo · /money · /farm · /smartfarm (PIN 필수 · 손님 :5100 없음)
+# 대장 개인 생활 코너: /todo · /money · /farm · /smartfarm · /sugar (PIN 필수 · 손님 :5100 없음)
 # ============================================================
 def _life_pin_ok(data: dict = None) -> bool:
     d = data or {}
@@ -1421,6 +1422,42 @@ def farm_page():
 def smartfarm_page():
     import life_view
     return _life_page(life_view.SMARTFARM_HTML)
+
+
+@app.route("/sugar")
+def sugar_page():
+    import life_view
+    return _life_page(life_view.SUGAR_HTML)
+
+
+@app.route("/api/sugar", methods=["POST"])
+def api_sugar():
+    """★ 12-25 대장 🩸 혈당 — 식전·밤 하루 두 번 기록 + 그래프(PIN)."""
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    r = jsonify(life_store.glucose_summary(days=data.get("days", 30)))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/sugar/add", methods=["POST"])
+def api_sugar_add():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.add_glucose(data.get("date", ""), data.get("slot", ""), data.get("value"), data.get("memo", "")))
+
+
+@app.route("/api/sugar/del", methods=["POST"])
+def api_sugar_del():
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    return jsonify(life_store.delete_glucose(data.get("id")))
 
 
 @app.route("/api/pin_check", methods=["POST"])

@@ -82,7 +82,7 @@
 | `intelligence/feature_news.db` · news | [특징주] 뉴스(시각 포함) | 리나 30분마다 | 🔒(검색 노출이 바뀜) |
 | `intelligence/news_ledger.db` · kis_news | ★ 12-12 한투 '뉴스 제목'(키움 영웅문 뉴스 창과 같은 인포스탁 '증시요약(1~10)'·종목별 특징 기사·연합 등 언론 10여 곳·거래소/코스닥 공시) — 기사마다 관련 종목 코드(codes)·이름. 제목만(본문 X). `news_ledger.stock_history(코드)` = 종목별 이력 | 리나 매일 24시간 10분마다(한투가 최근 2,000건만 보여 줌) | 🔒(지나면 못 받음) |
 | `intelligence/news_ledger.db` · weather_news | ★ 12-12 날씨판 뉴스 층(07:10·08:55·11:50)이 읽은 기사 전부 + AI에 들어갔나(used) — 예전엔 점수만 남기고 버림 | 키키 날씨판 | 🔒 |
-| `~/다운로드/대장/생활/daejang_life.db` · todo / ledger / farm_plot / farm_log / farm_photo | ★ 12-22 **대장 개인**(봇·주식 무관): 할 일·일정 · 가계부(생활비 전부+주식 계좌 입출금) · 농사 일지·사진(`farm_photos/YYYY/MM/`) ⚠️ 개인 정보 | 대시보드 `/todo` `/money` `/farm`(PIN 매번) | 🔒 |
+| `~/다운로드/대장/생활/daejang_life.db` · todo / ledger / farm_plot / farm_log / farm_photo / glucose | ★ 12-22 **대장 개인**(봇·주식 무관): 할 일·일정 · 가계부(생활비 전부+주식 계좌 입출금) · 농사 일지·사진(`farm_photos/YYYY/MM/`) · ★ 12-25 🩸 혈당(date·slot 식전/밤·value mg/dL·memo, 같은 날 같은 때 덮어씀) ⚠️ 개인 정보(건강) | 대시보드 `/todo` `/money` `/farm` `/sugar`(PIN 매번) | 🔒 |
 | `intelligence/news_ledger.db` · theme_trend / theme_issue | ★ 12-21 인포스탁 **오전장·오후장 테마동향**(한투 HTS HTML) — theme_trend: 날짜·장·강세/약세 테마 목록(JSON) · theme_issue: 특징 테마별 상승/하락·한 줄 이유·▷상세·관련 종목(JSON) — **"테마가 왜 올랐나/떨어졌나" 장부** | 대장 📥 붙여넣기 HTML 올리기(`paste_ingest.parse_theme_trend`·`save_theme_trend`) | 🔒 |
 | `intelligence/news_ledger.db` · manual_theme | ★ 12-12 manual_feature '이유'에 하이쿠가 붙인 테마(theme·theme2) — 월별 단골 테마 비교용 | `feature_theme_tag.py` 한 번(이어서 돌리면 빈 줄만) | 🔒 |
 | `backtest/data/feature_hist.db` · ohlcv | ★ 12-12 대장 수기 특징주 종목 2,042개 일봉(2019-07~2022-03, 2024-12~2025-04, FinanceDataReader) — 특징주 백테스트용 | 한 번 받음 | 🔁 |

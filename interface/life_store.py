@@ -162,6 +162,16 @@ def init_db(con: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_farm_photo_date ON farm_photo(date, tag);
+
+        CREATE TABLE IF NOT EXISTS glucose (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date TEXT NOT NULL,
+            slot TEXT NOT NULL,
+            value INTEGER NOT NULL,
+            memo TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            UNIQUE(date, slot)
+        );
     """)
 
 
@@ -871,3 +881,65 @@ def get_farm_photo_file(photo_id: int, thumb: bool = False, path: str = None, pd
     if not target.startswith(base_dir + os.sep) or not os.path.isfile(target):
         return None
     return target, "image/jpeg"
+
+
+# ============================================================
+# D. 🩸 혈당 (2026-12-25 대장 — 식전·밤 하루 두 번, 그래프)
+# ============================================================
+GLUCOSE_SLOTS = ("식전", "밤")          # 대장: 하루 네 번은 짜증 → 식전(아침 공복)·밤 두 번. 같은 날 같은 때는 덮어씀
+GLUCOSE_MIN, GLUCOSE_MAX = 20, 600       # mg/dL — 이 밖은 잘못 친 숫자로 보고 안 받음
+
+
+def add_glucose(date: str, slot: str, value, memo: str = "", path: str = None) -> dict:
+    v = _clean_int(value, 0)
+    if slot not in GLUCOSE_SLOTS:
+        return {"ok": False, "msg": f"때는 {'·'.join(GLUCOSE_SLOTS)} 중 하나예요"}
+    if not (GLUCOSE_MIN <= v <= GLUCOSE_MAX):
+        return {"ok": False, "msg": f"혈당 숫자를 확인해 주세요({GLUCOSE_MIN}~{GLUCOSE_MAX})"}
+    d = _clean_date(date)
+    con = _connect(path)
+    try:
+        con.execute("INSERT INTO glucose (date, slot, value, memo, created_at) VALUES (?,?,?,?,?) "
+                    "ON CONFLICT(date, slot) DO UPDATE SET value=excluded.value, memo=excluded.memo, created_at=excluded.created_at",
+                    (d, slot, v, str(memo or "")[:200], _now_iso()))
+        con.commit()
+    finally:
+        con.close()
+    return {"ok": True, "date": d, "slot": slot, "value": v}
+
+
+def delete_glucose(gid, path: str = None) -> dict:
+    con = _connect(path)
+    try:
+        n = con.execute("DELETE FROM glucose WHERE id=?", (_clean_int(gid, -1),)).rowcount
+        con.commit()
+    finally:
+        con.close()
+    return {"ok": bool(n)}
+
+
+def _avg(xs):
+    return round(sum(xs) / len(xs)) if xs else None
+
+
+def glucose_summary(days: int = 30, path: str = None, today: str = None) -> dict:
+    """→ {"rows": [최근 days일 기록(오래된 순)], "stats": {slot: {avg7, avg30, min, max, n}}, "days"}."""
+    td = datetime.date.fromisoformat(_clean_date(today)) if today else datetime.date.today()
+    days = max(7, min(_clean_int(days, 30), 730))
+    start = (td - datetime.timedelta(days=days - 1)).isoformat()
+    s30, s7 = (td - datetime.timedelta(days=29)).isoformat(), (td - datetime.timedelta(days=6)).isoformat()
+    con = _connect(path)
+    try:
+        rows = [dict(r) for r in con.execute("SELECT id, date, slot, value, memo FROM glucose WHERE date>=? AND date<=? "
+                                             "ORDER BY date, CASE slot WHEN '식전' THEN 0 ELSE 1 END", (start, td.isoformat()))]
+        recent = [dict(r) for r in con.execute("SELECT date, slot, value FROM glucose WHERE date>=? AND date<=?", (s30, td.isoformat()))]
+    finally:
+        con.close()
+    stats = {}
+    for sl in GLUCOSE_SLOTS:
+        v30 = [r["value"] for r in recent if r["slot"] == sl]
+        v7 = [r["value"] for r in recent if r["slot"] == sl and r["date"] >= s7]
+        stats[sl] = {"avg7": _avg(v7), "avg30": _avg(v30), "min": min(v30) if v30 else None,
+                     "max": max(v30) if v30 else None, "n": len(v30)}
+    return {"ok": True, "days": days, "today": td.isoformat(), "rows": rows, "stats": stats, "slots": list(GLUCOSE_SLOTS)}
+
