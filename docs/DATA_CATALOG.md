@@ -133,6 +133,7 @@
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
 | `intelligence/low_pbr_watch.db` · picks2 | ★ 12-25 **💰 저PBR2** — 시총 1,000~5,000억 & 0<PBR<1.0 중 영업이익 +70%↑(연간 확정·최근 분기 전년비·올해 추정 중 하나, 직전 30억 미만 안 셈) & 증권사·부채비율 200%↑·분기 적자·거래정지 뺌: week·code·name·pbr·mcap_eok·n_jump·g(성장률 JSON) — 아라 #32 기준, 12-25 첫 목록 71종목 | 리나 월요일 16:40 `lowpbr2.rebuild`(목록 없으면 먼저) → `morning_picks`가 읽어 `/picks` 칸 | 🔁 |
 | `intelligence/prop_watch.db` · picks | ★ 12-25 **🏔️ 버팀목 vs 김태성표 나란히 쌓기**(아라 #33·대장) — 매일 06:00 버팀목(고점 -10% 이내·5일 수급·이익↑) 상위 8과 김태성(반도체·반작용 💎) 목록: date·side(버팀목/김태성)·rank·code·name·dd·src → 1월 말 D+5·D+20 비교(지금이 버티기장인지 반등장인지) | 리나 06:00 `morning_picks` → `prop_pick.record`(같은 날 덮어씀) | 🔁 |
+| `intelligence/money_weather.db` · board_score100 | ★ 12-27 **날씨판 100점제(기록만)** — date·total·global_·kr·items(항목별 0~100점 JSON) · 예전 찬반 경계 = 25·75점 · 봇 태세엔 안 씀(2차 보정 때 구역) · 2021-11-16~ 소급 1,249일 | 키키 날씨판 07:10·08:55 `save_board` · 소급 `weather_board.py --backfill100` | 🔁 |
 | `intelligence/theme_ledger.db` · theme_daily | ★ 12-25 2차 ⑤-가 **테마 장부 v1** — 키움 테마 139개(kiwoom_theme_member 구성) × 전 종목 일봉으로 하루 한 줄: 대표 이름(이름 사전 — 인포스탁 짝)·등락(구성 종목 단순 평균)·오른 종목/전체·거래대금·대장주·특징주 수·그날 이유(theme_issue) · 강 15 + 약 5 · 2026-01-02~ 소급(247일) — 1월 말 분야 재분류 뼈대 | 리나 21:00 `intelligence/theme_daily.py save`(같은 날 덮어씀) · 16:00 저녁 성적표엔 키움 장중 상위 10줄 | 🔁 |
 
 **🚇 매수 터널 `intelligence/buy_tunnel.db` (12-28~ 실전, 대장 12-23 설계 · `core/buy_tunnel.py`)**

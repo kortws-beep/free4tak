@@ -28,6 +28,14 @@ FNG_URL = "https://api.alternative.me/fng/?limit=1"      # 코인 공포탐욕�
 STATES = [(3, "🟢 공격"), (0, "🟡 보통"), (-3, "🟠 방어"), (-99, "🔴 쉼")]   # 점수 ≥ 기준이면 그 태세(위에서부터)
 
 
+def pts(x: float, x25: float, x75: float) -> float:
+    """★ 12-27 대장 100점제(기록만) — 값 x를 0~100점으로. 지금 찬반 경계(-1 쪽 x25 → 25점, +1 쪽 x75 → 75점)를 그대로 살림
+    → 예전 +1 = 75점 이상, -1 = 25점 이하. 50 = 보통. 거꾸로 가는 지표(VIX·금리·달러)는 x25 > x75로 넣으면 됨."""
+    if x is None or x25 == x75:
+        return 50.0
+    return round(max(0.0, min(100.0, 25.0 + 50.0 * (x - x25) / (x75 - x25))), 1)
+
+
 def state_of(score: int) -> str:
     return next(lab for th, lab in STATES if score >= th)
 
@@ -43,7 +51,7 @@ def _ret(s: list, k: int):
     return (s[-1][1] / s[-1 - k][1] - 1) * 100 if len(s) > k and s[-1 - k][1] else None
 
 
-def layer_global(day: str, conn=None) -> tuple:
+def layer_global(day: str, conn=None, points: list = None) -> tuple:
     """1층 → (점수, [(항목, 점수, 이유)]). day 아침(한국) 기준 — 그 전날까지 끝난 해외 장만."""
     own = conn is None
     conn = conn or sqlite3.connect(MW_DB, timeout=10)
@@ -55,40 +63,45 @@ def layer_global(day: str, conn=None) -> tuple:
             conn.close()
     items = []
 
-    def add(name, cond_up, cond_down, why):
+    def add(name, cond_up, cond_down, why, p=None):
         sc = 1 if cond_up else (-1 if cond_down else 0)
         items.append((name, sc, why))
+        if points is not None:              # ★ 12-27 100점제(기록만) — 투표(sc)는 그대로, 점수는 따로
+            points.append((name, p if p is not None else 50.0))
 
     r = _ret(sox, 5)
     if r is not None:
-        add("미국 반도체 5일", r > 3, r < -3, f"SOX 5일 {r:+.1f}%")
+        add("미국 반도체 5일", r > 3, r < -3, f"SOX 5일 {r:+.1f}%", pts(r, -3, 3))
     r = _ret(ndx, 1)
     if r is not None:
-        add("나스닥 전날", r > 1, r < -1, f"나스닥 {r:+.1f}%")
+        add("나스닥 전날", r > 1, r < -1, f"나스닥 {r:+.1f}%", pts(r, -1, 1))
     if vix:
         v = vix[-1][1]
-        add("VIX 수준", v < 16, v > 22, f"VIX {v:.1f}")
+        add("VIX 수준", v < 16, v > 22, f"VIX {v:.1f}", pts(v, 22, 16))
         r = _ret(vix, 1)
         if r is not None:
-            add("VIX 급등", False, r > 10, f"VIX 하루 {r:+.0f}%")
+            add("VIX 급등", False, r > 10, f"VIX 하루 {r:+.0f}%", min(50.0, pts(r, 10, -10)))   # 내릴 땐 가점 없음(예전과 같게)
     if len(tnx) > 5:
         d = tnx[-1][1] - tnx[-6][1]
-        add("미국 10년 금리 5일", d < -0.15, d > 0.15, f"10년 {tnx[-1][1]:.2f}% (5일 {d:+.2f}%p)")
+        add("미국 10년 금리 5일", d < -0.15, d > 0.15, f"10년 {tnx[-1][1]:.2f}% (5일 {d:+.2f}%p)", pts(d, 0.15, -0.15))
     r = _ret(dxy, 5)
     if r is not None:
-        add("달러 5일", r < -1, r > 1, f"달러 인덱스 5일 {r:+.1f}%")
+        add("달러 5일", r < -1, r > 1, f"달러 인덱스 5일 {r:+.1f}%", pts(r, 1, -1))
     r = _ret(btc, 5)
     if r is not None:
-        add("비트코인 5일", r > 5, r < -5, f"BTC 5일 {r:+.1f}%")
+        add("비트코인 5일", r > 5, r < -5, f"BTC 5일 {r:+.1f}%", pts(r, -5, 5))
     return sum(i[1] for i in items), items
 
 
-def layer_kr(day: str) -> tuple:
-    """2층 한국 주식 → (점수, 항목들). 리나 기록(국면·수급·지수)으로, day 전날까지."""
+def layer_kr(day: str, points: list = None, refresh: bool = True) -> tuple:
+    """2층 한국 주식 → (점수, 항목들). 리나 기록(국면·수급·지수)으로, day 전날까지.
+    points: ★ 12-27 100점제(기록만) 받을 목록 · refresh=False면 국면 미리 계산 안 함(과거 소급용)."""
     items = []
+    P = (lambda n, v: points.append((n, v))) if points is not None else (lambda n, v: None)
     try:   # ★ 11-30 국면을 먼저 계산·저장 — 주말 뒤 월요일 07:10엔 금요일 국면이 아직 기록표에 없어(07:30 리나가 저장) 목요일 값(25%)을 읽었음
-        import market_regime
-        market_regime.latest()
+        if refresh:
+            import market_regime
+            market_regime.latest()
     except Exception as e:
         print(f"⚠️ 국면 미리 계산 실패(기록표 값으로): {e}")
     try:
@@ -107,6 +120,7 @@ def layer_kr(day: str) -> tuple:
         return 0, [("한국 주식 재료", 0, f"읽기 실패: {e}")]
     if b:
         items.append(("국면", 1 if b[1] >= 50 else (-1 if b[1] < 35 else 0), f"20일선 위 {b[1]:.0f}% ({b[0][5:]})"))
+        P("국면", pts(b[1], 35, 50))
     if inv:
         streak = 0
         for _, f in inv:
@@ -117,13 +131,17 @@ def layer_kr(day: str) -> tuple:
         last = inv[0][1] or 0
         sc = 1 if streak >= 4 else (-1 if last < 0 else 0)
         items.append(("외국인 현물", sc, f"{inv[0][0][5:]} {last:+,.0f}억 · 연속 순매수 {streak}일(대장 기준 약 4일)"))
+        # 100점: 연속 순매수 4일 = 75점(+1과 같음), 하루 더 = +6.25 · 어제 순매도면 25점에서 4,000억마다 -10
+        P("외국인 현물", round(min(100.0, 50 + 6.25 * streak), 1) if last >= 0 else round(max(0.0, 25 + last / 400), 1))
     if fut and inv:
         f = fut[0] or 0
         items.append(("외국인 선물", 1 if f > 3000 else (-1 if f < -3000 else 0), f"선물 {f:+,.0f}"))
+        P("외국인 선물", pts(f, -3000, 3000))
     if len(idx) >= 5:
         hi = max(x[1] for x in idx)
         dd = (idx[0][1] / hi - 1) * 100
         items.append(("코스피 20일 고점 대비", 1 if dd > -3 else (-1 if dd < -8 else 0), f"{dd:+.1f}%"))
+        P("코스피 20일 고점 대비", pts(dd, -8, -3))
     return sum(i[1] for i in items), items
 
 
@@ -168,6 +186,16 @@ def combined(g: int, layer2: int, news: int = 0) -> str:
     return labels[i]
 
 
+def score100(day: str, conn=None, refresh: bool = True) -> dict:
+    """★ 12-27 대장 100점제 — 기록·표시만(봇 태세 판단엔 안 씀, 2차 보정 때 구역 정함).
+    → {"global": 0~100, "kr": 0~100 또는 None, "total": 전 항목 평균, "items": {항목: 점수}}"""
+    gp, kp = [], []
+    layer_global(day, conn, points=gp)
+    layer_kr(day, points=kp, refresh=refresh)
+    avg = lambda xs: round(sum(v for _, v in xs) / len(xs), 1) if xs else None   # noqa: E731
+    return {"global": avg(gp), "kr": avg(kp), "total": avg(gp + kp), "items": dict(gp + kp)}
+
+
 def board(day: str = None) -> dict:
     day = day or datetime.date.today().isoformat()
     g, gi = layer_global(day)
@@ -181,8 +209,13 @@ def board(day: str = None) -> dict:
             news, news_sum = int(r[0] or 0), r[1] or ""
     except Exception:
         pass
+    try:
+        s100 = score100(day, refresh=False)          # layer_kr가 위에서 국면을 이미 새로 계산함
+    except Exception as e:
+        s100 = None
+        print(f"⚠️ [날씨판] 100점 계산 실패(태세엔 영향 없음): {e}")
     return {"date": day, "global": (g, state_of(g), gi), "kr": (k, state_of(k), ki), "coin": (c, state_of(c), ci),
-            "news": (news, news_sum),
+            "news": (news, news_sum), "score100": s100,
             "stock_total": (g + k, combined(g, k, news)), "coin_total": (g + c, combined(g, c, news))}
 
 
@@ -195,7 +228,43 @@ def format_board(b: dict) -> str:
             f"📰 뉴스 층(1차, 전일 12:00~07:00) {b.get('news', (0, ''))[0]:+d}"
             f"{' — ' + b['news'][1] if b.get('news') and b['news'][1] else ' (판단 없음)'}\n"
             f"→ 주식 봇 태세 {b['stock_total'][1]} "
-            f"(1층 태세가 기준, 2층 -2 이하·뉴스 -2면 한 칸 더 조심)")   # ★ 12-09 대장 '코인 잔재 걷어내자' — 코인 층은 DB 기록만
+            f"(1층 태세가 기준, 2층 -2 이하·뉴스 -2면 한 칸 더 조심)"
+            + _fmt100(b.get("score100")))
+
+
+def _fmt100(s: dict) -> str:
+    """★ 12-27 100점 한 줄(기록만) — 50 = 보통, 75↑ = 예전 '+1'급, 25↓ = '-1'급."""
+    if not s or s.get("total") is None:
+        return ""
+    f = lambda v: "-" if v is None else f"{v:.0f}"   # noqa: E731
+    return (f"\n🔢 100점제(기록만 — 태세엔 아직 안 씀): 전체 **{f(s['total'])}** · 글로벌 {f(s['global'])} · 한국 {f(s['kr'])}"
+            f"  (50 보통 · 75↑ 좋음 · 25↓ 나쁨, 구역은 2차 보정 때)")   # ★ 12-09 대장 '코인 잔재 걷어내자' — 코인 층은 DB 기록만
+
+
+def save_score100(c, day: str, s: dict, now: str = None) -> None:
+    """★ 12-27 100점제 기록 — money_weather.db board_score100(날짜당 한 줄, 다시 쓰면 덮어씀)."""
+    c.execute("CREATE TABLE IF NOT EXISTS board_score100 (date TEXT PRIMARY KEY, total REAL, global_ REAL, kr REAL, items TEXT, "
+              "created_at TEXT)")
+    c.execute("INSERT OR REPLACE INTO board_score100 VALUES (?,?,?,?,?,?)",
+              (day, s.get("total"), s.get("global"), s.get("kr"), json.dumps(s.get("items") or {}, ensure_ascii=False),
+               now or datetime.datetime.now().isoformat(timespec="seconds")))
+
+
+def backfill_score100(start: str = "2021-11-16", end: str = None, db: str = None) -> int:
+    """지난 날 100점 소급(한국 장 열린 날 = ^KS11 있는 날, 아침 판정 기준이라 그날 전날까지 자료) → 채운 날 수."""
+    c = sqlite3.connect(db or MW_DB, timeout=10)
+    try:
+        days = [r[0] for r in c.execute("SELECT DISTINCT date FROM global_daily WHERE symbol='^KS11' AND date >= ? AND date <= ? "
+                                        "ORDER BY date", (start, end or "9999"))]
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        n = 0
+        for d in days:
+            save_score100(c, d, score100(d, conn=c, refresh=False), now)
+            n += 1
+        c.commit()
+        return n
+    finally:
+        c.close()
 
 
 def save_board(b: dict) -> None:
@@ -212,6 +281,8 @@ def save_board(b: dict) -> None:
         for layer in ("stock_total", "coin_total"):
             sc, st = b[layer]
             c.execute("INSERT OR REPLACE INTO board_daily VALUES (?,?,?,?,?,?)", (b["date"], layer, sc, st, "", now))
+        if b.get("score100"):
+            save_score100(c, b["date"], b["score100"], now)
         c.commit()
         c.close()
     except Exception as e:
@@ -244,5 +315,7 @@ if __name__ == "__main__":
     if "--validate" in sys.argv:
         validate("^KS11")
         validate("^KQ11")
+    elif "--backfill100" in sys.argv:              # ★ 12-27 100점 과거 소급(기록만)
+        print(f"100점 소급: {backfill_score100()}일")
     else:
         print(format_board(board()))
