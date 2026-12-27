@@ -448,7 +448,10 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
         by_cat = sorted([{"category": k, "amount": v} for k, v in cat_map.items()], key=lambda x: -x["amount"])
         by_acct = sorted(acct_map.values(), key=lambda x: -(x["in"] + x["out"] + x["xfer"]))
         fixed = fixed_month(con, ym)
-        by_group = account_groups(acct_map, fixed["left_by_account"])
+        import calendar
+        month_end = f"{ym}-{calendar.monthrange(int(ym[:4]), int(ym[5:7]))[1]:02d}"
+        cum_rows = [dict(r) for r in con.execute("SELECT * FROM ledger WHERE date <= ? AND deleted_at IS NULL", (month_end,))]
+        by_group = account_groups(acct_map, fixed["left_by_account"], _acct_flow(cum_rows))
 
         # 목표 저금통 (전체 누적 — 분류별 출금 합계 자동 연결)
         goals_raw = [dict(r) for r in con.execute("SELECT * FROM ledger_goal ORDER BY id").fetchall()]
@@ -493,24 +496,46 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
     }
 
 
-def account_groups(acct_map: dict, fixed_left: dict = None) -> dict:
+def _acct_flow(rows) -> dict:
+    """[ledger 행] → {계정: {in, out, xfer(보냄), xfer_in(받음)}}."""
+    m = {}
+    z = lambda a: m.setdefault(a, {"account": a, "in": 0, "out": 0, "xfer": 0, "xfer_in": 0})   # noqa: E731
+    for r in rows:
+        it = z(r["account"] or "미지정")
+        if r["kind"] == "입금":
+            it["in"] += r["amount"]
+        elif r["kind"] == "출금":
+            it["out"] += r["amount"]
+        else:
+            it["xfer"] += r["amount"]
+            to = (r.get("to_account") or "").strip() if isinstance(r, dict) else (r["to_account"] or "")
+            if to:
+                z(to)["xfer_in"] += r["amount"]
+    return m
+
+
+def account_groups(acct_map: dict, fixed_left: dict = None, cum_map: dict = None) -> dict:
     """★ 12-27 계정 묶음별 계산 — 현금·계좌: 입금 − 출금 − 보낸 이체 + 받은 이체 = 남은 금액(+ 소계)
     / 카드: 사용 = 출금 − 입금(환불), 낸 카드값 = 받은 이체 (+ 합계).
     fixed_left = {계정: 이번 달 아직 안 빠진 고정 지출(금액 아는 것)} → 현금·계좌는 '고정 빼면 여유'도.
     목록에 없는 예전 계정 이름은 '기타'로(남은 금액 방식)."""
     fixed_left = fixed_left or {}
+    cum_map = cum_map if cum_map is not None else acct_map      # ★ 12-27 잔액 = 처음부터 그달 끝까지 누적(대장 "현재에 맞춰야")
     z = {"in": 0, "out": 0, "xfer": 0, "xfer_in": 0}
     out = {}
     for g, accts in ACCOUNT_GROUPS:
         items = []
         for a in accts:
             m = {**z, **(acct_map.get(a) or {})}
+            cm = {**z, **(cum_map.get(a) or {})}
             row = {"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"], "xfer_in": m["xfer_in"]}
             if g == "카드":
-                row["used"] = m["out"] - m["in"]
-                row["paid"] = m["xfer_in"]
+                row["used"] = m["out"] - m["in"]                         # 이번 달 사용
+                row["paid"] = m["xfer_in"]                               # 이번 달 낸 카드값
+                row["unpaid"] = cm["out"] - cm["in"] - cm["xfer_in"]     # 누적 — 아직 안 낸 카드값
             else:
-                row["left"] = m["in"] - m["out"] - m["xfer"] + m["xfer_in"]
+                row["month_net"] = m["in"] - m["out"] - m["xfer"] + m["xfer_in"]
+                row["left"] = cm["in"] - cm["out"] - cm["xfer"] + cm["xfer_in"]   # 잔액(누적)
                 row["fixed_left"] = fixed_left.get(a, 0)
                 row["spendable"] = row["left"] - row["fixed_left"]
             items.append(row)
@@ -518,14 +543,16 @@ def account_groups(acct_map: dict, fixed_left: dict = None) -> dict:
         if g == "카드":
             sub["used"] = sum(i["used"] for i in items)
             sub["paid"] = sum(i["paid"] for i in items)
+            sub["unpaid"] = sum(i["unpaid"] for i in items)
         else:
             sub["left"] = sum(i["left"] for i in items)
+            sub["month_net"] = sum(i["month_net"] for i in items)
             sub["fixed_left"] = sum(i["fixed_left"] for i in items)
             sub["spendable"] = sub["left"] - sub["fixed_left"]
         out[g] = sub
     extra = [{"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"],
               "left": m["in"] - m["out"] - m["xfer"] + m.get("xfer_in", 0)}
-             for a, m in acct_map.items() if a not in ACCOUNT_GROUP_OF]
+             for a, m in cum_map.items() if a not in ACCOUNT_GROUP_OF]
     if extra:
         out["기타"] = {"items": extra, "in": sum(i["in"] for i in extra), "out": sum(i["out"] for i in extra),
                      "left": sum(i["left"] for i in extra)}

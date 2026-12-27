@@ -143,6 +143,19 @@ class LifeStoreTest(unittest.TestCase):
         LS.skip_fixed(a["id"], "2026-12", undo=True, path=self.db)
         self.assertEqual(LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]["done"], 2)
 
+    def test_balance_is_cumulative(self):       # ★ 12-27 잔액 = 처음부터 누적(달이 바뀌어도 실제 통장과 맞게)
+        LS.add_ledger("2026-12-22", "입금", 1000000, "농협583", path=self.db)
+        LS.add_ledger("2026-12-24", "이체", 300000, "농협583", to_account="하나은행주계좌", path=self.db)
+        LS.add_ledger("2027-01-05", "출금", 50000, "농협583", path=self.db)
+        LS.add_ledger("2027-01-06", "출금", 20000, "현대카드", path=self.db)
+        jan = {i["account"]: i for i in LS.money_summary("2027-01", path=self.db, manual_db=self.mdb)["by_group"]["계좌"]["items"]}
+        self.assertEqual((jan["농협583"]["left"], jan["농협583"]["month_net"]), (650000, -50000))
+        self.assertEqual(jan["하나은행주계좌"]["left"], 300000)
+        dec = {i["account"]: i for i in LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["by_group"]["계좌"]["items"]}
+        self.assertEqual(dec["농협583"]["left"], 700000)                                        # 12월 끝 잔액(1월 출금 안 들어감)
+        card = LS.money_summary("2027-01", path=self.db, manual_db=self.mdb)["by_group"]["카드"]["items"][0]
+        self.assertEqual((card["used"], card["unpaid"]), (20000, 20000))
+
     def test_farm_links_pnl_and_photos(self):
         pl = LS.add_plot("앞밭", 200, "고추", 2026, path=self.db)
         lg = LS.add_farm_log(
