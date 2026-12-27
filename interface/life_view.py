@@ -302,7 +302,9 @@ async function loadAll(){{
     ? d.by_category.map(x=>`<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${{esc(x.category)}}</span><b>${{won(x.amount)}}</b></div><div class="bar-wrap"><div class="bar-fill red" style="width:${{Math.min(100,x.amount/maxC*100).toFixed(1)}}%"></div></div></div>`).join('')
     : '<div class="empty">이달 지출 기록이 없어요.</div>';
   document.getElementById('by-acct').innerHTML=(d.by_account||[]).length
-    ? d.by_account.map(a=>`<div class="row"><b>${{esc(a.account)}}</b><span style="font-size:12px"><span class="g">+${{won(a.in)}}</span> · <span class="r">-${{won(a.out)}}</span>${{a.xfer?` · <span class="muted">이체 ${{won(a.xfer)}}</span>`:''}}</span></div>`).join('')
+    ? d.by_account.map(a=>{{const left=(a.in||0)-(a.out||0);   // ★ 12-27 대장 "남은 금액 표시 — 매번 계산해야 해서" (이달 입금-출금, 이체는 방향을 몰라 뺌)
+      return `<div class="row"><b>${{esc(a.account)}}</b><span style="font-size:12px;text-align:right"><span class="g">+${{won(a.in)}}</span> · <span class="r">-${{won(a.out)}}</span>${{a.xfer?` · <span class="muted">이체 ${{won(a.xfer)}}</span>`:''}}<br><span style="font-size:13.5px">남음 <b class="${{left>=0?'b':'r'}}">${{left>=0?'+':'-'}}${{won(Math.abs(left))}}</b></span></span></div>`}}).join('')
+      +'<div class="muted" style="font-size:11px;margin-top:6px">남음 = 이달 입금 − 출금 (이체는 방향을 몰라 계산에서 뺌)</div>'
     : '<div class="empty">계좌 집계 없음</div>';
   document.getElementById('goals').innerHTML=(d.goals||[]).length
     ? d.goals.map(g=>`<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px"><span><b>${{esc(g.name)}}</b> <span class="pill">${{esc(g.match_category||'전체')}}</span></span><span><b>${{won(g.spent)}}</b> / ${{won(g.target_amount)}} (${{g.pct}}%) <button class="sm dan" type="button" onclick="delGoal(${{g.id}})">삭제</button></span></div><div class="bar-wrap"><div class="bar-fill green" style="width:${{g.pct}}%"></div></div></div>`).join('')
