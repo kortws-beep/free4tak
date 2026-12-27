@@ -99,6 +99,23 @@ class Known1222(unittest.TestCase):                   # ★ 12-22 대장 확인
 
 
 
+class Known1228(unittest.TestCase):                   # ★ 12-28 대장 확인
+    def test_known(self):
+        for a, b in (("한국전력기술", "한전기술"), ("SBB테크", "에스비비테크"), ("CMTX", "씨엠티엑스"),
+                     ("진이너스", "지니너스"), ("GC지놈", "지씨지놈"), ("고려화연", "고려아연")):
+            self.assertEqual(N.KNOWN[a], b)
+
+    def test_not_listed(self):
+        def ask(p):
+            if p.startswith("아래 증권"):
+                return json.dumps([{"name": "한솔일텍", "ctx": "반도체"}, {"name": "고려화연", "ctx": "희토류"}],
+                                  ensure_ascii=False)
+            return "{}"
+        out, ch = N.fix("한솔일텍(확인 필요), 고려화연 강세", ask=ask, names=NAMES + ["고려아연"])
+        self.assertIn("한솔일텍(비상장), 고려아연 강세", out)
+        self.assertEqual(ch, [("고려화연", "고려아연")])
+
+
 class SoundVariants(unittest.TestCase):
     """★ 12-24 대장 "비슷하게 받아쓰니 비슷한 이름을" — 영문·숫자를 소리로 읽어 후보 찾기."""
     def test_variants(self):

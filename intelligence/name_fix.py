@@ -46,9 +46,15 @@ KNOWN = {"사면": "삼현", "CNS": "LG씨엔에스", "LG CNS": "LG씨엔에스"
          "삼성바이오에피스": "삼성에피스홀딩스",
          # ★ 12-24 대장 정정: JS링크 = 제이에스링크(유전체 분석 + 로봇용 영구자석 100억 공급계약, 12-23 희토류 상한가) — 12-23에 와이제이링크로 잘못 넣었음
          # ★ 12-24 재뉴·재논 = 제논(12-24 신규 상장 AI 테마주 — 이벤트 달력 'MTN 제논 신규 상장'으로 확인, 마스터엔 아직 없음)
-         "재뉴": "제논", "재논": "제논"}   # TSA = 누리 추정(12-23 MTN '인텍플러스나 PSK, 테스, TSA 일제히 하락' — 반도체 소켓 TSE)
+         "재뉴": "제논", "재논": "제논",
+         # ★ 12-28 대장 확인(아침 방송 요약) — 풀네임·영문 약칭·받아쓰기 갈림
+         "한국전력기술": "한전기술", "SBB테크": "에스비비테크", "CMTX": "씨엠티엑스", "진이너스": "지니너스",
+         "GC지놈": "지씨지놈", "고려화연": "고려아연"}   # TSA = 누리 추정(12-23 MTN '인텍플러스나 PSK, 테스, TSA 일제히 하락' — 반도체 소켓 TSE)
 # ★ 12-18 외국계(950xxx)·당일 신규상장 등 마스터에 아직 없지만 실제 상장 확인된 이름 — '(확인 필요)' 꼬리표만 뗌
 KEEP_REAL = {"소마젠", "다비오", "제논"}   # ★ 12-24 제논: 그날 신규 상장(마스터 반영 전)
+# ★ 12-28 대장 확인 — 상장사가 아니라 비상장 회사로 보이는 이름: '?' 대신 '(비상장)'으로 적고 AI에 안 물음
+NOT_LISTED = {"한솔일텍"}
+NOT_LISTED_TAG = "(비상장)"
 # ★ 12-17 종목명이 아니어도 늘 틀리는 받아쓰기 낱말 — 본문에서 그대로 바꿈(AI에 안 물음)
 TYPOS = {"대안항공": "대한항공", "이조호": "이주호", "히토류": "희토류"}   # ★ 12-23 대장: 이코노보이스 이주호 대표(전문가 이름 받아쓰기)
 # ★ 12-16 마스터엔 영문인데 방송·글에선 한글로 부르는 게 자연스러운 이름 — 고치지 않고 꼬리표만 뗌(요약에 '네이버→?'가 붙었음)
@@ -230,6 +236,12 @@ def fix(text: str, ask=_ask, names: list = None) -> tuple:
             nm = it["name"].strip().strip("*").replace(TAG, "").strip()      # ★ 12-15 꼬리표째 뽑혀 와도 이름만
             if nm in KEEP and is_real(KEEP[nm], names):
                 text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm, text)
+                continue
+            if nm in NOT_LISTED:                         # ★ 12-28 비상장 — 바꾸지 않고 꼬리표만 '(비상장)'
+                if re.search(re.escape(nm) + r"\s*" + re.escape(TAG), text):
+                    text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm + NOT_LISTED_TAG, text)
+                elif NOT_LISTED_TAG not in text.split(nm, 1)[-1][:8]:
+                    text = text.replace(nm, nm + NOT_LISTED_TAG, 1)
                 continue
             if nm in KEEP_REAL:
                 text = re.sub(re.escape(nm) + r"\s*" + re.escape(TAG), nm, text)
