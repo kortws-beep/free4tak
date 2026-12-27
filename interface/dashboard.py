@@ -1544,6 +1544,7 @@ def api_money_add():
     return jsonify(life_store.add_ledger(
         date=data.get("date", ""), kind=data.get("kind", "출금"), amount=data.get("amount"),
         account=data.get("account", ""), category=data.get("category", "기타"), memo=data.get("memo", ""),
+        to_account=data.get("to_account", ""),
     ))
 
 
@@ -1556,6 +1557,7 @@ def api_money_update():
     return jsonify(life_store.update_ledger(
         data.get("id"), date=data.get("date"), kind=data.get("kind"), amount=data.get("amount"),
         account=data.get("account"), category=data.get("category"), memo=data.get("memo"),
+        to_account=data.get("to_account"),
     ))
 
 
@@ -1566,6 +1568,29 @@ def api_money_delete():
     if not _life_pin_ok(data):
         return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
     return jsonify(life_store.soft_delete_ledger(data.get("id"), restore=bool(data.get("restore", False))))
+
+
+@app.route("/api/money/fixed/<act>", methods=["POST"])
+def api_money_fixed(act):
+    """★ 12-27 고정 지출: add · update · del · pay (PIN)."""
+    import life_store
+    data = request.get_json(silent=True) or {}
+    if not _life_pin_ok(data):
+        return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
+    f = {k: data.get(k) for k in ("name", "amount", "account", "day", "category", "kind", "to_account", "memo")}
+    if act == "add":
+        return jsonify(life_store.add_fixed(**{k: v for k, v in f.items() if v is not None}))
+    if act == "update":
+        kw = {k: v for k, v in f.items() if k in data}
+        return jsonify(life_store.update_fixed(data.get("id"), **kw))
+    if act == "del":
+        return jsonify(life_store.delete_fixed(data.get("id")))
+    if act in ("skip", "unskip"):
+        return jsonify(life_store.skip_fixed(data.get("id"), month=data.get("month"), undo=(act == "unskip")))
+    if act == "pay":
+        return jsonify(life_store.pay_fixed(data.get("id"), amount=data.get("amount"), date=data.get("date", ""),
+                                            account=data.get("account", "")))
+    return jsonify({"ok": False, "msg": "알 수 없는 동작"}), 400
 
 
 @app.route("/api/money/goal/add", methods=["POST"])

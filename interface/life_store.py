@@ -179,7 +179,33 @@ def init_db(con: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL,
             UNIQUE(date, slot)
         );
+
+        CREATE TABLE IF NOT EXISTS ledger_fixed_skip (
+            month TEXT NOT NULL,
+            fixed_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(month, fixed_id)
+        );
+        CREATE TABLE IF NOT EXISTS ledger_fixed (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            kind TEXT DEFAULT '출금',
+            amount INTEGER DEFAULT NULL,
+            account TEXT DEFAULT '',
+            to_account TEXT DEFAULT '',
+            day INTEGER DEFAULT NULL,
+            category TEXT DEFAULT '기타',
+            memo TEXT DEFAULT '',
+            active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
     """)
+    # ★ 12-27 가계부: 이체 '받는 계정'(to_account) · 고정 지출 연결(fixed_id) — 예전 DB엔 칸 추가
+    cols = {r[1] for r in con.execute("PRAGMA table_info(ledger)")}
+    if "to_account" not in cols:
+        con.execute("ALTER TABLE ledger ADD COLUMN to_account TEXT DEFAULT ''")
+    if "fixed_id" not in cols:
+        con.execute("ALTER TABLE ledger ADD COLUMN fixed_id INTEGER DEFAULT NULL")
 
 
 def _clean_date(val: str, allow_empty: bool = False) -> str:
@@ -406,17 +432,21 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
                 c = r["category"] or "기타"
                 cat_map[c] = cat_map.get(c, 0) + r["amount"]
             a = r["account"] or "미지정"
-            item = acct_map.setdefault(a, {"account": a, "in": 0, "out": 0, "xfer": 0})
+            item = acct_map.setdefault(a, {"account": a, "in": 0, "out": 0, "xfer": 0, "xfer_in": 0})
             if r["kind"] == "입금":
                 item["in"] += r["amount"]
             elif r["kind"] == "출금":
                 item["out"] += r["amount"]
             else:
-                item["xfer"] += r["amount"]
+                item["xfer"] += r["amount"]           # 보낸 이체(이 계정에서 빠짐)
+                to = (r.get("to_account") or "").strip()
+                if to:                                 # ★ 12-27 받는 계정엔 들어옴(수입·지출 합계엔 안 들어감)
+                    acct_map.setdefault(to, {"account": to, "in": 0, "out": 0, "xfer": 0, "xfer_in": 0})["xfer_in"] += r["amount"]
 
         by_cat = sorted([{"category": k, "amount": v} for k, v in cat_map.items()], key=lambda x: -x["amount"])
         by_acct = sorted(acct_map.values(), key=lambda x: -(x["in"] + x["out"] + x["xfer"]))
-        by_group = account_groups(acct_map)
+        fixed = fixed_month(con, ym)
+        by_group = account_groups(acct_map, fixed["left_by_account"])
 
         # 목표 저금통 (전체 누적 — 분류별 출금 합계 자동 연결)
         goals_raw = [dict(r) for r in con.execute("SELECT * FROM ledger_goal ORDER BY id").fetchall()]
@@ -450,6 +480,7 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
         "by_category": by_cat,
         "by_account": by_acct,
         "by_group": by_group,
+        "fixed": fixed,
         "account_groups": [[g, list(a)] for g, a in ACCOUNT_GROUPS],
         "rows": rows,
         "deleted_count": del_cnt,
@@ -460,27 +491,38 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
     }
 
 
-def account_groups(acct_map: dict) -> dict:
-    """★ 12-27 계정 묶음별 계산 — 현금·계좌: 입금−출금 = 남은 금액(+ 소계) / 카드: 사용 = 출금−입금(환불) (+ 합계).
-    목록에 없는 예전 계정 이름은 '기타'로(남은 금액 방식). 이체는 방향을 몰라 계산에서 뺌."""
+def account_groups(acct_map: dict, fixed_left: dict = None) -> dict:
+    """★ 12-27 계정 묶음별 계산 — 현금·계좌: 입금 − 출금 − 보낸 이체 + 받은 이체 = 남은 금액(+ 소계)
+    / 카드: 사용 = 출금 − 입금(환불), 낸 카드값 = 받은 이체 (+ 합계).
+    fixed_left = {계정: 이번 달 아직 안 빠진 고정 지출(금액 아는 것)} → 현금·계좌는 '고정 빼면 여유'도.
+    목록에 없는 예전 계정 이름은 '기타'로(남은 금액 방식)."""
+    fixed_left = fixed_left or {}
+    z = {"in": 0, "out": 0, "xfer": 0, "xfer_in": 0}
     out = {}
     for g, accts in ACCOUNT_GROUPS:
         items = []
         for a in accts:
-            m = acct_map.get(a) or {"in": 0, "out": 0, "xfer": 0}
-            row = {"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"]}
+            m = {**z, **(acct_map.get(a) or {})}
+            row = {"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"], "xfer_in": m["xfer_in"]}
             if g == "카드":
                 row["used"] = m["out"] - m["in"]
+                row["paid"] = m["xfer_in"]
             else:
-                row["left"] = m["in"] - m["out"]
+                row["left"] = m["in"] - m["out"] - m["xfer"] + m["xfer_in"]
+                row["fixed_left"] = fixed_left.get(a, 0)
+                row["spendable"] = row["left"] - row["fixed_left"]
             items.append(row)
         sub = {"items": items, "in": sum(i["in"] for i in items), "out": sum(i["out"] for i in items)}
         if g == "카드":
             sub["used"] = sum(i["used"] for i in items)
+            sub["paid"] = sum(i["paid"] for i in items)
         else:
-            sub["left"] = sub["in"] - sub["out"]
+            sub["left"] = sum(i["left"] for i in items)
+            sub["fixed_left"] = sum(i["fixed_left"] for i in items)
+            sub["spendable"] = sub["left"] - sub["fixed_left"]
         out[g] = sub
-    extra = [{"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"], "left": m["in"] - m["out"]}
+    extra = [{"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"],
+              "left": m["in"] - m["out"] - m["xfer"] + m.get("xfer_in", 0)}
              for a, m in acct_map.items() if a not in ACCOUNT_GROUP_OF]
     if extra:
         out["기타"] = {"items": extra, "in": sum(i["in"] for i in extra), "out": sum(i["out"] for i in extra),
@@ -489,7 +531,7 @@ def account_groups(acct_map: dict) -> dict:
 
 
 def add_ledger(date: str, kind: str, amount, account: str = "", category: str = "기타",
-               memo: str = "", path: str = None) -> dict:
+               memo: str = "", path: str = None, to_account: str = "", fixed_id=None) -> dict:
     k = str(kind or "").strip()
     if k not in LEDGER_KINDS:
         return {"ok": False, "msg": "구분은 입금/출금/이체 중 하나여야 해요."}
@@ -500,15 +542,18 @@ def add_ledger(date: str, kind: str, amount, account: str = "", category: str = 
     acct = str(account or "").strip()[:40]
     if acct not in DEFAULT_ACCOUNTS:                 # ★ 12-27 계정은 목록에서만
         return {"ok": False, "msg": f"계정을 목록에서 골라 주세요({' · '.join(DEFAULT_ACCOUNTS)})."}
+    to = str(to_account or "").strip()[:40] if k == "이체" else ""
+    if k == "이체" and to and (to not in DEFAULT_ACCOUNTS or to == acct):
+        return {"ok": False, "msg": "받는 계정을 목록에서(보내는 계정과 다르게) 골라 주세요."}
     cat = str(category or "기타").strip()[:40] or "기타"
     mm = str(memo or "").strip()[:300]
     con = _connect(path)
     try:
         _save_option_if_new(con, "ledger_category", cat, DEFAULT_LEDGER_CATEGORIES)
         cur = con.execute(
-            "INSERT INTO ledger (date, kind, amount, account, category, memo, deleted_at, created_at) "
-            "VALUES (?,?,?,?,?,?,NULL,?)",
-            (dt, k, amt, acct, cat, mm, _now_iso()),
+            "INSERT INTO ledger (date, kind, amount, account, category, memo, deleted_at, created_at, to_account, fixed_id) "
+            "VALUES (?,?,?,?,?,?,NULL,?,?,?)",
+            (dt, k, amt, acct, cat, mm, _now_iso(), to, fixed_id),
         )
         con.commit()
         lid = cur.lastrowid
@@ -518,7 +563,8 @@ def add_ledger(date: str, kind: str, amount, account: str = "", category: str = 
 
 
 def update_ledger(ledger_id: int, date: str = None, kind: str = None, amount=None,
-                  account: str = None, category: str = None, memo: str = None, path: str = None) -> dict:
+                  account: str = None, category: str = None, memo: str = None, path: str = None,
+                  to_account: str = None) -> dict:
     try:
         lid = int(ledger_id)
     except (TypeError, ValueError):
@@ -538,10 +584,15 @@ def update_ledger(ledger_id: int, date: str = None, kind: str = None, amount=Non
             return {"ok": False, "msg": "계정을 목록에서 골라 주세요."}
         ncat = row["category"] if category is None else (str(category).strip()[:40] or "기타")
         nmm = row["memo"] if memo is None else str(memo).strip()[:300]
+        nto = (row["to_account"] or "") if to_account is None else str(to_account).strip()[:40]
+        if nk != "이체":
+            nto = ""
+        elif nto and (nto not in DEFAULT_ACCOUNTS or nto == nac):
+            return {"ok": False, "msg": "받는 계정을 목록에서(보내는 계정과 다르게) 골라 주세요."}
         _save_option_if_new(con, "ledger_category", ncat, DEFAULT_LEDGER_CATEGORIES)
         con.execute(
-            "UPDATE ledger SET date=?, kind=?, amount=?, account=?, category=?, memo=? WHERE id=?",
-            (nd, nk, na, nac, ncat, nmm, lid),
+            "UPDATE ledger SET date=?, kind=?, amount=?, account=?, category=?, memo=?, to_account=? WHERE id=?",
+            (nd, nk, na, nac, ncat, nmm, nto, lid),
         )
         con.commit()
     finally:
@@ -982,4 +1033,141 @@ def glucose_summary(days: int = 30, path: str = None, today: str = None) -> dict
         stats[sl] = {"avg7": _avg(v7), "avg30": _avg(v30), "min": min(v30) if v30 else None,
                      "max": max(v30) if v30 else None, "n": len(v30)}
     return {"ok": True, "days": days, "today": td.isoformat(), "rows": rows, "stats": stats, "slots": list(GLUCOSE_SLOTS)}
+
+
+# ============================================================
+# B2. 📌 고정 지출 (2026-12-27 대장 — 매달 빠지는 전기·수도·통신·연금·보험·렌탈·카드값…)
+# ============================================================
+def _clean_fixed(name, kind, amount, account, to_account, day, category):
+    nm = str(name or "").strip()[:60]
+    if not nm:
+        return None, "이름을 넣어 주세요."
+    k = kind if kind in ("출금", "이체") else "출금"
+    amt = _clean_int(amount, 0) if amount not in (None, "") else None
+    if amt is not None and amt <= 0:
+        amt = None
+    acct = str(account or "").strip()[:40]
+    if acct and acct not in DEFAULT_ACCOUNTS:
+        return None, "계정을 목록에서 골라 주세요(모르면 비워 두기)."
+    to = str(to_account or "").strip()[:40] if k == "이체" else ""
+    if to and to not in DEFAULT_ACCOUNTS:
+        return None, "받는 계정을 목록에서 골라 주세요."
+    d = _clean_int(day, 0) if day not in (None, "") else None
+    if d is not None and not (1 <= d <= 31):
+        d = None
+    cat = str(category or "기타").strip()[:40] or "기타"
+    return (nm, k, amt, acct, to, d, cat), ""
+
+
+def add_fixed(name: str, amount=None, account: str = "", day=None, category: str = "기타", kind: str = "출금",
+              to_account: str = "", memo: str = "", path: str = None) -> dict:
+    v, err = _clean_fixed(name, kind, amount, account, to_account, day, category)
+    if err:
+        return {"ok": False, "msg": err}
+    con = _connect(path)
+    try:
+        cur = con.execute("INSERT INTO ledger_fixed (name, kind, amount, account, to_account, day, category, memo, active, created_at) "
+                          "VALUES (?,?,?,?,?,?,?,?,1,?)", (*v[:2], v[2], v[3], v[4], v[5], v[6], str(memo or "")[:200], _now_iso()))
+        con.commit()
+        return {"ok": True, "id": cur.lastrowid}
+    finally:
+        con.close()
+
+
+def update_fixed(fixed_id, name=None, amount="__keep__", account=None, day="__keep__", category=None, kind=None,
+                 to_account=None, memo=None, path: str = None) -> dict:
+    con = _connect(path)
+    try:
+        r = con.execute("SELECT * FROM ledger_fixed WHERE id=?", (_clean_int(fixed_id, -1),)).fetchone()
+        if not r:
+            return {"ok": False, "msg": "항목을 찾지 못했어요."}
+        v, err = _clean_fixed(r["name"] if name is None else name, r["kind"] if kind is None else kind,
+                              r["amount"] if amount == "__keep__" else amount, r["account"] if account is None else account,
+                              r["to_account"] if to_account is None else to_account, r["day"] if day == "__keep__" else day,
+                              r["category"] if category is None else category)
+        if err:
+            return {"ok": False, "msg": err}
+        con.execute("UPDATE ledger_fixed SET name=?, kind=?, amount=?, account=?, to_account=?, day=?, category=?, memo=? WHERE id=?",
+                    (*v, r["memo"] if memo is None else str(memo)[:200], r["id"]))
+        con.commit()
+        return {"ok": True, "id": r["id"]}
+    finally:
+        con.close()
+
+
+def delete_fixed(fixed_id, path: str = None) -> dict:
+    """끔(active=0) — 지난 기록은 그대로."""
+    con = _connect(path)
+    try:
+        n = con.execute("UPDATE ledger_fixed SET active=0 WHERE id=?", (_clean_int(fixed_id, -1),)).rowcount
+        con.commit()
+        return {"ok": bool(n)}
+    finally:
+        con.close()
+
+
+def fixed_month(con: sqlite3.Connection, ym: str) -> dict:
+    """이번 달 고정 지출 상태 — 항목마다 기록됐나(ledger.fixed_id) · 예정 합계 · 계정별 아직 안 빠진 금액."""
+    import calendar
+    y, m = int(ym[:4]), int(ym[5:7])
+    last = calendar.monthrange(y, m)[1]
+    paid = {}
+    for r in con.execute("SELECT id, fixed_id, amount, date FROM ledger WHERE fixed_id IS NOT NULL AND date LIKE ? "
+                         "AND deleted_at IS NULL", (f"{ym}%",)):
+        paid[r["fixed_id"]] = {"ledger_id": r["id"], "actual": r["amount"], "date": r["date"]}
+    skipped = {r[0] for r in con.execute("SELECT fixed_id FROM ledger_fixed_skip WHERE month=?", (ym,))}
+    items, left_by = [], {}
+    for r in con.execute("SELECT * FROM ledger_fixed WHERE active=1 ORDER BY COALESCE(day, 99), account, id"):
+        it = dict(r)
+        it["due"] = f"{ym}-{min(it['day'], last):02d}" if it.get("day") else None
+        it.update(paid.get(it["id"]) or {})
+        it["skipped"] = it["id"] in skipped and it["id"] not in paid
+        it["done"] = it["id"] in paid or it["skipped"]
+        if not it["done"] and it.get("amount") and it.get("account"):
+            left_by[it["account"]] = left_by.get(it["account"], 0) + it["amount"]
+        items.append(it)
+    known = [i for i in items if i.get("amount")]
+    return {"items": items, "count": len(items), "done": sum(1 for i in items if i["done"]),
+            "total_known": sum(i["amount"] for i in known), "unknown_amount": sum(1 for i in items if not i.get("amount")),
+            "paid_total": sum(i.get("actual") or 0 for i in items if i["done"]),
+            "left_known": sum(i["amount"] for i in known if not i["done"]), "left_by_account": left_by}
+
+
+def pay_fixed(fixed_id, amount=None, date: str = "", account: str = "", path: str = None) -> dict:
+    """고정 지출 '빠졌어요' — 가계부 한 줄로 기록(같은 달 두 번은 안 됨). 금액·계정 비면 등록값."""
+    con = _connect(path)
+    try:
+        r = con.execute("SELECT * FROM ledger_fixed WHERE id=?", (_clean_int(fixed_id, -1),)).fetchone()
+    finally:
+        con.close()
+    if not r:
+        return {"ok": False, "msg": "항목을 찾지 못했어요."}
+    dt = _clean_date(date)
+    con = _connect(path)
+    try:
+        dup = con.execute("SELECT id FROM ledger WHERE fixed_id=? AND date LIKE ? AND deleted_at IS NULL",
+                          (r["id"], f"{dt[:7]}%")).fetchone()
+    finally:
+        con.close()
+    if dup:
+        return {"ok": False, "msg": "이번 달엔 이미 기록했어요(고치려면 기록 목록에서 수정)."}
+    amt = amount if amount not in (None, "") else r["amount"]
+    acct = account or r["account"]
+    return add_ledger(dt, r["kind"], amt, acct, r["category"], f"[고정] {r['name']}" + (f" · {r['memo']}" if r["memo"] else ""),
+                      path=path, to_account=r["to_account"], fixed_id=r["id"])
+
+
+def skip_fixed(fixed_id, month: str = None, undo: bool = False, path: str = None) -> dict:
+    """★ 12-27 '이번 달은 이미 처리'(가계부 쓰기 전에 빠졌거나 따로 적은 것) — 기록 없이 완료 표시만. undo면 되돌림."""
+    ym = str(month or _today_iso()[:7])[:7]
+    con = _connect(path)
+    try:
+        if undo:
+            con.execute("DELETE FROM ledger_fixed_skip WHERE month=? AND fixed_id=?", (ym, _clean_int(fixed_id, -1)))
+        else:
+            con.execute("INSERT OR IGNORE INTO ledger_fixed_skip VALUES (?,?,?)", (ym, _clean_int(fixed_id, -1), _now_iso()))
+        con.commit()
+        return {"ok": True}
+    finally:
+        con.close()
 

@@ -92,7 +92,7 @@ class LifeStoreTest(unittest.TestCase):
 
         # ★ 12-27 계정 묶음: 계좌 소계 남은 금액 · 카드 사용 합계 · 목록 밖 계정은 거절
         g = s["by_group"]
-        self.assertEqual((g["계좌"]["left"], g["카드"]["used"], g["현금"]["left"]), (3000000, 600000, 0))
+        self.assertEqual((g["계좌"]["left"], g["카드"]["used"], g["현금"]["left"]), (2600000, 600000, 0))   # 농협448 이체 40만 보냄 → 빠짐
         self.assertEqual([i["account"] for i in g["계좌"]["items"]], ["농협583", "농협448", "하나은행주계좌"])
         self.assertFalse(LS.add_ledger("2026-12-12", "출금", 1000, "아무계좌", path=self.db)["ok"])
         LS.soft_delete_ledger(e2["id"], restore=False, path=self.db)
@@ -104,6 +104,36 @@ class LifeStoreTest(unittest.TestCase):
         s3 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
         self.assertEqual(s3["expense"], 700000)
         self.assertEqual(s3["goals"][0]["spent"], 600000)
+
+    def test_fixed_and_transfer(self):          # ★ 12-27 고정 지출 + 이체 받는 계정
+        a = LS.add_fixed("전기-엄마집", None, "농협583", 15, "공과금", path=self.db)
+        b = LS.add_fixed("보험료-KB", 70000, "하나은행주계좌", 25, "보험료", path=self.db)
+        c = LS.add_fixed("현대카드 대금", None, "하나은행주계좌", 15, "카드대금", kind="이체", to_account="현대카드", path=self.db)
+        self.assertTrue(a["ok"] and b["ok"] and c["ok"])
+        self.assertFalse(LS.add_fixed("이상한", 1000, "아무계좌", 5, path=self.db)["ok"])
+        LS.add_ledger("2026-12-01", "입금", 500000, "하나은행주계좌", path=self.db)
+        LS.add_ledger("2026-12-03", "출금", 239000, "현대카드", "식비", path=self.db)
+        s = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
+        F = s["fixed"]
+        self.assertEqual((F["count"], F["done"], F["total_known"], F["unknown_amount"], F["left_known"]), (3, 0, 70000, 2, 70000))
+        hana = [x for x in s["by_group"]["계좌"]["items"] if x["account"] == "하나은행주계좌"][0]
+        self.assertEqual((hana["left"], hana["fixed_left"], hana["spendable"]), (500000, 70000, 430000))
+        self.assertTrue(LS.pay_fixed(b["id"], 70000, "2026-12-26", path=self.db)["ok"])
+        self.assertFalse(LS.pay_fixed(b["id"], 70000, "2026-12-27", path=self.db)["ok"])            # 같은 달 두 번 X
+        self.assertTrue(LS.pay_fixed(c["id"], 239000, "2026-12-15", path=self.db)["ok"])           # 카드값 = 이체
+        s2 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
+        hana = [x for x in s2["by_group"]["계좌"]["items"] if x["account"] == "하나은행주계좌"][0]
+        card = [x for x in s2["by_group"]["카드"]["items"] if x["account"] == "현대카드"][0]
+        self.assertEqual(hana["left"], 500000 - 70000 - 239000)                                     # 보험 출금 + 카드값 이체 빠짐
+        self.assertEqual((card["used"], card["paid"]), (239000, 239000))
+        self.assertEqual(s2["expense"], 239000 + 70000)                                              # 카드값 이체는 지출에 안 겹침
+        self.assertEqual(s2["fixed"]["done"], 2)
+        self.assertFalse(LS.add_ledger("2026-12-20", "이체", 1000, "농협583", to_account="농협583", path=self.db)["ok"])
+        LS.skip_fixed(a["id"], "2026-12", path=self.db)                                              # 이미 처리 표시
+        F3 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]
+        self.assertEqual(F3["done"], 3); self.assertTrue([i for i in F3["items"] if i["id"] == a["id"]][0]["skipped"])
+        LS.skip_fixed(a["id"], "2026-12", undo=True, path=self.db)
+        self.assertEqual(LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]["done"], 2)
 
     def test_farm_links_pnl_and_photos(self):
         pl = LS.add_plot("앞밭", 200, "고추", 2026, path=self.db)
@@ -184,6 +214,7 @@ class LifeRoutesTest(unittest.TestCase):
         with patch.object(D, "_pin_ok", side_effect=lambda d: d.get("pin") == "1234"):
             for ep in ("/api/pin_check", "/api/todo", "/api/todo/add", "/api/money", "/api/money/add",
                        "/api/farm/overview", "/api/farm/log/add", "/api/farm/photo/1", "/api/sugar", "/api/sugar/add",
+                       "/api/money/fixed/add", "/api/money/fixed/pay",
                        "/api/sugar/del"):
                 self.assertEqual(self.c.post(ep, json={"pin": "wrong"}).status_code, 401, ep)
             self.assertEqual(self.c.post("/api/pin_check", json={"pin": "1234"}).status_code, 200)

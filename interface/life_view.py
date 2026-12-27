@@ -233,13 +233,31 @@ MONEY_HTML = f"""<!DOCTYPE html>
     <h2><span id="form-title">➕ 빠른 입력</span><button class="sm hide" id="cancel-edit" type="button" onclick="cancelEdit()">수정 취소</button></h2>
     <div class="form-grid">
       <div class="fld"><label>날짜</label><input id="l-date" type="date"></div>
-      <div class="fld"><label>구분</label><select id="l-kind"><option>출금</option><option>입금</option><option>이체</option></select></div>
+      <div class="fld"><label>구분</label><select id="l-kind" onchange="toggleTo()"><option>출금</option><option>입금</option><option>이체</option></select></div>
       <div class="fld"><label>금액(원)</label><input id="l-amt" type="number" min="1" placeholder="예: 35000"></div>
-      <div class="fld"><label>계정</label><select id="l-acct"></select></div>
+      <div class="fld"><label id="l-acct-lbl">계정</label><select id="l-acct"></select></div>
+      <div class="fld hide" id="l-to-wrap"><label>받는 계정 (이체)</label><select id="l-to"></select></div>
       <div class="fld"><label>분류 (직접 입력 가능)</label><input id="l-cat" list="cat-dl" placeholder="예: 식비"><datalist id="cat-dl"></datalist></div>
       <div class="fld" style="grid-column:span 2"><label>상세내역</label><input id="l-memo" placeholder="예: 하나로마트 장보기, 4월분 전기요금" maxlength="200"></div>
       <button class="pri" type="button" id="save-btn" onclick="saveEntry()">저장</button>
     </div>
+  </div>
+  <div class="card">
+    <h2>📌 고정 지출 <span class="muted" style="font-size:11px;font-weight:400">매달 빠지는 것 — 통장 보고 '빠졌어요' 누르면 가계부에 한 줄</span></h2>
+    <div id="fx-sum" class="muted" style="font-size:12.5px;margin-bottom:6px"></div>
+    <div id="fx-list"></div>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:var(--b)">＋ 고정 지출 항목 추가</summary>
+      <div class="form-grid" style="margin-top:8px">
+        <div class="fld" style="grid-column:span 2"><label>이름</label><input id="fx-name" placeholder="예: 전기-엄마집(주택 3kW)" maxlength="60"></div>
+        <div class="fld"><label>금액(모르면 비움)</label><input id="fx-amt" type="number" min="1"></div>
+        <div class="fld"><label>날짜(매달 며칠)</label><input id="fx-day" type="number" min="1" max="31"></div>
+        <div class="fld"><label>구분</label><select id="fx-kind" onchange="document.getElementById('fx-to-wrap').classList.toggle('hide',this.value!=='이체')"><option>출금</option><option>이체</option></select></div>
+        <div class="fld"><label>빠지는 계정</label><select id="fx-acct"></select></div>
+        <div class="fld hide" id="fx-to-wrap"><label>받는 계정(카드값 등)</label><select id="fx-to"></select></div>
+        <div class="fld"><label>분류</label><input id="fx-cat" list="cat-dl" placeholder="공과금·보험료·렌탈…"></div>
+        <button class="pri" type="button" onclick="addFixed()">추가</button>
+      </div>
+    </details>
   </div>
   <div class="grid2">
     <div class="card"><h2>📊 분류별 지출 합계</h2><div id="by-cat"></div></div>
@@ -292,6 +310,10 @@ async function loadAll(){{
   const sel=document.getElementById('l-acct'),keep=sel.value;
   sel.innerHTML=(d.account_groups||[]).map(([g,a])=>`<optgroup label="${{esc(g)}}">${{a.map(x=>`<option>${{esc(x)}}</option>`).join('')}}</optgroup>`).join('');
   if(keep&&[...sel.options].some(o=>o.value===keep))sel.value=keep;
+  const grpOpts=(d.account_groups||[]).map(([g,a])=>`<optgroup label="${{esc(g)}}">${{a.map(x=>`<option>${{esc(x)}}</option>`).join('')}}</optgroup>`).join('');
+  for(const id of ['l-to','fx-to']){{const e=document.getElementById(id),k=e.value;e.innerHTML=grpOpts;if(k)e.value=k;}}
+  {{const e=document.getElementById('fx-acct'),k=e.value;e.innerHTML='<option value="">(모름 — 나중에)</option>'+grpOpts;if(k)e.value=k;}}
+  renderFixed(d.fixed||{{}});
   document.getElementById('cat-dl').innerHTML=(d.categories||[]).map(x=>`<option value="${{esc(x)}}">`).join('');
   const kp=d.kiwoom_pnl||{{}};
   const kpTxt=kp.available?`<span class="${{kp.pnl>=0?'g':'r'}}">${{kp.pnl>=0?'+':''}}${{won(kp.pnl)}}</span>`:'<span class="muted">기록 없음</span>';
@@ -306,15 +328,16 @@ async function loadAll(){{
     : '<div class="empty">이달 지출 기록이 없어요.</div>';
   // ★ 12-27 대장 2차 보정: 현금 = 남은 금액 · 계좌 3개 = 각각 + 소계 남은 금액 · 카드 = 카드별 사용 + 사용 합계
   const G=d.by_group||{{}},sgn=v=>`<b class="${{v>=0?'b':'r'}}">${{v>=0?'+':'-'}}${{won(Math.abs(v))}}</b>`;
-  const io=i=>`<span class="g">+${{won(i.in)}}</span> · <span class="r">-${{won(i.out)}}</span>${{i.xfer?` · <span class="muted">이체 ${{won(i.xfer)}}</span>`:''}}`;
+  const io=i=>`<span class="g">+${{won(i.in)}}</span> · <span class="r">-${{won(i.out)}}</span>${{i.xfer?` · <span class="muted">보냄 ${{won(i.xfer)}}</span>`:''}}${{i.xfer_in?` · <span class="muted">받음 ${{won(i.xfer_in)}}</span>`:''}}`;
+  const fxl=i=>i.fixed_left?`<br><span class="muted" style="font-size:11.5px">앞으로 빠질 고정 -${{won(i.fixed_left)}} → 여유 </span>${{sgn(i.spendable)}}`:'';
   const sec=(title,g,isCard)=>{{if(!g)return '';
-    const rows=(g.items||[]).map(i=>`<div class="row"><span>${{esc(i.account)}}</span><span style="font-size:12px;text-align:right">${{isCard?`사용 <b class="r">${{won(i.used)}}</b>${{i.in?` <span class="muted">(환불 ${{won(i.in)}} 뺌)</span>`:''}}`:`${{io(i)}}<br><span style="font-size:13px">남음 ${{sgn(i.left)}}</span>`}}</span></div>`).join('');
+    const rows=(g.items||[]).map(i=>`<div class="row"><span>${{esc(i.account)}}</span><span style="font-size:12px;text-align:right">${{isCard?`사용 <b class="r">${{won(i.used)}}</b>${{i.in?` <span class="muted">(환불 ${{won(i.in)}} 뺌)</span>`:''}}${{i.paid?`<br><span class="muted">낸 카드값 ${{won(i.paid)}}</span>`:''}}`:`${{io(i)}}<br><span style="font-size:13px">남음 ${{sgn(i.left)}}</span>${{fxl(i)}}`}}</span></div>`).join('');
     const tot=isCard?`<div class="row" style="background:#2a1d22;border-radius:6px;padding:8px"><b>💳 카드 사용 합계</b><b class="r" style="font-size:15px">${{won(g.used)}}</b></div>`
-      :`<div class="row" style="background:#16233a;border-radius:6px;padding:8px"><b>${{title}} 소계 · 남은 금액</b><span style="font-size:15px">${{sgn(g.left)}}</span></div>`;
+      :`<div class="row" style="background:#16233a;border-radius:6px;padding:8px"><b>${{title}} 소계 · 남은 금액</b><span style="font-size:15px;text-align:right">${{sgn(g.left)}}${{g.fixed_left?`<br><span class="muted" style="font-size:11.5px">고정 빼면 여유 </span>${{sgn(g.spendable)}}`:''}}</span></div>`;
     return `<div style="margin-bottom:12px"><div class="muted" style="font-size:12px;margin-bottom:2px">${{title}}</div>${{rows}}${{tot}}</div>`;}};
   document.getElementById('by-acct').innerHTML=sec('💵 현금',G['현금'])+sec('🏦 계좌 3개',G['계좌'])+sec('💳 카드',G['카드'],true)
     +(G['기타']?sec('📦 예전 계정 이름(목록 밖)',G['기타']):'')
-    +'<div class="muted" style="font-size:11px">남은 금액 = 이달 입금 − 출금 · 이체는 방향을 몰라 계산에서 뺌 · 카드값을 통장에서 낼 땐 <b>이체</b>로 적으면 지출이 두 번 안 잡혀요</div>';
+    +'<div class="muted" style="font-size:11px">남은 금액 = 이달 입금 − 출금 − 보낸 이체 + 받은 이체 · 카드값은 통장에서 카드로 <b>이체</b>(받는 계정 = 카드)로 적으면 지출이 두 번 안 잡혀요 · 여유 = 남은 금액 − 이번 달 아직 안 빠진 고정 지출(금액 아는 것)</div>';
   document.getElementById('goals').innerHTML=(d.goals||[]).length
     ? d.goals.map(g=>`<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px"><span><b>${{esc(g.name)}}</b> <span class="pill">${{esc(g.match_category||'전체')}}</span></span><span><b>${{won(g.spent)}}</b> / ${{won(g.target_amount)}} (${{g.pct}}%) <button class="sm dan" type="button" onclick="delGoal(${{g.id}})">삭제</button></span></div><div class="bar-wrap"><div class="bar-fill green" style="width:${{g.pct}}%"></div></div></div>`).join('')
     : '<div class="empty">등록된 목표가 없어요. 예: 시골집 사이공간 220만원</div>';
@@ -324,7 +347,7 @@ async function loadAll(){{
         <div style="flex:1;min-width:190px">
           <span class="pill ${{r.kind==='입금'?'green':(r.kind==='출금'?'red':'blue')}}">${{esc(r.kind)}}</span>
           <b style="margin-left:4px">${{esc(r.category||'기타')}}</b>
-          <span class="muted" style="font-size:12px">${{esc(r.date)}} · ${{esc(r.account||'-')}}</span>
+          <span class="muted" style="font-size:12px">${{esc(r.date)}} · ${{esc(r.account||'-')}}${{r.kind==='이체'&&r.to_account?' → '+esc(r.to_account):''}}</span>
           ${{r.memo?`<div class="muted" style="font-size:12px">${{esc(r.memo)}}</div>`:''}}
         </div>
         <div style="display:flex;align-items:center;gap:8px">
@@ -347,6 +370,8 @@ function startEdit(id){{
     sel.value=v;}}
   document.getElementById('l-cat').value=r.category||'';
   document.getElementById('l-memo').value=r.memo||'';
+  if(r.to_account)document.getElementById('l-to').value=r.to_account;
+  toggleTo();
   document.getElementById('form-title').textContent='✏️ 기록 수정 중 (#'+id+')';
   document.getElementById('save-btn').textContent='수정 저장';
   document.getElementById('cancel-edit').classList.remove('hide');
@@ -368,6 +393,7 @@ async function saveEntry(){{
     account:document.getElementById('l-acct').value,
     category:document.getElementById('l-cat').value,
     memo:document.getElementById('l-memo').value,
+    to_account:document.getElementById('l-kind').value==='이체'?document.getElementById('l-to').value:'',
   }};
   const d=EDIT_ID
     ? await api('/api/money/update',{{id:EDIT_ID,...payload}})
@@ -375,6 +401,64 @@ async function saveEntry(){{
   if(!d.ok){{alert(d.msg||'저장 실패');return;}}
   MONTH=(payload.date||MONTH).slice(0,7);
   cancelEdit();
+  loadAll();
+}}
+function toggleTo(){{   // ★ 12-27 이체면 '받는 계정' 보이기
+  const t=document.getElementById('l-kind').value==='이체';
+  document.getElementById('l-to-wrap').classList.toggle('hide',!t);
+  document.getElementById('l-acct-lbl').textContent=t?'보내는 계정':'계정';
+}}
+function renderFixed(F){{   // ★ 12-27 📌 고정 지출
+  const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+  document.getElementById('fx-sum').innerHTML=F.count
+    ?`이번 달 <b>${{F.count}}개</b> · 기록 <b>${{F.done}}/${{F.count}}</b> · 금액 아는 것 합계 <b>${{won(F.total_known)}}</b>${{F.unknown_amount?` (+ 금액 그때그때 ${{F.unknown_amount}}개)`:''}} · <span class="r">아직 안 빠진 것 ${{won(F.left_known)}}</span>`
+    :'등록된 고정 지출이 없어요.';
+  document.getElementById('fx-list').innerHTML=(F.items||[]).map(i=>{{
+    const late=!i.done&&i.due&&i.due<today, acct=i.account?esc(i.account)+(i.kind==='이체'&&i.to_account?' → '+esc(i.to_account):''):'<span class="y">계정 모름</span>';
+    return `<div class="row" style="${{late?'border-left:3px solid var(--r);padding-left:8px':''}}">
+      <div style="flex:1;min-width:180px"><span class="pill ${{i.kind==='이체'?'blue':''}}">${{i.day?i.day+'일':'날짜?'}}</span> <b>${{esc(i.name)}}</b>
+        <div class="muted" style="font-size:11.5px">${{acct}} · ${{esc(i.category||'')}}${{late?' · <span class="r">날짜 지남</span>':''}}</div></div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${{i.skipped?`<span class="muted" style="font-size:12.5px">☑️ 이번 달 처리함</span><button class="sm" type="button" onclick="skipFixed(${{i.id}},true)">되돌림</button>`
+          :(i.done?`<span class="g" style="font-size:12.5px">✅ ${{won(i.actual)}} (${{esc((i.date||'').slice(5))}})</span>`
+          :`<b>${{i.amount?won(i.amount):'<span class="muted">금액 확인</span>'}}</b><button class="sm ok" type="button" onclick="payFixed(${{i.id}})">빠졌어요</button><button class="sm" type="button" title="가계부 쓰기 전에 빠졌거나 따로 적은 것" onclick="skipFixed(${{i.id}},false)">이미 처리</button>`)}}
+        <button class="sm" type="button" onclick="editFixed(${{i.id}})">✏️</button><button class="sm dan" type="button" onclick="delFixed(${{i.id}})">✕</button>
+      </div></div>`;}}).join('');
+}}
+async function payFixed(id){{
+  const i=((DATA.fixed||{{}}).items||[]).find(x=>x.id===id); if(!i)return;
+  const v=prompt(`${{i.name}} — 실제 빠진 금액(원)`, i.amount||''); if(v===null)return;
+  let acct=i.account;
+  if(!acct){{acct=prompt('빠진 계정? ('+(DATA.accounts||[]).join(' · ')+')',''); if(!acct)return;}}
+  const d=await api('/api/money/fixed/pay',{{id,amount:v,account:acct,date:new Date(Date.now()+9*3600e3).toISOString().slice(0,10)}});
+  if(!d.ok){{alert(d.msg||'기록 실패');return;}}
+  loadAll();
+}}
+async function skipFixed(id,undo){{
+  const d=await api('/api/money/fixed/'+(undo?'unskip':'skip'),{{id,month:MONTH}});
+  if(!d.ok){{alert(d.msg||'실패');return;}}
+  loadAll();
+}}
+async function editFixed(id){{
+  const i=((DATA.fixed||{{}}).items||[]).find(x=>x.id===id); if(!i)return;
+  const amt=prompt(`${{i.name}} — 금액(모르면 비움)`, i.amount||''); if(amt===null)return;
+  const day=prompt('매달 며칠?', i.day||''); if(day===null)return;
+  const acct=prompt('빠지는 계정 ('+(DATA.accounts||[]).join(' · ')+', 모르면 비움)', i.account||''); if(acct===null)return;
+  const d=await api('/api/money/fixed/update',{{id,amount:amt,day:day,account:acct}});
+  if(!d.ok){{alert(d.msg||'수정 실패');return;}}
+  loadAll();
+}}
+async function delFixed(id){{
+  if(!confirm('이 고정 지출을 목록에서 뺄까요? (지난 기록은 그대로)'))return;
+  await api('/api/money/fixed/del',{{id}}); loadAll();
+}}
+async function addFixed(){{
+  const kind=document.getElementById('fx-kind').value;
+  const d=await api('/api/money/fixed/add',{{name:document.getElementById('fx-name').value,amount:document.getElementById('fx-amt').value,
+    day:document.getElementById('fx-day').value,kind,account:document.getElementById('fx-acct').value,
+    to_account:kind==='이체'?document.getElementById('fx-to').value:'',category:document.getElementById('fx-cat').value}});
+  if(!d.ok){{alert(d.msg||'추가 실패');return;}}
+  for(const k of ['fx-name','fx-amt','fx-day'])document.getElementById(k).value='';
   loadAll();
 }}
 async function delEntry(id,restore){{
