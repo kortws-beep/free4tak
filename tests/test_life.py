@@ -106,6 +106,8 @@ class LifeStoreTest(unittest.TestCase):
         self.assertEqual(s3["goals"][0]["spent"], 600000)
 
     def test_fixed_and_transfer(self):          # ★ 12-27 고정 지출 + 이체 받는 계정
+        old_start, LS.FIXED_START_MONTH = LS.FIXED_START_MONTH, "2026-01"     # 시험은 12월에 — 시작 달 앞당김
+        self.addCleanup(setattr, LS, "FIXED_START_MONTH", old_start)
         a = LS.add_fixed("전기-엄마집", None, "농협583", 15, "공과금", path=self.db)
         b = LS.add_fixed("보험료-KB", 70000, "하나은행주계좌", 25, "보험료", path=self.db)
         c = LS.add_fixed("현대카드 대금", None, "하나은행주계좌", 15, "카드대금", kind="이체", to_account="현대카드", path=self.db)
@@ -142,6 +144,12 @@ class LifeStoreTest(unittest.TestCase):
         self.assertEqual(F3["done"], 3); self.assertTrue([i for i in F3["items"] if i["id"] == a["id"]][0]["skipped"])
         LS.skip_fixed(a["id"], "2026-12", undo=True, path=self.db)
         self.assertEqual(LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]["done"], 2)
+
+    def test_fixed_not_started_before_jan(self):
+        LS.add_fixed("전기-테스트", None, "농협583", 15, "공과금", path=self.db, variable=True)
+        F = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]
+        self.assertTrue(F["not_started"]); self.assertEqual((F["count"], F["registered"]), (0, 1))
+        self.assertEqual(LS.money_summary("2027-01", path=self.db, manual_db=self.mdb)["fixed"]["count"], 1)
 
     def test_balance_is_cumulative(self):       # ★ 12-27 잔액 = 처음부터 누적(달이 바뀌어도 실제 통장과 맞게)
         LS.add_ledger("2026-12-22", "입금", 1000000, "농협583", path=self.db)

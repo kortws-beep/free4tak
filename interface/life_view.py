@@ -411,6 +411,7 @@ function toggleTo(){{   // ★ 12-27 이체면 '받는 계정' 보이기
 }}
 function renderFixed(F){{   // ★ 12-27 📌 고정 지출
   const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+  if(F.not_started){{document.getElementById('fx-sum').innerHTML=`📅 고정 지출은 <b>${{esc((F.start_month||'').replace('-','년 '))}}월</b>부터 시작해요(등록 ${{F.registered||0}}개 준비됨) — 그 전 달은 빠지는 대로 빠른 입력으로 적기`;document.getElementById('fx-list').innerHTML='';return;}}
   document.getElementById('fx-sum').innerHTML=F.count
     ?`이번 달 <b>${{F.count}}개</b> · 처리 <b>${{F.done}}/${{F.count}}</b> · 늘 같은 금액 <b>${{won(F.total_fixed)}}</b>${{F.unknown_amount?` (금액 모름 ${{F.unknown_amount}}개)`:''}} · 매달 바뀜 ${{F.variable_count}}개${{F.variable_est?` (지난달 ${{won(F.variable_est)}})`:''}} · <span class="r">아직 안 빠진 것(어림) ${{won(F.left_known)}}</span>`
     :'등록된 고정 지출이 없어요.';

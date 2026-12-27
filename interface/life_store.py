@@ -1137,9 +1137,18 @@ def delete_fixed(fixed_id, path: str = None) -> dict:
         con.close()
 
 
+FIXED_START_MONTH = "2027-01"     # ★ 12-27 대장 "고정 지출은 1월 1일부터 — 남은 12월은 내가 적을게"
+
+
 def fixed_month(con: sqlite3.Connection, ym: str) -> dict:
-    """이번 달 고정 지출 상태 — 항목마다 기록됐나(ledger.fixed_id) · 예정 합계 · 계정별 아직 안 빠진 금액."""
+    """이번 달 고정 지출 상태 — 항목마다 기록됐나(ledger.fixed_id) · 예정 합계 · 계정별 아직 안 빠진 금액.
+    FIXED_START_MONTH 전 달은 빈 상태(시작 전)로."""
     import calendar
+    if ym < FIXED_START_MONTH:
+        n = con.execute("SELECT COUNT(*) FROM ledger_fixed WHERE active=1").fetchone()[0]
+        return {"items": [], "count": 0, "registered": n, "not_started": True, "start_month": FIXED_START_MONTH, "done": 0,
+                "total_fixed": 0, "variable_count": 0, "variable_est": 0, "total_known": 0, "unknown_amount": 0,
+                "paid_total": 0, "left_known": 0, "left_by_account": {}}
     y, m = int(ym[:4]), int(ym[5:7])
     last = calendar.monthrange(y, m)[1]
     paid = {}
