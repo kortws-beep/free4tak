@@ -252,6 +252,7 @@ MONEY_HTML = f"""<!DOCTYPE html>
         <div class="fld"><label>금액(모르면 비움)</label><input id="fx-amt" type="number" min="1"></div>
         <div class="fld"><label>날짜(매달 며칠)</label><input id="fx-day" type="number" min="1" max="31"></div>
         <div class="fld"><label>구분</label><select id="fx-kind" onchange="document.getElementById('fx-to-wrap').classList.toggle('hide',this.value!=='이체')"><option>출금</option><option>이체</option></select></div>
+        <div class="fld"><label>금액</label><select id="fx-var"><option value="0">늘 같음</option><option value="1">매달 바뀜(전기·수도·카드값)</option></select></div>
         <div class="fld"><label>빠지는 계정</label><select id="fx-acct"></select></div>
         <div class="fld hide" id="fx-to-wrap"><label>받는 계정(카드값 등)</label><select id="fx-to"></select></div>
         <div class="fld"><label>분류</label><input id="fx-cat" list="cat-dl" placeholder="공과금·보험료·렌탈…"></div>
@@ -411,23 +412,26 @@ function toggleTo(){{   // ★ 12-27 이체면 '받는 계정' 보이기
 function renderFixed(F){{   // ★ 12-27 📌 고정 지출
   const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
   document.getElementById('fx-sum').innerHTML=F.count
-    ?`이번 달 <b>${{F.count}}개</b> · 기록 <b>${{F.done}}/${{F.count}}</b> · 금액 아는 것 합계 <b>${{won(F.total_known)}}</b>${{F.unknown_amount?` (+ 금액 그때그때 ${{F.unknown_amount}}개)`:''}} · <span class="r">아직 안 빠진 것 ${{won(F.left_known)}}</span>`
+    ?`이번 달 <b>${{F.count}}개</b> · 처리 <b>${{F.done}}/${{F.count}}</b> · 늘 같은 금액 <b>${{won(F.total_fixed)}}</b>${{F.unknown_amount?` (금액 모름 ${{F.unknown_amount}}개)`:''}} · 매달 바뀜 ${{F.variable_count}}개${{F.variable_est?` (지난달 ${{won(F.variable_est)}})`:''}} · <span class="r">아직 안 빠진 것(어림) ${{won(F.left_known)}}</span>`
     :'등록된 고정 지출이 없어요.';
   document.getElementById('fx-list').innerHTML=(F.items||[]).map(i=>{{
     const late=!i.done&&i.due&&i.due<today, acct=i.account?esc(i.account)+(i.kind==='이체'&&i.to_account?' → '+esc(i.to_account):''):'<span class="y">계정 모름</span>';
     return `<div class="row" style="${{late?'border-left:3px solid var(--r);padding-left:8px':''}}">
-      <div style="flex:1;min-width:180px"><span class="pill ${{i.kind==='이체'?'blue':''}}">${{i.day?i.day+'일':'날짜?'}}</span> <b>${{esc(i.name)}}</b>
+      <div style="flex:1;min-width:180px"><span class="pill ${{i.kind==='이체'?'blue':''}}">${{i.day?i.day+'일':'날짜?'}}</span> <b>${{esc(i.name)}}</b>${{i.variable?' <span class="pill amber">매달 바뀜</span>':''}}
         <div class="muted" style="font-size:11.5px">${{acct}} · ${{esc(i.category||'')}}${{late?' · <span class="r">날짜 지남</span>':''}}</div></div>
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">
         ${{i.skipped?`<span class="muted" style="font-size:12.5px">☑️ 이번 달 처리함</span><button class="sm" type="button" onclick="skipFixed(${{i.id}},true)">되돌림</button>`
           :(i.done?`<span class="g" style="font-size:12.5px">✅ ${{won(i.actual)}} (${{esc((i.date||'').slice(5))}})</span>`
-          :`<b>${{i.amount?won(i.amount):'<span class="muted">금액 확인</span>'}}</b><button class="sm ok" type="button" onclick="payFixed(${{i.id}})">빠졌어요</button><button class="sm" type="button" title="가계부 쓰기 전에 빠졌거나 따로 적은 것" onclick="skipFixed(${{i.id}},false)">이미 처리</button>`)}}
+          :`<b>${{i.variable?(i.last_actual?`<span class="muted" style="font-size:11.5px;font-weight:400">지난달 </span>${{won(i.last_actual)}}`:'<span class="muted">금액 확인</span>'):(i.amount?won(i.amount):'<span class="muted">금액 모름</span>')}}</b><button class="sm ok" type="button" onclick="payFixed(${{i.id}})">빠졌어요</button><button class="sm" type="button" title="가계부 쓰기 전에 빠졌거나 따로 적은 것" onclick="skipFixed(${{i.id}},false)">이미 처리</button>`)}}
         <button class="sm" type="button" onclick="editFixed(${{i.id}})">✏️</button><button class="sm dan" type="button" onclick="delFixed(${{i.id}})">✕</button>
       </div></div>`;}}).join('');
 }}
 async function payFixed(id){{
   const i=((DATA.fixed||{{}}).items||[]).find(x=>x.id===id); if(!i)return;
-  const v=prompt(`${{i.name}} — 실제 빠진 금액(원)`, i.amount||''); if(v===null)return;
+  // 늘 같은 금액이면 확인 한 번, 매달 바뀌거나 금액 모르면 입력(지난달 금액을 미리 채움)
+  let v=i.amount;
+  if(i.variable||!i.amount){{v=prompt(`${{i.name}} — 이번 달 빠진 금액(원)`, (i.variable?i.last_actual:i.amount)||''); if(v===null||v==='')return;}}
+  else if(!confirm(`${{i.name}} ${{won(i.amount)}} 빠진 걸로 기록할까요?`))return;
   let acct=i.account;
   if(!acct){{acct=prompt('빠진 계정? ('+(DATA.accounts||[]).join(' · ')+')',''); if(!acct)return;}}
   const d=await api('/api/money/fixed/pay',{{id,amount:v,account:acct,date:new Date(Date.now()+9*3600e3).toISOString().slice(0,10)}});
@@ -456,7 +460,8 @@ async function addFixed(){{
   const kind=document.getElementById('fx-kind').value;
   const d=await api('/api/money/fixed/add',{{name:document.getElementById('fx-name').value,amount:document.getElementById('fx-amt').value,
     day:document.getElementById('fx-day').value,kind,account:document.getElementById('fx-acct').value,
-    to_account:kind==='이체'?document.getElementById('fx-to').value:'',category:document.getElementById('fx-cat').value}});
+    to_account:kind==='이체'?document.getElementById('fx-to').value:'',category:document.getElementById('fx-cat').value,
+    variable:document.getElementById('fx-var').value==='1'}});
   if(!d.ok){{alert(d.msg||'추가 실패');return;}}
   for(const k of ['fx-name','fx-amt','fx-day'])document.getElementById(k).value='';
   loadAll();

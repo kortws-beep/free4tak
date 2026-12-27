@@ -115,7 +115,7 @@ class LifeStoreTest(unittest.TestCase):
         LS.add_ledger("2026-12-03", "출금", 239000, "현대카드", "식비", path=self.db)
         s = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
         F = s["fixed"]
-        self.assertEqual((F["count"], F["done"], F["total_known"], F["unknown_amount"], F["left_known"]), (3, 0, 70000, 2, 70000))
+        self.assertEqual((F["count"], F["done"], F["total_fixed"], F["unknown_amount"], F["left_known"]), (3, 0, 70000, 2, 70000))
         hana = [x for x in s["by_group"]["계좌"]["items"] if x["account"] == "하나은행주계좌"][0]
         self.assertEqual((hana["left"], hana["fixed_left"], hana["spendable"]), (500000, 70000, 430000))
         self.assertTrue(LS.pay_fixed(b["id"], 70000, "2026-12-26", path=self.db)["ok"])
@@ -129,6 +129,14 @@ class LifeStoreTest(unittest.TestCase):
         self.assertEqual(s2["expense"], 239000 + 70000)                                              # 카드값 이체는 지출에 안 겹침
         self.assertEqual(s2["fixed"]["done"], 2)
         self.assertFalse(LS.add_ledger("2026-12-20", "이체", 1000, "농협583", to_account="농협583", path=self.db)["ok"])
+        # ★ 매달 바뀜: 지난달 실제로 어림 · 늘 같은데 금액 몰랐던 건 처음 낸 금액 기억
+        v = LS.add_fixed("수도-테스트", None, "농협583", 30, "공과금", path=self.db, variable=True)
+        LS.pay_fixed(v["id"], 12000, "2026-11-30", path=self.db)
+        k = LS.add_fixed("KT-테스트", None, "농협583", 25, "통신", path=self.db)
+        LS.pay_fixed(k["id"], 33000, "2026-11-25", path=self.db)
+        F4 = {i["name"]: i for i in LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]["items"]}
+        self.assertEqual((F4["수도-테스트"]["last_actual"], F4["수도-테스트"]["estimate"]), (12000, 12000))
+        self.assertEqual(F4["KT-테스트"]["amount"], 33000)
         LS.skip_fixed(a["id"], "2026-12", path=self.db)                                              # 이미 처리 표시
         F3 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)["fixed"]
         self.assertEqual(F3["done"], 3); self.assertTrue([i for i in F3["items"] if i["id"] == a["id"]][0]["skipped"])

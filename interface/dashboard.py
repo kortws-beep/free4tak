@@ -1577,7 +1577,7 @@ def api_money_fixed(act):
     data = request.get_json(silent=True) or {}
     if not _life_pin_ok(data):
         return jsonify({"ok": False, "msg": "❌ PIN이 틀렸거나 없어요"}), 401
-    f = {k: data.get(k) for k in ("name", "amount", "account", "day", "category", "kind", "to_account", "memo")}
+    f = {k: data.get(k) for k in ("name", "amount", "account", "day", "category", "kind", "to_account", "memo", "variable")}
     if act == "add":
         return jsonify(life_store.add_fixed(**{k: v for k, v in f.items() if v is not None}))
     if act == "update":
