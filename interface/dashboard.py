@@ -1626,7 +1626,7 @@ def api_farm_log_add():
         crop=data.get("crop", ""), stage=data.get("stage", ""), material=data.get("material", ""),
         qty=data.get("qty"), unit=data.get("unit", ""), cost=data.get("cost", 0),
         weather=data.get("weather", ""), note=data.get("note", ""),
-        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "생활 카드"),
+        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "현대카드"),
         link_todo=bool(data.get("link_todo", False)),
     ))
 
@@ -1650,7 +1650,7 @@ def api_farm_sale_add():
         date=data.get("date", ""), crop=data.get("crop", ""), amount=data.get("amount"),
         qty=data.get("qty"), unit=data.get("unit", "kg"), plot_id=data.get("plot_id"),
         buyer=data.get("buyer", ""), note=data.get("note", ""),
-        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "은행"),
+        link_money=bool(data.get("link_money", False)), money_account=data.get("money_account", "현금"),
     ))
 
 

@@ -21,7 +21,14 @@ MANUAL_DAILY_DB = "/home/free4tak/k-bot/stock_bot/intelligence/manual_daily.db"
 
 TODO_CATEGORIES = ("시골집", "스마트팜", "농사", "계좌", "가족", "병원", "기타")
 LEDGER_KINDS = ("입금", "출금", "이체")
-DEFAULT_ACCOUNTS = ("생활 카드", "현금", "은행", "키움", "한투 S(sbot)", "한투 D(daybot)", "친척 계좌")
+# ★ 12-27 대장 2차 보정: '계좌(직접 입력)' → '계정'(고르기만) — 현금 · 통장 3개 · 카드 2개, 계정 묶음별로 계산
+ACCOUNT_GROUPS = (
+    ("현금", ("현금",)),
+    ("계좌", ("농협583", "농협448", "하나은행주계좌")),
+    ("카드", ("현대카드", "하나카드")),
+)
+DEFAULT_ACCOUNTS = tuple(a for _, accts in ACCOUNT_GROUPS for a in accts)
+ACCOUNT_GROUP_OF = {a: g for g, accts in ACCOUNT_GROUPS for a in accts}
 DEFAULT_LEDGER_CATEGORIES = (
     "생활비", "식비", "공과금", "차량", "의료", "경조사",
     "시골집", "스마트팜", "농사", "투자 이체", "봇 시드", "수익 출금", "기타",
@@ -409,6 +416,7 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
 
         by_cat = sorted([{"category": k, "amount": v} for k, v in cat_map.items()], key=lambda x: -x["amount"])
         by_acct = sorted(acct_map.values(), key=lambda x: -(x["in"] + x["out"] + x["xfer"]))
+        by_group = account_groups(acct_map)
 
         # 목표 저금통 (전체 누적 — 분류별 출금 합계 자동 연결)
         goals_raw = [dict(r) for r in con.execute("SELECT * FROM ledger_goal ORDER BY id").fetchall()]
@@ -424,7 +432,7 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
             tgt = max(1, int(g.get("target_amount") or 0))
             goals.append({**g, "spent": spent, "pct": round(min(100.0, spent / tgt * 100), 1)})
 
-        accounts = _list_options(con, "ledger_account", DEFAULT_ACCOUNTS)
+        accounts = list(DEFAULT_ACCOUNTS)            # ★ 12-27 계정은 고르기만(예전 직접 입력값은 목록에 안 띄움)
         categories = _list_options(con, "ledger_category", DEFAULT_LEDGER_CATEGORIES)
         del_cnt = int(con.execute(
             "SELECT COUNT(*) FROM ledger WHERE date LIKE ? AND deleted_at IS NOT NULL", (f"{ym}%",)
@@ -441,6 +449,8 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
         "net": income - expense,
         "by_category": by_cat,
         "by_account": by_acct,
+        "by_group": by_group,
+        "account_groups": [[g, list(a)] for g, a in ACCOUNT_GROUPS],
         "rows": rows,
         "deleted_count": del_cnt,
         "goals": goals,
@@ -448,6 +458,34 @@ def money_summary(month: str = None, include_deleted: bool = False, path: str = 
         "categories": categories,
         "kiwoom_pnl": kiwoom_month_pnl(ym, manual_db=manual_db),
     }
+
+
+def account_groups(acct_map: dict) -> dict:
+    """★ 12-27 계정 묶음별 계산 — 현금·계좌: 입금−출금 = 남은 금액(+ 소계) / 카드: 사용 = 출금−입금(환불) (+ 합계).
+    목록에 없는 예전 계정 이름은 '기타'로(남은 금액 방식). 이체는 방향을 몰라 계산에서 뺌."""
+    out = {}
+    for g, accts in ACCOUNT_GROUPS:
+        items = []
+        for a in accts:
+            m = acct_map.get(a) or {"in": 0, "out": 0, "xfer": 0}
+            row = {"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"]}
+            if g == "카드":
+                row["used"] = m["out"] - m["in"]
+            else:
+                row["left"] = m["in"] - m["out"]
+            items.append(row)
+        sub = {"items": items, "in": sum(i["in"] for i in items), "out": sum(i["out"] for i in items)}
+        if g == "카드":
+            sub["used"] = sum(i["used"] for i in items)
+        else:
+            sub["left"] = sub["in"] - sub["out"]
+        out[g] = sub
+    extra = [{"account": a, "in": m["in"], "out": m["out"], "xfer": m["xfer"], "left": m["in"] - m["out"]}
+             for a, m in acct_map.items() if a not in ACCOUNT_GROUP_OF]
+    if extra:
+        out["기타"] = {"items": extra, "in": sum(i["in"] for i in extra), "out": sum(i["out"] for i in extra),
+                     "left": sum(i["left"] for i in extra)}
+    return out
 
 
 def add_ledger(date: str, kind: str, amount, account: str = "", category: str = "기타",
@@ -460,11 +498,12 @@ def add_ledger(date: str, kind: str, amount, account: str = "", category: str = 
         return {"ok": False, "msg": "금액은 0보다 크게 입력해 주세요."}
     dt = _clean_date(date)
     acct = str(account or "").strip()[:40]
+    if acct not in DEFAULT_ACCOUNTS:                 # ★ 12-27 계정은 목록에서만
+        return {"ok": False, "msg": f"계정을 목록에서 골라 주세요({' · '.join(DEFAULT_ACCOUNTS)})."}
     cat = str(category or "기타").strip()[:40] or "기타"
     mm = str(memo or "").strip()[:300]
     con = _connect(path)
     try:
-        _save_option_if_new(con, "ledger_account", acct, DEFAULT_ACCOUNTS)
         _save_option_if_new(con, "ledger_category", cat, DEFAULT_LEDGER_CATEGORIES)
         cur = con.execute(
             "INSERT INTO ledger (date, kind, amount, account, category, memo, deleted_at, created_at) "
@@ -495,9 +534,10 @@ def update_ledger(ledger_id: int, date: str = None, kind: str = None, amount=Non
         if na <= 0:
             return {"ok": False, "msg": "금액은 0보다 크게 입력해 주세요."}
         nac = row["account"] if account is None else str(account).strip()[:40]
+        if nac != row["account"] and nac not in DEFAULT_ACCOUNTS:     # ★ 12-27 바꿀 땐 목록 안 계정만(예전 값 그대로 두는 건 OK)
+            return {"ok": False, "msg": "계정을 목록에서 골라 주세요."}
         ncat = row["category"] if category is None else (str(category).strip()[:40] or "기타")
         nmm = row["memo"] if memo is None else str(memo).strip()[:300]
-        _save_option_if_new(con, "ledger_account", nac, DEFAULT_ACCOUNTS)
         _save_option_if_new(con, "ledger_category", ncat, DEFAULT_LEDGER_CATEGORIES)
         con.execute(
             "UPDATE ledger SET date=?, kind=?, amount=?, account=?, category=?, memo=? WHERE id=?",
@@ -694,7 +734,7 @@ def add_plot(name: str, area_py=0, crop: str = "", year: int = None, note: str =
 
 def add_farm_log(date: str, work: str, plot_id=None, crop: str = "", stage: str = "",
                  material: str = "", qty=None, unit: str = "", cost=0, weather: str = "",
-                 note: str = "", link_money: bool = False, money_account: str = "생활 카드",
+                 note: str = "", link_money: bool = False, money_account: str = "현대카드",
                  link_todo: bool = False, path: str = None) -> dict:
     wk = str(work or "").strip()[:200]
     if not wk:
@@ -730,7 +770,7 @@ def add_farm_log(date: str, work: str, plot_id=None, crop: str = "", stage: str 
             lcur = con.execute(
                 "INSERT INTO ledger (date, kind, amount, account, category, memo, deleted_at, created_at) "
                 "VALUES (?,?,?,?,?,?,NULL,?)",
-                (dt, "출금", cv, str(money_account or "생활 카드")[:40], "농사", f"[농사] {memo}", _now_iso()),
+                (dt, "출금", cv, (money_account if money_account in DEFAULT_ACCOUNTS else "현대카드"), "농사", f"[농사] {memo}", _now_iso()),
             )
             ledger_id = lcur.lastrowid
         todo_id = None
@@ -765,7 +805,7 @@ def delete_farm_log(log_id: int, path: str = None) -> dict:
 
 def add_farm_sale(date: str, crop: str, amount, qty=None, unit: str = "kg", plot_id=None,
                   buyer: str = "", note: str = "", link_money: bool = False,
-                  money_account: str = "은행", path: str = None) -> dict:
+                  money_account: str = "현금", path: str = None) -> dict:
     amt = max(0, _clean_int(amount, 0))
     if amt <= 0:
         return {"ok": False, "msg": "판매 금액을 입력해 주세요."}
@@ -789,7 +829,7 @@ def add_farm_sale(date: str, crop: str, amount, qty=None, unit: str = "kg", plot
             lcur = con.execute(
                 "INSERT INTO ledger (date, kind, amount, account, category, memo, deleted_at, created_at) "
                 "VALUES (?,?,?,?,?,?,NULL,?)",
-                (dt, "입금", amt, str(money_account or "은행")[:40], "농사", memo[:200], _now_iso()),
+                (dt, "입금", amt, (money_account if money_account in DEFAULT_ACCOUNTS else "현금"), "농사", memo[:200], _now_iso()),
             )
             ledger_id = lcur.lastrowid
         con.commit()

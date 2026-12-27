@@ -77,10 +77,10 @@ class LifeStoreTest(unittest.TestCase):
         self.assertEqual(LS.list_todos(path=self.db, today="2026-12-22")["counts"]["active"], 3)
 
     def test_money_summary_soft_delete_goal_and_kiwoom_ref(self):
-        LS.add_ledger("2026-12-01", "입금", 3000000, "은행", "수익 출금", "월급", path=self.db)
-        e1 = LS.add_ledger("2026-12-05", "출금", 500000, "생활 카드", "시골집", "각관", path=self.db)
-        e2 = LS.add_ledger("2026-12-10", "출금", 100000, "생활 카드", "식비", "마트", path=self.db)
-        LS.add_ledger("2026-12-11", "이체", 400000, "키움", "투자 이체", "이체", path=self.db)
+        LS.add_ledger("2026-12-01", "입금", 3000000, "농협583", "수익 출금", "월급", path=self.db)
+        e1 = LS.add_ledger("2026-12-05", "출금", 500000, "현대카드", "시골집", "각관", path=self.db)
+        e2 = LS.add_ledger("2026-12-10", "출금", 100000, "현대카드", "식비", "마트", path=self.db)
+        LS.add_ledger("2026-12-11", "이체", 400000, "농협448", "투자 이체", "이체", path=self.db)
         LS.add_goal("시골집 사이공간", 2000000, "시골집", path=self.db)
 
         s = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
@@ -90,6 +90,11 @@ class LifeStoreTest(unittest.TestCase):
         self.assertTrue(s["kiwoom_pnl"]["available"])
         self.assertEqual(s["kiwoom_pnl"]["pnl"], 400000)   # 키움만 합산(한투 제외)
 
+        # ★ 12-27 계정 묶음: 계좌 소계 남은 금액 · 카드 사용 합계 · 목록 밖 계정은 거절
+        g = s["by_group"]
+        self.assertEqual((g["계좌"]["left"], g["카드"]["used"], g["현금"]["left"]), (3000000, 600000, 0))
+        self.assertEqual([i["account"] for i in g["계좌"]["items"]], ["농협583", "농협448", "하나은행주계좌"])
+        self.assertFalse(LS.add_ledger("2026-12-12", "출금", 1000, "아무계좌", path=self.db)["ok"])
         LS.soft_delete_ledger(e2["id"], restore=False, path=self.db)
         s2 = LS.money_summary("2026-12", path=self.db, manual_db=self.mdb)
         self.assertEqual(s2["expense"], 500000)
@@ -105,7 +110,7 @@ class LifeStoreTest(unittest.TestCase):
         lg = LS.add_farm_log(
             "2026-05-03", "고추 정식", plot_id=pl["id"], crop="고추", stage="정식(아주심기)",
             material="모종", qty=300, unit="주", cost=120000,
-            link_money=True, money_account="생활 카드", link_todo=True, path=self.db,
+            link_money=True, money_account="현대카드", link_todo=True, path=self.db,
         )
         self.assertTrue(lg["ok"] and lg["ledger_id"] and lg["todo_id"])
         self.assertEqual(LS.money_summary("2026-05", path=self.db, manual_db=self.mdb)["expense"], 120000)
