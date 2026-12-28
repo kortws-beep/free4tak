@@ -1,0 +1,571 @@
+"""
+hot_pick.py — ⚡ 당일 부각 종목 카드 (2026-12-29, 대장 설계 ①~④ + 아라 추천 ⑤⑥)
+================================================================
+[이 파일이 하는 일 — 비개발자용 설명]
+대장(12-29 새벽): "지금 후보들은 스윙용 — 다음은 당일 부각되는 종목. 봇들과 성향이 달라서 **키움용**(대장 수동 단타).
+후보·테마 화면에 바로 보여 줘서 내가 실전에서 가다듬어야 해. 봇용 아님"(나중에 위치가 확인되면 daybot 정도 검토).
+  ① 계단식 상승: 프리장(NXT 08:00~)부터 09:30까지 계단처럼 꾸준히 올라 +5%↑ — 되밀림 작고 저점·고점이 차례로 높아짐
+  ② 오늘의 섹터 연동: 09:30까지 키움 상위 테마(지금)·아침 방송 '오늘 조명 테마'·이벤트 달력·뉴스·공시와 묶여 +5%↑
+  ③ 시총 대비 거래 폭발: 09:30까지 거래대금 ÷ 시총(회전율) 크고, 최근 10분 거래량이 그 전보다 활발하며 +5%↑
+  ④ 고가 돌파: 09:30까지 오른(+3%↑) 종목이 11시·13시·14시에 거래량이 붙으며(최근 10분 ≥ 그전 10분 평균 1.5배) 당일 고가를 새로 뚫음
+  ⑤ 장중 외인·기관 동반(아라): 09:20~14:20 10분마다 키움 장중 투자자별 순매수(ka10065) — 둘 다 사는데 직전보다 늘었고 +2~+7%
+  ⑥ 뉴스·공시 초입(아라): 공시 15분·뉴스 30분 안 + 아직 +2~+5%(초입) + 최근 10분 거래량 급증(ka10023)
+  공통: 시총 1,000억↑(low_pbr_watch.mcap — ETF·스팩은 여기 없음) · 관리종목 뺌(키움 조건) · 스팩 이름 뺌 · +25% 넘은 상한가 근처 뺌
+        · 각 카드 TOP3 · 여러 카드에 겹치면 ⭐(②+③ = 재료와 돈이 같이 = 대장 "당연히 대박")
+[기술 — 키움 토큰]
+  키움은 새 토큰을 받으면 앞 토큰이 무효가 될 수 있어 **새 프로그램을 따로 안 띄움** → 이미 키움을 쓰는 섹터 수집기
+  (sector_monitor.py, 서비스 yeongam9-sector) 안에서 **별도 스레드**로 돎 — 같은 프로세스라 토큰 공유(_SHARED_TOKEN), 새 발급 0.
+  스레드가 죽어도(예외) 섹터 수집은 그대로. 리나·봇 매매 경로와 무관(읽기 전용 순위 조회만).
+  호출량: 1분마다 ka10027(등락률 상위, 2장) + ka10023(거래량 급증) · 10분마다 ka10065 2번 · 09:30 테마 10개.
+저장: intelligence/hot_pick.db — snap(1분 시세)·surge(10분 급증)·inv(장중 순매수)·cards(카드 결과 JSON). 데이터는 전부 남김.
+화면: 대시보드 🎯 후보 맨 위 · 손님 화면(:5100)도 같은 카드(후보 정보만).
+"""
+import datetime
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+
+_BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB = os.path.join(_BASE, "intelligence", "hot_pick.db")
+MCAP_DB = os.path.join(_BASE, "intelligence", "low_pbr_watch.db")
+THEME_DB = os.path.join(_BASE, "lina_bot", "kr_theme_finance.db")
+MW_DB = os.path.join(_BASE, "intelligence", "money_weather.db")
+NEWS_DB = os.path.join(_BASE, "intelligence", "feature_news.db")
+DISC_DB = os.path.join(_BASE, "intelligence", "kind_disclosure.db")
+MTN_DB = os.path.join(_BASE, "intelligence", "mtn_morning.db")
+
+MIN_MCAP = 1000        # 억 (대장 기본 모집단)
+MAX_FLU = 25.0         # 상한가 근처 — 들어갈 자리 없음
+TOP = 3
+KINDS = {
+    "stair": "① 계단식 상승",
+    "sector": "② 오늘의 섹터 연동",
+    "turn": "③ 시총 대비 거래 폭발",
+    "high": "④ 고가 돌파",
+    "inv": "⑤ 장중 외인·기관 동반",
+    "news": "⑥ 뉴스·공시 초입",
+}
+
+
+# ============================================================
+# DB
+# ============================================================
+def conn(db: str = None) -> sqlite3.Connection:
+    c = sqlite3.connect(db or DB, timeout=30)
+    c.execute("PRAGMA journal_mode=WAL")
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS snap (date TEXT, ts TEXT, code TEXT, name TEXT, price REAL, flu REAL, qty INTEGER,
+                                         cntr REAL, sel_req INTEGER, buy_req INTEGER, stex TEXT);
+        CREATE INDEX IF NOT EXISTS idx_snap_d ON snap(date, code, ts);
+        CREATE TABLE IF NOT EXISTS surge (date TEXT, ts TEXT, code TEXT, name TEXT, price REAL, flu REAL,
+                                          sdnin_rt REAL, now_qty INTEGER, prev_qty INTEGER);
+        CREATE INDEX IF NOT EXISTS idx_surge_d ON surge(date, ts);
+        CREATE TABLE IF NOT EXISTS inv (date TEXT, ts TEXT, kind TEXT, code TEXT, name TEXT, net INTEGER);
+        CREATE INDEX IF NOT EXISTS idx_inv_d ON inv(date, ts);
+        CREATE TABLE IF NOT EXISTS cards (date TEXT, kind TEXT, at TEXT, payload TEXT, PRIMARY KEY (date, kind, at));
+    """)
+    return c
+
+
+def _num(v) -> float:
+    try:
+        return float(str(v).replace(",", "").replace("+", "") or 0)
+    except ValueError:
+        return 0.0
+
+
+def code6(raw: str) -> str:
+    """키움 통합·NXT 코드 '005930_AL'·'229640_NX' → '005930'."""
+    return (raw or "").split("_")[0].lstrip("A")
+
+
+# ============================================================
+# 모집단
+# ============================================================
+def load_mcap(db: str = None, min_eok: float = MIN_MCAP) -> dict:
+    """{코드: 시총(억)} 최근 주 min_eok억↑ — ETF·스팩은 이 표에 없음."""
+    try:
+        c = sqlite3.connect(f"file:{db or MCAP_DB}?mode=ro", uri=True, timeout=10)
+        w = c.execute("SELECT MAX(week) FROM mcap").fetchone()[0]
+        out = {r[0]: float(r[1]) for r in c.execute("SELECT code, mcap_eok FROM mcap WHERE week=? AND mcap_eok>=?",
+                                                     (w, min_eok))} if w else {}
+        c.close()
+        return out
+    except sqlite3.Error:
+        return {}
+
+
+def eligible(code: str, name: str, flu: float, mcap: dict) -> bool:
+    return code in mcap and flu <= MAX_FLU and "스팩" not in (name or "")
+
+
+# ============================================================
+# 키움 수집 (같은 프로세스의 KiwoomAPI — 토큰 공유)
+# ============================================================
+def fetch_rise(kw, stex: str = "3", pages: int = 2) -> list:
+    """ka10027 전일대비 등락률 상위(관리종목 제외) → [{code,name,price,flu,qty,cntr,sel_req,buy_req}]."""
+    body = {"mrkt_tp": "000", "sort_tp": "1", "trde_qty_cnd": "0000", "stk_cnd": "1", "crd_cnd": "0",
+            "updown_incls": "1", "pric_cnd": "0", "trde_prica_cnd": "0", "stex_tp": stex}
+    out, nk = [], None
+    for _ in range(pages):
+        res, nk = kw._post("rkinfo", "ka10027", body, next_key=nk, with_next=True)
+        for r in (res or {}).get("pred_pre_flu_rt_upper") or []:
+            out.append({"code": code6(r.get("stk_cd")), "name": (r.get("stk_nm") or "").strip(),
+                        "price": abs(_num(r.get("cur_prc"))), "flu": _num(r.get("flu_rt")),
+                        "qty": int(_num(r.get("now_trde_qty"))), "cntr": _num(r.get("cntr_str")),
+                        "sel_req": int(_num(r.get("sel_req"))), "buy_req": int(_num(r.get("buy_req")))})
+        if not nk:
+            break
+        time.sleep(0.25)
+    return out
+
+
+def fetch_surge(kw, minutes: int = 10) -> list:
+    """ka10023 거래량 급증(최근 N분) → [{code,name,price,flu,sdnin_rt,now_qty,prev_qty}]."""
+    res = kw._post("rkinfo", "ka10023", {"mrkt_tp": "000", "sort_tp": "2", "tm_tp": "1", "trde_qty_tp": "5",
+                                         "tm": str(minutes), "stk_cnd": "1", "pric_tp": "0", "stex_tp": "3"})
+    return [{"code": code6(r.get("stk_cd")), "name": (r.get("stk_nm") or "").strip(), "price": abs(_num(r.get("cur_prc"))),
+             "flu": _num(r.get("flu_rt")), "sdnin_rt": _num(r.get("sdnin_rt")), "now_qty": int(_num(r.get("now_trde_qty"))),
+             "prev_qty": int(_num(r.get("prev_trde_qty")))} for r in (res or {}).get("trde_qty_sdnin") or []]
+
+
+def fetch_inv(kw, orgn: str) -> list:
+    """ka10065 장중 투자자별 순매수 상위(orgn 9000 외국인 · 9999 기관계) → [(code, name, 순매수 수량)]."""
+    res = kw._post("rkinfo", "ka10065", {"trde_tp": "1", "mrkt_tp": "000", "orgn_tp": orgn})
+    return [(code6(r.get("stk_cd")), (r.get("stk_nm") or "").strip(), int(_num(r.get("netslmt"))))
+            for r in (res or {}).get("opmr_invsr_trde_upper") or []]
+
+
+# ============================================================
+# 카드 계산 (순수 함수 — 시험 가능)
+# ============================================================
+def series(c, day: str, until: str = None) -> dict:
+    """{코드: [(ts, price, qty, flu)]} 그날 스냅샷 시간순."""
+    q = "SELECT code, ts, price, qty, flu FROM snap WHERE date=?" + (" AND ts<=?" if until else "") + " ORDER BY ts"
+    out = {}
+    for code, ts, p, qy, fl in c.execute(q, (day, until) if until else (day,)):
+        out.setdefault(code, []).append((ts, p, qy, fl))
+    return out
+
+
+def latest(c, day: str, until: str = None) -> dict:
+    """{코드: {name, price, flu, qty, cntr, sel_req, buy_req, ts}} — 그 시각까지 마지막 스냅샷."""
+    q = ("SELECT code, name, price, flu, qty, cntr, sel_req, buy_req, MAX(ts) FROM snap WHERE date=?"
+         + (" AND ts<=?" if until else "") + " GROUP BY code")
+    return {r[0]: {"name": r[1], "price": r[2], "flu": r[3], "qty": r[4], "cntr": r[5], "sel_req": r[6],
+                   "buy_req": r[7], "ts": r[8]} for r in c.execute(q, (day, until) if until else (day,))}
+
+
+def stair_metrics(pts: list) -> dict:
+    """pts [(ts, price, ...)] → 되밀림(고점 대비 최대 %) · 계단(세 토막 저점·고점이 높아진 횟수 0~4) · 지금 고점 근처."""
+    ps = [p for _, p, *_ in pts if p > 0]
+    if len(ps) < 6:
+        return {}
+    hi, mdd = 0.0, 0.0
+    for p in ps:
+        hi = max(hi, p)
+        mdd = max(mdd, (hi - p) / hi * 100)
+    n = len(ps) // 3
+    ch = [ps[:n], ps[n:2 * n], ps[2 * n:]]
+    lows, highs = [min(x) for x in ch], [max(x) for x in ch]
+    steps = sum([lows[0] < lows[1], lows[1] < lows[2], highs[0] < highs[1], highs[1] < highs[2]])
+    return {"mdd": round(mdd, 2), "steps": steps, "near": ps[-1] >= max(ps) * 0.98, "first": ps[0], "n": len(ps)}
+
+
+def card_stair(c, day: str, mcap: dict, until: str = "09:30") -> list:
+    last, out = latest(c, day, f"{day} {until}:59"), []
+    ser = series(c, day, f"{day} {until}:59")
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        m = stair_metrics(ser.get(code, []))
+        if not m or m["steps"] < 3 or m["mdd"] > 3.0 or not m["near"]:
+            continue
+        pre = any(ts[11:16] < "09:00" for ts, *_ in ser.get(code, []))
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "mdd": m["mdd"],
+                    "steps": m["steps"], "pre": pre,
+                    "score": m["steps"] * 2 - m["mdd"] + min(L["flu"], 20) * 0.2 + (1 if pre else 0)})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def _today_event_words(day: str) -> list:
+    try:
+        c = sqlite3.connect(f"file:{MW_DB}?mode=ro", uri=True, timeout=5)
+        rows = [r[0] or "" for r in c.execute("SELECT title || ' ' || COALESCE(sectors,'') FROM events WHERE date=?", (day,))]
+        c.close()
+        return rows
+    except sqlite3.Error:
+        return []
+
+
+def _news_codes(day: str, since: str = None) -> dict:
+    """{코드: (종류, 시각, 제목)} 오늘 뉴스(feature_news)·공시(kind_disclosure) — since(HH:MM) 뒤만."""
+    out = {}
+    try:
+        c = sqlite3.connect(f"file:{DISC_DB}?mode=ro", uri=True, timeout=5)
+        for code, tm, title in c.execute("SELECT code, time, title FROM disc WHERE date=? ORDER BY time", (day,)):
+            if code and (not since or (tm or "") >= since):
+                out[code] = ("📢 공시", tm, title)
+        c.close()
+    except sqlite3.Error:
+        pass
+    try:
+        c = sqlite3.connect(f"file:{NEWS_DB}?mode=ro", uri=True, timeout=5)
+        for code, ts, title in c.execute("SELECT code, pub_ts, title FROM news WHERE pub_ts LIKE ? ORDER BY pub_ts",
+                                         (day + "%",)):
+            tm = (ts or "")[11:16]
+            if code and code not in out and (not since or tm >= since):
+                out[code] = ("📰 뉴스", tm, title)
+        c.close()
+    except sqlite3.Error:
+        pass
+    return out
+
+
+def lina_theme_members(themes: list) -> dict:
+    """리나 테마 DB 테마 이름 → {코드: 테마}."""
+    out = {}
+    if not themes:
+        return out
+    try:
+        c = sqlite3.connect(f"file:{THEME_DB}?mode=ro", uri=True, timeout=5)
+        for th in themes:
+            for (sn,) in c.execute("SELECT stock_name FROM kr_theme_stocks WHERE theme_name=?", (th,)):
+                m = re.search(r"(\d{6})\s*$", sn or "")
+                if m:
+                    out.setdefault(m.group(1), th)
+        c.close()
+    except sqlite3.Error:
+        pass
+    return out
+
+
+def card_sector(c, day: str, mcap: dict, hot: dict, event_members: dict, until: str = "09:30",
+                words: list = None, news: dict = None) -> list:
+    """hot {코드: (키움 테마 이름, 순위)} · event_members {코드: 아침 방송 조명 테마}."""
+    last, out = latest(c, day, f"{day} {until}:59"), []
+    words = words if words is not None else _today_event_words(day)
+    news = news if news is not None else _news_codes(day)
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        th, rank = hot.get(code, (None, 99))
+        ev = event_members.get(code)
+        if not th and not ev:
+            continue
+        tags = []
+        if ev:
+            tags.append(f"🎙️ {ev}")
+        if any(L["name"] and L["name"] in w for w in words):
+            tags.append("📅 달력")
+        if code in news:
+            tags.append(news[code][0])
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "theme": th or ev,
+                    "rank": rank if th else None, "tags": tags,
+                    "score": L["flu"] + (3 if ev else 0) + 2 * len([t for t in tags if t[0] in "📅📰📢"]) + (10 - min(rank, 10)) * 0.3})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def _qty_at(pts: list, ts: str):
+    q = None
+    for t, _p, qy, _f in pts:
+        if t <= ts:
+            q = qy
+        else:
+            break
+    return q
+
+
+def _minus(day: str, hhmm: str, minutes: int) -> str:
+    t = datetime.datetime.strptime(f"{day} {hhmm}", "%Y-%m-%d %H:%M") - datetime.timedelta(minutes=minutes)
+    return t.strftime("%Y-%m-%d %H:%M")
+
+
+def card_turn(c, day: str, mcap: dict, until: str = "09:30") -> list:
+    end = f"{day} {until}:59"
+    last, ser, out = latest(c, day, end), series(c, day, end), []
+    t10 = _minus(day, until, 10) + ":59"
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        if len(pts) < 5:
+            continue
+        q_now, q_10, q_0 = pts[-1][2], _qty_at(pts, t10), pts[0][2]
+        if not q_10 or q_now <= q_10:
+            continue
+        mins = max((datetime.datetime.strptime(pts[-1][0][:16], "%Y-%m-%d %H:%M")
+                    - datetime.datetime.strptime(pts[0][0][:16], "%Y-%m-%d %H:%M")).seconds / 60, 10)
+        v10 = q_now - q_10
+        avg10 = (q_now - q_0) / mins * 10 if q_now > q_0 else 0
+        act = v10 / avg10 if avg10 else 0
+        if act < 1.2:                       # 최근 10분이 평균 10분보다 20%↑ 활발
+            continue
+        value = L["price"] * q_now / 1e8
+        turn = value / mcap[code] * 100
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "turn": round(turn, 1),
+                    "value": round(value), "act": round(act, 1), "score": turn * act})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_high(c, day: str, mcap: dict, at: str) -> list:
+    """at = '11:00'·'13:00'·'14:00' — 09:30에 +3%↑였던 종목이 최근 10분 고가를 새로 쓰고 거래량 1.5배."""
+    base = latest(c, day, f"{day} 09:30:59")
+    end = f"{day} {at}:59"
+    t10 = _minus(day, at, 10) + ":59"
+    ser, last, out = series(c, day, end), latest(c, day, end), []
+    for code, B in base.items():
+        L = last.get(code)
+        if not L or B["flu"] < 3 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        before = [x for x in pts if x[0] <= t10]
+        recent = [x for x in pts if x[0] > t10]
+        if len(before) < 5 or not recent:
+            continue
+        hb = max(x[1] for x in before)
+        if max(x[1] for x in recent) <= hb or L["price"] < hb:
+            continue
+        q930 = _qty_at(pts, f"{day} 09:30:59") or before[0][2]
+        q10 = before[-1][2]
+        mins = max((datetime.datetime.strptime(t10[:16], "%Y-%m-%d %H:%M")
+                    - datetime.datetime.strptime(f"{day} 09:30", "%Y-%m-%d %H:%M")).seconds / 60, 10)
+        avg10 = (q10 - q930) / mins * 10 if q10 > q930 else 0
+        v10 = L["qty"] - q10
+        vr = v10 / avg10 if avg10 else 0
+        if vr < 1.5:
+            continue
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "flu930": B["flu"],
+                    "vr": round(vr, 1), "hb": hb, "score": vr})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_inv(c, day: str, mcap: dict, ts: str) -> list:
+    """ts 회차 외인(9000)·기관(9999) 둘 다 순매수 & 직전 회차보다 늘었고 +2~+7%."""
+    rounds = [r[0] for r in c.execute("SELECT DISTINCT ts FROM inv WHERE date=? AND ts<=? ORDER BY ts", (day, ts))]
+    if not rounds:
+        return []
+    now, prev = rounds[-1], (rounds[-2] if len(rounds) > 1 else None)
+    get = lambda t, k: {r[0]: r[1] for r in c.execute("SELECT code, net FROM inv WHERE date=? AND ts=? AND kind=?", (day, t, k))}
+    f, o = get(now, "frgn"), get(now, "orgn")
+    fp, op = (get(prev, "frgn"), get(prev, "orgn")) if prev else ({}, {})
+    last, out = latest(c, day, ts + ":59"), []
+    for code in set(f) & set(o):
+        L = last.get(code)
+        if not L or f[code] <= 0 or o[code] <= 0 or not (2 <= L["flu"] <= 7) or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        df, do = f[code] - fp.get(code, 0), o[code] - op.get(code, 0)
+        if prev and (df <= 0 and do <= 0):
+            continue
+        amt = (max(df, 0) + max(do, 0)) * L["price"] / 1e8
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"],
+                    "frgn_eok": round(f[code] * L["price"] / 1e8, 1), "orgn_eok": round(o[code] * L["price"] / 1e8, 1),
+                    "inc_eok": round(amt, 1), "score": amt})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_news(c, day: str, mcap: dict, at: str, news: dict = None) -> list:
+    """공시 15분·뉴스 30분 안 + 지금 +2~+5% + 최근 10분 거래량 급증(ka10023 목록)."""
+    since_disc, since_news = _minus(day, at, 15)[11:], _minus(day, at, 30)[11:]
+    news = news if news is not None else _news_codes(day)
+    srow = c.execute("SELECT MAX(ts) FROM surge WHERE date=? AND ts<=?", (day, f"{day} {at}:59")).fetchone()[0]
+    surge = {r[0]: r[1] for r in c.execute("SELECT code, sdnin_rt FROM surge WHERE date=? AND ts=?", (day, srow))} if srow else {}
+    last, out = latest(c, day, f"{day} {at}:59"), []
+    for code, (kind, tm, title) in news.items():
+        if (kind == "📢 공시" and tm < since_disc) or (kind != "📢 공시" and tm < since_news):
+            continue
+        L = last.get(code)
+        if not L or not (2 <= L["flu"] <= 5) or code not in surge or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "kind": kind, "tm": tm,
+                    "title": (title or "")[:60], "surge": round(surge[code]), "score": surge[code]})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def enrich(c, day: str, at: str, rows: list) -> list:
+    """★ 대장 진입 기준(매도잔량 ÷ 매수잔량 2.5배↑, 3배 이상적) — 카드 줄마다 잔량비·체결강도(그 시각 스냅샷)."""
+    if not rows:
+        return rows
+    last = latest(c, day, f"{day} {at}:59")
+    for r in rows:
+        L = last.get(r.get("code")) or {}
+        b = L.get("buy_req") or 0
+        r["jr"] = round((L.get("sel_req") or 0) / b, 1) if b > 0 else None
+        r["cntr"] = L.get("cntr")
+    return rows
+
+
+def save_card(c, day: str, kind: str, at: str, rows: list, extra: dict = None) -> None:
+    rows = enrich(c, day, at, rows)
+    c.execute("INSERT OR REPLACE INTO cards VALUES (?,?,?,?)",
+              (day, kind, at, json.dumps({"rows": rows, **(extra or {})}, ensure_ascii=False)))
+    c.commit()
+
+
+def load_cards(day: str = None, db: str = None) -> dict:
+    """화면용: 그날(없으면 마지막 날) 카드별 최신 결과 + ④는 11·13·14시 따로 + 겹침 ⭐."""
+    try:
+        c = sqlite3.connect(f"file:{db or DB}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return {"date": None, "cards": {}}
+    try:
+        day = day or (c.execute("SELECT MAX(date) FROM cards").fetchone() or [None])[0]
+        if not day:
+            return {"date": None, "cards": {}}
+        cards = {}
+        for kind, at, payload in c.execute("SELECT kind, at, payload FROM cards WHERE date=? ORDER BY at", (day,)):
+            d = json.loads(payload)
+            if kind == "high":
+                cards.setdefault("high", {"slots": {}})["slots"][at] = d.get("rows", [])
+            else:
+                cards[kind] = {"at": at, **d}
+        hits = {}
+        for kind, d in cards.items():
+            rows = [r for s in d["slots"].values() for r in s] if kind == "high" else d.get("rows", [])
+            for r in rows:
+                hits.setdefault(r["code"], set()).add(kind)
+        star = {k: sorted(v, key=list(KINDS).index) for k, v in hits.items() if len(v) > 1}
+        last = c.execute("SELECT MAX(ts) FROM snap WHERE date=?", (day,)).fetchone()[0]
+        return {"date": day, "cards": cards, "star": {k: [KINDS[x][0] for x in v] for k, v in star.items()},
+                "names": KINDS, "last_snap": last}
+    except sqlite3.Error as e:
+        return {"date": day, "cards": {}, "err": str(e)}
+    finally:
+        c.close()
+
+
+# ============================================================
+# 스레드 (섹터 수집기 안에서)
+# ============================================================
+class Runner:
+    def __init__(self, kw, is_holiday=lambda: False, db: str = None):
+        self.kw, self.is_holiday, self.db = kw, is_holiday, db
+        self.done = set()          # (date, 할 일) 한 번만
+        self.mcap, self.mcap_day = {}, ""
+        self.last_snap = 0.0
+        self.last_inv = ""
+        self.hot_cache = {}
+
+    def _mcap(self, day):
+        if self.mcap_day != day or not self.mcap:
+            self.mcap, self.mcap_day = load_mcap(), day
+        return self.mcap
+
+    def snap(self, c, day, now, stex):
+        rows = fetch_rise(self.kw, stex=stex, pages=2)
+        ts = now.strftime("%Y-%m-%d %H:%M:%S")
+        c.executemany("INSERT INTO snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                      [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["qty"], r["cntr"], r["sel_req"], r["buy_req"], stex)
+                       for r in rows if r["code"]])
+        if stex == "3":
+            time.sleep(0.25)
+            sg = fetch_surge(self.kw)
+            c.executemany("INSERT INTO surge VALUES (?,?,?,?,?,?,?,?,?)",
+                          [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["sdnin_rt"], r["now_qty"], r["prev_qty"])
+                           for r in sg if r["code"]])
+        c.commit()
+        return len(rows)
+
+    def hot_themes(self) -> dict:
+        """키움 상위 테마 10개 → {코드: (테마, 순위)}."""
+        hot = {}
+        for i, t in enumerate(self.kw.get_theme_top(10) or [], 1):
+            cd = t.get("thema_grp_cd", t.get("thma_grp_cd", ""))
+            nm = t.get("thema_nm", t.get("thema_grp_nm", ""))
+            for code, _n in self.kw.get_theme_stocks(cd) or []:
+                hot.setdefault(code, (nm, i))
+            time.sleep(0.25)
+        return hot
+
+    def step(self, now: datetime.datetime = None) -> str:
+        now = now or datetime.datetime.now()
+        day, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+        if now.weekday() >= 5 or self.is_holiday():
+            return "쉬는 날"
+        if not ("08:00" <= hm <= "15:20") or ("08:50" < hm < "09:00"):
+            return "시간 밖"
+        c = conn(self.db)
+        try:
+            mcap = self._mcap(day)
+            if time.time() - self.last_snap >= 55:
+                self.last_snap = time.time()
+                self.snap(c, day, now, "2" if hm < "09:00" else "3")
+            if hm < "09:00":
+                return "프리장 기록"
+            # ⑤ 10분마다(09:20~14:20)
+            slot = hm[:4] + "0"
+            if "09:20" <= hm <= "14:20" and slot != self.last_inv:
+                self.last_inv = slot
+                ts = f"{day} {hm}"
+                for kind, orgn in (("frgn", "9000"), ("orgn", "9999")):
+                    c.executemany("INSERT INTO inv VALUES (?,?,?,?,?,?)",
+                                  [(day, ts, kind, cd, nm, net) for cd, nm, net in fetch_inv(self.kw, orgn) if cd])
+                    time.sleep(0.25)
+                c.commit()
+                save_card(c, day, "inv", hm, card_inv(c, day, mcap, ts))
+            # ①②③ 09:05~09:30 5분마다(진행 중) → 09:30 확정
+            if "09:05" <= hm and (day, "fix930") not in self.done:
+                at = hm if hm < "09:30" else "09:30"        # 09:30을 놓쳤어도(재시작) 09:30까지 자료로 확정
+                if (at == "09:30" or hm[-1] in "05") and (day, "sec", at) not in self.done:
+                    self.done.add((day, "sec", at))
+                    final = at == "09:30"
+                    self.hot_cache = self.hot_themes() or self.hot_cache
+                    ev_themes, _why = _event_theme(day)
+                    evm = lina_theme_members(ev_themes)
+                    save_card(c, day, "stair", at, card_stair(c, day, mcap, at), {"final": final})
+                    save_card(c, day, "sector", at, card_sector(c, day, mcap, self.hot_cache, evm, at),
+                              {"final": final, "event_themes": ev_themes})
+                    save_card(c, day, "turn", at, card_turn(c, day, mcap, at), {"final": final})
+                    if final:
+                        self.done.add((day, "fix930"))
+            # ④ 11·13·14시
+            for at in ("11:00", "13:00", "14:00"):
+                if hm >= at and (day, "high", at) not in self.done and hm <= _minus(day, at, -20)[11:]:
+                    self.done.add((day, "high", at))
+                    save_card(c, day, "high", at, card_high(c, day, mcap, at))
+            # ⑥ 5분마다 09:00~15:00
+            if hm <= "15:00" and hm[-1] in "05" and (day, "news", hm) not in self.done:
+                self.done.add((day, "news", hm))
+                save_card(c, day, "news", hm, card_news(c, day, mcap, hm))
+            return "장중"
+        finally:
+            c.close()
+
+
+def _event_theme(day: str):
+    try:
+        import sys
+        sys.path.insert(0, os.path.join(_BASE, "core"))
+        import event_sector
+        return event_sector.load_theme(day)
+    except Exception:
+        return [], None
+
+
+def start_thread(kw, is_holiday=lambda: False) -> threading.Thread:
+    """섹터 수집기가 부름 — 20초마다 step(). 예외는 찍고 계속(수집기 본업에 영향 X)."""
+    r = Runner(kw, is_holiday)
+
+    def loop():
+        print("⚡ [당일 부각] 스레드 시작 (08:00~15:20, 키움 토큰 공유)")
+        err_at = 0
+        while True:
+            try:
+                r.step()
+            except Exception as e:
+                if time.time() - err_at > 300:
+                    print(f"⚠️ [당일 부각] {e}")
+                    err_at = time.time()
+            time.sleep(20)
+
+    th = threading.Thread(target=loop, name="hot_pick", daemon=True)
+    th.start()
+    return th
+
+
+if __name__ == "__main__":
+    import sys
+    print(json.dumps(load_cards(sys.argv[1] if len(sys.argv) > 1 else None), ensure_ascii=False, indent=1)[:3000])

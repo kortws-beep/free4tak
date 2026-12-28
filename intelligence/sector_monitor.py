@@ -436,6 +436,16 @@ def main():
     last_flow_time  = 0
     _holiday_checked = ""
     _is_holiday       = False
+    _hol = {"v": False, "day": ""}   # ★ 12-29 당일 부각 스레드가 보는 휴장 여부(그날 판단 끝난 것만)
+
+    # ★ 12-29 대장 ⚡ 당일 부각 카드(키움 단타용·봇 X) — 새 프로그램이면 키움 토큰이 새로 발급돼 리나 토큰이 무효될 수 있어
+    #   이 프로세스 안 스레드로(토큰 공유). 스레드 예외는 거기서 찍고 끝 — 섹터 수집은 그대로.
+    try:
+        import hot_pick
+        hot_pick.start_thread(KiwoomAPI(),
+                              is_holiday=lambda: _hol["v"] if _hol["day"] == datetime.date.today().isoformat() else False)
+    except Exception as _e:
+        print(f"⚠️ [당일 부각] 스레드 못 띄움: {_e}")
 
     print(f"📡 수집 시작 (테마:{TOP_THEMES}개, 종목:{TOP_STOCKS}개/테마)")
     print(f"⏰ 장 시간: {MARKET_START} ~ {MARKET_END}")
@@ -475,6 +485,7 @@ def main():
                 else:
                     _is_holiday      = not _open
                     _holiday_checked = today
+                    _hol.update(v=_is_holiday, day=today)
             if _is_holiday:
                 print(f"🎌 [{now_hhmm}] 휴장일 — 대기 중...")
                 time.sleep(300)

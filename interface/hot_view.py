@@ -1,0 +1,61 @@
+"""
+hot_view.py — ⚡ 당일 부각 카드 화면 조각 (2026-12-29, 대장 ①~④ + 아라 ⑤⑥)
+================================================================
+picks_view.py(대장 🎯 후보 맨 위)·guest_view.py(손님 화면)가 같이 씀. 데이터는 /api/hot_picks
+(intelligence/hot_pick.load_cards — 섹터 수집기 안 스레드가 1분마다 키움 순위로 계산해 hot_pick.db에 남김).
+card(guest) → 카드 HTML · JS → 그리는 스크립트(1분마다 새로). 손님 화면은 '대장·보유·리나·봇 이름' 안 씀.
+"""
+
+
+def card(guest: bool = False) -> str:
+    why = ("장이 열린 뒤 오늘 유난히 힘이 붙는 종목을 6가지 기준으로 3개씩 골라요 — 며칠 들고 가는 후보가 아니라 <b>그날 단타용</b>"
+           if guest else
+           "스윙 후보(아래 카드들)와 성향이 다른 <b>당일 단타용 — 대장 키움 실전용, 봇 연결 X</b> · 시총 1,000억↑·관리·스팩·+25%↑ 뺌 · "
+           "카드마다 TOP3 · ⭐ = 여러 카드에 겹침(②+③ = 재료+돈) · 잔량 = 매도잔량÷매수잔량(대장 기준 2.5배↑)")
+    how = ("" if not guest else
+           '<details class="how"><summary>이게 뭔가요? (눌러서 펼치기)</summary><div>'
+           "① <b>계단식</b>: 아침(08시 프리장)부터 9시 반까지 크게 되밀리지 않고 계단처럼 꾸준히 오른 회사<br>"
+           "② <b>오늘의 분야</b>: 오늘 많이 오르는 분야(테마)·아침 방송 주제·일정·뉴스와 같이 움직이는 회사<br>"
+           "③ <b>거래 폭발</b>: 회사 크기에 비해 거래가 아주 많고, 방금 10분 동안 거래가 더 붙은 회사<br>"
+           "④ <b>고가 돌파</b>: 아침에 오른 회사가 11시·13시·14시에 거래가 붙으며 그날 최고가를 다시 넘은 회사<br>"
+           "⑤ <b>외국인·기관</b>: 장중에 외국인과 기관이 둘 다 사고, 직전보다 더 사는 회사<br>"
+           "⑥ <b>뉴스·공시 초입</b>: 방금 공시·뉴스가 나왔는데 아직 조금(+2~5%)만 오르고 거래가 붙는 회사<br>"
+           "⭐ = 여러 기준에 같이 걸린 회사 · <b>잔량</b> = 팔려고 걸어 둔 물량 ÷ 사려고 걸어 둔 물량<br>"
+           "급하게 오른 종목은 그만큼 급하게 빠지기도 해요. 매매 신호가 아니라 '오늘 어디에 힘이 붙나' 보는 지도예요.</div></details>")
+    return (f'<div class="card" style="grid-column:1/-1"><h2>⚡ 당일 부각 (장중 · 1분마다)</h2><div class="why">{why}</div>{how}'
+            '<div id="hp" class="hpgrid">불러오는 중…</div><div class="small" id="hpat" style="margin-top:6px"></div></div>')
+
+
+CSS = """
+ .hpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+ .hpbox{border:1px solid var(--bd);border-radius:10px;padding:8px}.hpbox h3{font-size:13px;margin:0 0 2px}
+ .hpbox .d{font-size:11px;color:var(--sub);margin-bottom:4px}.star{color:var(--y);font-weight:700}
+"""
+
+JS = r"""
+function hpDraw(){fetch('api/hot_picks?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(H=>{
+ const E=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+ const P=v=>v==null?'-':`<span class="${v>0?'p':(v<0?'m':'')}">${v>0?'+':''}${(+v).toFixed(1)}%</span>`;
+ const el=document.getElementById('hp'),C=H.cards||{},S=H.star||{};
+ const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+ if(!H.date){el.innerHTML='<div class="small">아직 기록 없음 — 거래일 08:00(프리장)부터 쌓이고 09:05부터 카드가 생겨요</div>';return;}
+ const tail=r=>(S[r.code]?` <span class="star" title="여러 카드에 겹침">⭐${S[r.code].join('')}</span>`:'')+
+   (r.jr!=null?` <span class="small${r.jr>=2.5?' warn':''}">잔량 ${r.jr}배</span>`:'')+(r.cntr?` <span class="small">체결 ${Math.round(r.cntr)}</span>`:'');
+ const row=(r,i,extra)=>`<div class="row"><span>${i+1}. <b>${E(r.name)}</b> ${P(r.flu)}${tail(r)}</span><span class="small">${extra}</span></div>`;
+ const box=(k,title,desc,body,at)=>`<div class="hpbox"><h3>${title}${at?` <span class="small">${E(at)}</span>`:''}</h3><div class="d">${desc}</div>${body||'<div class="small">아직 없음</div>'}</div>`;
+ const rows=(k,f)=>{const d=C[k];return d&&(d.rows||[]).length?d.rows.map((r,i)=>row(r,i,f(r))).join(''):''};
+ const fin=k=>C[k]?(C[k].final?`${C[k].at} 확정`:`${C[k].at} 진행 중`):'';
+ let h='';
+ h+=box('stair','① 계단식 상승','프리장~09:30 꾸준히 +5%↑ · 되밀림 3% 안',rows('stair',r=>`되밀림 ${r.mdd}% · 계단 ${r.steps}/4${r.pre?' · 프리장부터':''}`),fin('stair'));
+ h+=box('sector','② 오늘의 섹터 연동','09:30까지 상위 테마·아침 방송·달력·뉴스와 +5%↑',rows('sector',r=>`${E(r.theme||'')}${r.rank?` (${r.rank}위)`:''}${(r.tags||[]).length?' · '+r.tags.map(E).join(' '):''}`),fin('sector'));
+ h+=box('turn','③ 시총 대비 거래 폭발','회전율 큰 순 · 최근 10분 거래가 평균보다 활발 · +5%↑',rows('turn',r=>`회전율 ${r.turn}% · 대금 ${(+r.value).toLocaleString()}억 · 10분 ${r.act}배`),fin('turn'));
+ const hs=(C.high||{}).slots||{};let hb='';
+ for(const at of ['11:00','13:00','14:00']){const L=hs[at];hb+=`<div class="small" style="margin-top:4px"><b>${at}</b>${L==null?' 대기':(L.length?'':' 없음')}</div>`+(L||[]).map((r,i)=>row(r,i,`09:30 ${P(r.flu930)} · 거래 ${r.vr}배`)).join('');}
+ h+=box('high','④ 고가 돌파','09:30 +3%↑ 종목이 거래 1.5배↑ 붙으며 당일 고가 새로',hb,'');
+ h+=box('inv','⑤ 장중 외인·기관 동반','10분마다 · 둘 다 순매수 & 직전보다 늘어남 · +2~+7%',rows('inv',r=>`외인 ${r.frgn_eok}억 · 기관 ${r.orgn_eok}억 · 방금 +${r.inc_eok}억`),C.inv?C.inv.at:'');
+ h+=box('news','⑥ 뉴스·공시 초입','공시 15분·뉴스 30분 안 · 아직 +2~+5% · 10분 거래 급증',rows('news',r=>`${E(r.kind)} ${E(r.tm)} ${E(r.title)}`),C.news?C.news.at:'');
+ el.innerHTML=h;
+ document.getElementById('hpat').innerHTML=`${E(H.date)}${H.date!==today?' <span class="warn">⚠️ 오늘 것 아님(마지막 기록)</span>':''} · 마지막 시세 ${E((H.last_snap||'').slice(11,16))} · 키움 순위 기준 · 매매 신호 아님`;
+}).catch(()=>{document.getElementById('hp').innerHTML='<div class="small">불러오기 실패</div>';});}
+hpDraw();setInterval(()=>{const h=+new Date(Date.now()+9*3600e3).toISOString().slice(11,13);if(h>=8&&h<16)hpDraw();},60000);
+"""

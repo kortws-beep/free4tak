@@ -1,0 +1,148 @@
+"""★ 12-29 ⚡ 당일 부각 카드(대장 ①~④ + 아라 ⑤⑥) — 임시 DB(진짜 DB 안 씀)·가짜 시세."""
+import datetime
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(_ROOT, "intelligence"))
+import hot_pick as H  # noqa: E402
+
+DAY = "2026-12-29"
+MCAP = {"000001": 5000.0, "000002": 2000.0, "000003": 3000.0, "000004": 1500.0, "000005": 800000.0}
+
+
+def _db():
+    d = tempfile.mkdtemp()
+    return H.conn(os.path.join(d, "hp.db")), os.path.join(d, "hp.db")
+
+
+def _put(c, code, name, pts, stex="3"):
+    """pts [(HH:MM, price, qty, flu)]"""
+    c.executemany("INSERT INTO snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                  [(DAY, f"{DAY} {t}:05", code, name, p, f, q, 100.0, 0, 0, stex) for t, p, q, f in pts])
+    c.commit()
+
+
+def _mins(start, n, step=1):
+    t = datetime.datetime.strptime(f"{DAY} {start}", "%Y-%m-%d %H:%M")
+    return [(t + datetime.timedelta(minutes=i * step)).strftime("%H:%M") for i in range(n)]
+
+
+class Eligible(unittest.TestCase):
+    def test_filters(self):
+        self.assertTrue(H.eligible("000001", "가", 10, MCAP))
+        self.assertFalse(H.eligible("999999", "시총작음", 10, MCAP))      # 시총 1,000억 밖(ETF·스팩 포함)
+        self.assertFalse(H.eligible("000001", "가", 26, MCAP))            # 상한가 근처
+        self.assertFalse(H.eligible("000001", "하나스팩", 10, MCAP))
+        self.assertEqual(H.code6("229640_NX"), "229640")
+
+
+class Stair(unittest.TestCase):
+    def test_stair_vs_spike(self):
+        c, _ = _db()
+        # 계단: 프리장 08:00~08:50(NXT) + 09:00~09:30, 꾸준히 오름
+        pre = [(t, 1000 + i * 5, 1000 * (i + 1), 0.5 * i) for i, t in enumerate(_mins("08:00", 11, 5))]
+        reg = [(t, 1060 + i * 3, 20000 + 3000 * i, 6 + 0.3 * i) for i, t in enumerate(_mins("09:00", 31))]
+        _put(c, "000001", "계단주", pre, "2")
+        _put(c, "000001", "계단주", reg)
+        # 튄 뒤 되밀림 큰 종목
+        sp = [(t, 1000 + (300 if i == 5 else i * 3), 1000 * (i + 1), 8.0) for i, t in enumerate(_mins("09:00", 31))]
+        _put(c, "000002", "튄주", sp)
+        out = H.card_stair(c, DAY, MCAP, "09:30")
+        self.assertEqual([r["name"] for r in out], ["계단주"])
+        self.assertTrue(out[0]["pre"])
+
+
+class Turn(unittest.TestCase):
+    def test_turn_active(self):
+        c, _ = _db()
+        # 최근 10분 거래량 몰림(앞 20분 천천히, 뒤 10분 많이)
+        q = [10000 + 500 * i if i < 20 else 20000 + 5000 * (i - 20) for i in range(31)]
+        _put(c, "000003", "돈몰림", [(t, 5000, q[i], 7.0) for i, t in enumerate(_mins("09:00", 31))])
+        # 처음에 몰리고 식은 종목
+        q2 = [50000 * (i + 1) if i < 10 else 500000 + 100 * i for i in range(31)]
+        _put(c, "000004", "식음", [(t, 5000, q2[i], 7.0) for i, t in enumerate(_mins("09:00", 31))])
+        out = H.card_turn(c, DAY, MCAP, "09:30")
+        self.assertEqual([r["name"] for r in out], ["돈몰림"])
+        self.assertGreater(out[0]["act"], 1.0)
+
+
+class High(unittest.TestCase):
+    def test_break_with_volume(self):
+        c, _ = _db()
+        ts = _mins("09:00", 121)                 # 09:00~11:00
+        pts = []
+        for i, t in enumerate(ts):
+            if t <= "10:50":
+                p, q = 1050 + (i % 5), 10000 + 100 * i          # 고가 1054 근처 횡보, 거래 잔잔
+            else:
+                p, q = 1060 + (i - 110), 21000 + 3000 * (i - 110)  # 마지막 10분 돌파 + 거래 급증
+            pts.append((t, p, q, 5.0 if t <= "09:30" else 6.0))
+        _put(c, "000001", "돌파주", pts)
+        out = H.card_high(c, DAY, MCAP, "11:00")
+        self.assertEqual(out[0]["name"], "돌파주")
+        self.assertGreaterEqual(out[0]["vr"], 1.5)
+
+
+class Inv(unittest.TestCase):
+    def test_both_buy_and_increase(self):
+        c, _ = _db()
+        _put(c, "000001", "동반", [("09:30", 10000, 1, 4.0)])
+        _put(c, "000002", "외인만", [("09:30", 10000, 1, 4.0)])
+        _put(c, "000005", "너무오름", [("09:30", 10000, 1, 9.0)])
+        rows = [(DAY, f"{DAY} 09:20", "frgn", "000001", "동반", 1000), (DAY, f"{DAY} 09:20", "orgn", "000001", "동반", 1000),
+                (DAY, f"{DAY} 09:30", "frgn", "000001", "동반", 3000), (DAY, f"{DAY} 09:30", "orgn", "000001", "동반", 2000),
+                (DAY, f"{DAY} 09:30", "frgn", "000002", "외인만", 9000),
+                (DAY, f"{DAY} 09:30", "frgn", "000005", "너무오름", 9000), (DAY, f"{DAY} 09:30", "orgn", "000005", "너무오름", 9000)]
+        c.executemany("INSERT INTO inv VALUES (?,?,?,?,?,?)", rows)
+        c.commit()
+        out = H.card_inv(c, DAY, MCAP, f"{DAY} 09:30")
+        self.assertEqual([r["name"] for r in out], ["동반"])
+        self.assertAlmostEqual(out[0]["inc_eok"], 0.3)          # (2000+1000)주 × 1만원
+
+
+class News(unittest.TestCase):
+    def test_early_ignition(self):
+        c, _ = _db()
+        _put(c, "000001", "초입", [("10:00", 1000, 1, 3.0)])
+        _put(c, "000002", "이미급등", [("10:00", 1000, 1, 12.0)])
+        _put(c, "000003", "옛공시", [("10:00", 1000, 1, 3.0)])
+        c.executemany("INSERT INTO surge VALUES (?,?,?,?,?,?,?,?,?)",
+                      [(DAY, f"{DAY} 10:00:05", cd, "x", 1000, 3.0, 150.0, 1, 1) for cd in ("000001", "000002", "000003")])
+        c.commit()
+        news = {"000001": ("📢 공시", "09:55", "단일판매 공급계약"), "000002": ("📰 뉴스", "09:50", "급등"),
+                "000003": ("📢 공시", "09:00", "오래된 공시")}
+        out = H.card_news(c, DAY, MCAP, "10:00", news=news)
+        self.assertEqual([r["name"] for r in out], ["초입"])
+
+
+class LoadCards(unittest.TestCase):
+    def test_star_overlap(self):
+        c, path = _db()
+        H.save_card(c, DAY, "sector", "09:30", [{"code": "000001", "name": "가"}], {"final": True})
+        H.save_card(c, DAY, "turn", "09:30", [{"code": "000001", "name": "가"}, {"code": "000002", "name": "나"}])
+        H.save_card(c, DAY, "high", "11:00", [{"code": "000002", "name": "나"}])
+        H.save_card(c, DAY, "high", "13:00", [])
+        d = H.load_cards(DAY, db=path)
+        self.assertEqual(d["star"]["000001"], ["②", "③"])
+        self.assertEqual(d["star"]["000002"], ["③", "④"])
+        self.assertEqual(sorted(d["cards"]["high"]["slots"]), ["11:00", "13:00"])
+        self.assertEqual(json.loads(json.dumps(d))["date"], DAY)
+
+
+class StepSchedule(unittest.TestCase):
+    def test_off_hours_and_holiday(self):
+        _, path = _db()
+        r = H.Runner(kw=None, is_holiday=lambda: True, db=path)
+        self.assertEqual(r.step(datetime.datetime(2026, 12, 29, 9, 30)), "쉬는 날")
+        r = H.Runner(kw=None, db=path)
+        self.assertEqual(r.step(datetime.datetime(2026, 12, 29, 7, 59)), "시간 밖")
+        self.assertEqual(r.step(datetime.datetime(2026, 12, 29, 8, 55)), "시간 밖")   # NXT 프리장 끝 ~ 본장 전
+        self.assertEqual(r.step(datetime.datetime(2026, 12, 26, 9, 30)), "쉬는 날")   # 토요일
+
+
+if __name__ == "__main__":
+    unittest.main()

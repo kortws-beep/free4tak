@@ -8,9 +8,11 @@ dashboard.py의 /picks(화면)·/api/picks(데이터). 데이터는 리나가 �
 try:
     import anchor_card as _ac
     import fold_js as _fj
+    import hot_view as _hv
 except ImportError:
     from interface import anchor_card as _ac
     from interface import fold_js as _fj
+    from interface import hot_view as _hv
 
 HTML = """<!DOCTYPE html>
 <html lang="ko"><head>
@@ -105,4 +107,5 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
   `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 카드 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;fold('mk');
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기 실패</div>';});
 </script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=False)).replace("/*ANCHOR_JS*/", _ac.js(guest=False)) \
-    .replace("/*FOLD_CSS*/", _fj.CSS).replace("/*FOLD_JS*/", _fj.JS)
+    .replace("/*FOLD_CSS*/", _fj.CSS + _hv.CSS).replace("/*FOLD_JS*/", _fj.JS + _hv.JS) \
+    .replace('<div class="grid">', '<div class="grid">' + _hv.card(guest=False), 1)   # ★ 12-29 ⚡ 당일 부각 맨 위

@@ -920,6 +920,19 @@ def api_picks():
     return r
 
 
+@app.route("/api/hot_picks")
+def api_hot_picks():
+    """★ 12-29 ⚡ 당일 부각(대장 키움 단타용) — 섹터 수집기 스레드가 hot_pick.db에 남긴 카드. 오늘 것 없으면 마지막 날."""
+    import hot_pick
+    today = datetime.date.today().isoformat()
+    d = hot_pick.load_cards(today)
+    if not d.get("cards"):
+        d = hot_pick.load_cards()
+    r = jsonify(d)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 _ANCHOR_LIVE = {"t": 0.0, "data": None}
 
 

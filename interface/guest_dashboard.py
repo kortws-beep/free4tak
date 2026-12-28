@@ -117,6 +117,16 @@ def api_picks():
     return _no_store(jsonify(strip_private(morning_picks.load())))
 
 
+@app.route("/api/hot_picks")
+def api_hot_picks():
+    """★ 12-29 ⚡ 당일 부각 — 시장 순위로 고른 후보뿐(보유·등록 없음)."""
+    import hot_pick
+    d = hot_pick.load_cards(datetime.date.today().isoformat())
+    if not d.get("cards"):
+        d = hot_pick.load_cards()
+    return _no_store(jsonify(d))
+
+
 # 시세 붙는 세 가지는 대시보드(5000번)의 같은 함수를 그대로 빌려 씀(캐시도 같이 — 한투 시세 조회가 두 배로 안 늘게).
 #   대시보드가 start(handlers=...)로 넘겨 줌(대시보드는 __main__으로 돌아서 import하면 두 벌이 생김).
 _H = {}
