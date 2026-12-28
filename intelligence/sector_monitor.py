@@ -443,7 +443,7 @@ def main():
     try:
         import hot_pick
         hot_pick.start_thread(KiwoomAPI(),
-                              is_holiday=lambda: _hol["v"] if _hol["day"] == datetime.date.today().isoformat() else False)
+                              is_holiday=lambda: _hol["v"] if _hol["day"] == datetime.date.today().isoformat() else True)   # ★ 아라 #42: 판단 전 = 쉼(안전 쪽)
     except Exception as _e:
         print(f"⚠️ [당일 부각] 스레드 못 띄움: {_e}")
 

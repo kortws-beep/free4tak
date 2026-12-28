@@ -31,6 +31,7 @@ class T(unittest.TestCase):
         calls = []
         tokens = iter(["T", "T2"])
         a.get_token = lambda: next(tokens, "T2")
+        a.renew_after_error = lambda bad: "T2"            # ★ 12-29 새로 받기는 Renew1229에서 따로 시험(여기선 테마 1회 재시도만)
 
         class R:
             def __init__(self, js): self.js = js
@@ -45,6 +46,35 @@ class T(unittest.TestCase):
             K.requests.post = old
         self.assertEqual(len(calls), 2); self.assertEqual(r[0]["thema_nm"], "로봇")
         self.assertFalse(K._token_err({"return_code": 0, "return_msg": "정상"}))
+
+
+@unittest.skipIf(K is None, "kiwoom_api 못 불러옴")
+class Renew1229(unittest.TestCase):
+    """★ 12-29 아라 #42 🔴: 다른 인스턴스가 이미 새로 받았으면 또 발급하지 않음(키움은 새로 받으면 앞 토큰 무효)."""
+    def _obj(self, tok):
+        a = K.KiwoomAPI.__new__(K.KiwoomAPI)
+        a.appkey, a.secretkey, a.token, a.token_at, a.enabled = "AK9", "SK", tok, K.time.time(), True
+        return a
+
+    def test_other_instance_already_renewed(self):
+        issued = []
+        old = K.requests.post
+
+        class R:
+            def json(self):
+                issued.append(1)
+                return {"token": f"T{len(issued) + 1}"}
+        K.requests.post = lambda *a, **k: R()
+        try:
+            K._SHARED_TOKEN["AK9"] = ("T1", K.time.time())
+            a, b = self._obj("T1"), self._obj("T1")        # 섹터 수집 메인·당일 부각 스레드 — 둘 다 T1으로 8005
+            ta = a.renew_after_error("T1")                  # 먼저 온 쪽만 새로 받음
+            tb = b.renew_after_error("T1")                  # 나중 쪽은 공유본(T2)을 그대로 씀
+            self.assertEqual((ta, tb, len(issued)), ("T2", "T2", 1))
+            self.assertEqual(K._SHARED_TOKEN["AK9"][0], "T2")
+        finally:
+            K.requests.post = old
+            K._SHARED_TOKEN.pop("AK9", None)
 
 
 if __name__ == "__main__":

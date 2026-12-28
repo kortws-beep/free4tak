@@ -105,13 +105,25 @@ def eligible(code: str, name: str, flu: float, mcap: dict) -> bool:
 # ============================================================
 # 키움 수집 (같은 프로세스의 KiwoomAPI — 토큰 공유)
 # ============================================================
-def fetch_rise(kw, stex: str = "3", pages: int = 2) -> list:
+def _call(kw, api: str, body: dict, next_key=None, with_next=False):
+    """★ 12-29 아라 #42: '허용된 요청 개수 초과'(1700)면 1초 쉬고 한 번 더 — 피크 분에 한 회차 조용히 빠지지 않게."""
+    for i in range(2):
+        out = kw._post("rkinfo", api, body, next_key=next_key, with_next=with_next)
+        res = out[0] if with_next else out
+        msg = str((res or {}).get("return_msg", ""))
+        if (res or {}).get("return_code") in (0, None) or ("1700" not in msg and "허용" not in msg) or i:
+            return out
+        time.sleep(1.0)
+    return out
+
+
+def fetch_rise(kw, stex: str = "3", pages: int = 3) -> list:
     """ka10027 전일대비 등락률 상위(관리종목 제외) → [{code,name,price,flu,qty,cntr,sel_req,buy_req}]."""
     body = {"mrkt_tp": "000", "sort_tp": "1", "trde_qty_cnd": "0000", "stk_cnd": "1", "crd_cnd": "0",
             "updown_incls": "1", "pric_cnd": "0", "trde_prica_cnd": "0", "stex_tp": stex}
     out, nk = [], None
     for _ in range(pages):
-        res, nk = kw._post("rkinfo", "ka10027", body, next_key=nk, with_next=True)
+        res, nk = _call(kw, "ka10027", body, next_key=nk, with_next=True)
         for r in (res or {}).get("pred_pre_flu_rt_upper") or []:
             out.append({"code": code6(r.get("stk_cd")), "name": (r.get("stk_nm") or "").strip(),
                         "price": abs(_num(r.get("cur_prc"))), "flu": _num(r.get("flu_rt")),
@@ -125,7 +137,7 @@ def fetch_rise(kw, stex: str = "3", pages: int = 2) -> list:
 
 def fetch_surge(kw, minutes: int = 10) -> list:
     """ka10023 거래량 급증(최근 N분) → [{code,name,price,flu,sdnin_rt,now_qty,prev_qty}]."""
-    res = kw._post("rkinfo", "ka10023", {"mrkt_tp": "000", "sort_tp": "2", "tm_tp": "1", "trde_qty_tp": "5",
+    res = _call(kw, "ka10023", {"mrkt_tp": "000", "sort_tp": "2", "tm_tp": "1", "trde_qty_tp": "5",
                                          "tm": str(minutes), "stk_cnd": "1", "pric_tp": "0", "stex_tp": "3"})
     return [{"code": code6(r.get("stk_cd")), "name": (r.get("stk_nm") or "").strip(), "price": abs(_num(r.get("cur_prc"))),
              "flu": _num(r.get("flu_rt")), "sdnin_rt": _num(r.get("sdnin_rt")), "now_qty": int(_num(r.get("now_trde_qty"))),
@@ -134,7 +146,7 @@ def fetch_surge(kw, minutes: int = 10) -> list:
 
 def fetch_inv(kw, orgn: str) -> list:
     """ka10065 장중 투자자별 순매수 상위(orgn 9000 외국인 · 9999 기관계) → [(code, name, 순매수 수량)]."""
-    res = kw._post("rkinfo", "ka10065", {"trde_tp": "1", "mrkt_tp": "000", "orgn_tp": orgn})
+    res = _call(kw, "ka10065", {"trde_tp": "1", "mrkt_tp": "000", "orgn_tp": orgn})
     return [(code6(r.get("stk_cd")), (r.get("stk_nm") or "").strip(), int(_num(r.get("netslmt"))))
             for r in (res or {}).get("opmr_invsr_trde_upper") or []]
 
@@ -452,10 +464,12 @@ class Runner:
     def _mcap(self, day):
         if self.mcap_day != day or not self.mcap:
             self.mcap, self.mcap_day = load_mcap(), day
+            if not self.mcap:                       # ★ 12-29 아라 #42: 비면 그날 카드가 조용히 전부 빈칸
+                print("⚠️ [당일 부각] 시총 표(low_pbr_watch.mcap)를 못 읽음 — 카드가 비어 보일 수 있음")
         return self.mcap
 
     def snap(self, c, day, now, stex):
-        rows = fetch_rise(self.kw, stex=stex, pages=2)
+        rows = fetch_rise(self.kw, stex=stex, pages=3)   # ★ 12-29 아라 #42: 강한 날 +3%대가 400 밖으로 밀리지 않게 600
         ts = now.strftime("%Y-%m-%d %H:%M:%S")
         c.executemany("INSERT INTO snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                       [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["qty"], r["cntr"], r["sel_req"], r["buy_req"], stex)

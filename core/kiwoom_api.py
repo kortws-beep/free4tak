@@ -82,6 +82,22 @@ class KiwoomAPI:
         self.enabled = False  # ★ 실패 시 비활성화 → 한투 폴백
         return ""
 
+    def renew_after_error(self, bad_tok: str) -> str:
+        """★ 12-29 아라 #42 🔴: 8005(토큰 무효) 뒤 새 토큰 — **공유본이 '방금 실패한 그 토큰'일 때만** 지우고 새로 받음.
+        다른 인스턴스·스레드가 이미 새로 받아 공유본을 바꿔 뒀으면 그걸 씀(예전엔 self.token 비교라 인스턴스가 다르면
+        방금 받은 새 토큰까지 지우고 또 발급 → 키움은 새로 받으면 앞 것이 무효 → 리나·섹터 수집 8005 핑퐁)."""
+        with _TOKEN_LOCK:
+            sh = _SHARED_TOKEN.get(self.appkey)
+            if sh and sh[0] and sh[0] != bad_tok and time.time() - sh[1] < 82800:
+                self.token, self.token_at = sh
+                return self.token
+            if sh and sh[0] == bad_tok:
+                _SHARED_TOKEN.pop(self.appkey, None)
+            self.token, self.token_at = "", 0
+            self.enabled = bool(self.appkey and self.secretkey)
+            print("🔄 키움 토큰 무효 — 새로 받음")
+            return self._get_token_locked()
+
     def reset_token(self):
         """토큰 강제 초기화 — API 오류 시 재발급 유도
         ★ 12-10 지도 정비: 12-07 프로세스 공유(_SHARED_TOKEN)를 넣은 뒤로 여기서 자기 토큰만 비워서, 다음 get_token()이
@@ -146,7 +162,7 @@ class KiwoomAPI:
                     #   레이트리밋 연쇄로 인한 서버측 세션/토큰 강제종료 추정)
                     #   캐시된 토큰을 그대로 들고 있으면 다음 호출도 똑같이
                     #   계속 실패함 — 즉시 초기화해서 다음 호출이 재발급받게 함.
-                    self.reset_token()
+                    self.renew_after_error(token)   # ★ 12-29 아라 #42: 공유본 기준(이중 발급 막기)
                     return []
 
                 await ws.send(json.dumps({"trnm": "CNSRLST"}))
@@ -209,8 +225,7 @@ class KiwoomAPI:
                             #   매 재시도가 같은 stale token으로 계속 실패하고
                             #   있었음 — 즉시 재발급해서 다음 재시도부터는
                             #   새 토큰 사용.
-                            self.reset_token()
-                            token = self.get_token()
+                            token = self.renew_after_error(token)   # ★ 12-29 아라 #42: 공유본 기준(이중 발급 막기)
                         else:
                             await ws.send(json.dumps({
                                 "trnm": "CNSRREQ", "seq": seq,
@@ -278,7 +293,7 @@ class KiwoomAPI:
             if res.get("return_code") != 0:
                 print(f"  ⚠️ ka90001 오류: {res.get('return_msg')}")
                 if _token_err(res) and not getattr(self, "_theme_retry", False):   # ★ 12-10 아라 기타 지도 1: 토큰 만료면 다시 받아 한 번 더
-                    self.reset_token()
+                    self.renew_after_error(token)   # ★ 12-29 아라 #42: 잠금 + 공유본 비교(두 스레드 동시 8005 → 이중 발급 막기)
                     self._theme_retry = True
                     try:
                         return self.get_theme_top(top_n)
@@ -316,7 +331,7 @@ class KiwoomAPI:
             if res.get("return_code") != 0:
                 print(f"  ⚠️ ka90002 오류: {res.get('return_msg')}")
                 if _token_err(res) and not getattr(self, "_theme_retry", False):
-                    self.reset_token()
+                    self.renew_after_error(token)   # ★ 12-29 아라 #42: 잠금 + 공유본 비교(두 스레드 동시 8005 → 이중 발급 막기)
                     self._theme_retry = True
                     try:
                         return self.get_theme_stocks(thema_grp_cd, code_name_map)
@@ -396,10 +411,7 @@ class KiwoomAPI:
         res = self._post_once(path, api_id, body, next_key, with_next, tok)
         if _token_err(res[0] if with_next else res):
             print(f"🔄 키움 {api_id} 토큰 무효 — 새로 받아 한 번 더")
-            with _TOKEN_LOCK:
-                if self.token == tok:            # 다른 스레드가 이미 새로 받았으면 그걸 씀(두 번 받으면 앞 것이 무효)
-                    self.reset_token()
-                tok = self.get_token()
+            tok = self.renew_after_error(tok)   # ★ 12-29 아라 #42: 공유본 기준 비교(다른 인스턴스가 이미 새로 받았으면 그걸 씀)
             res = self._post_once(path, api_id, body, next_key, with_next, tok)
         return res
 
