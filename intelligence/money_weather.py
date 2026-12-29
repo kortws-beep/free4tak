@@ -84,7 +84,7 @@ def collect(period: str = "10d") -> int:
             rows.append((idx.date().isoformat(), sym, name, area, _num(r.get("Open")), _num(r.get("High")),
                          _num(r.get("Low")), close, chg, PROVIDER, now))
     if not rows:
-        return 0
+        return _kr_ls()
     c = _conn()
     # 맨 앞 하루는 전일이 없어 chg가 None — 이미 저장된 값이 있으면 그 chg를 지우지 않게 None일 땐 기존 유지
     c.executemany("INSERT INTO global_daily VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(date, symbol) DO UPDATE SET "
@@ -93,7 +93,60 @@ def collect(period: str = "10d") -> int:
                   rows)
     c.commit()
     c.close()
-    return len(rows)
+    return len(rows) + _kr_ls()
+
+
+def _kr_ls() -> int:
+    """★ 12-29 대장 출처 규칙(LS에 있으면 LS) — 야후 저장 뒤 최근 10거래일 한국 지수를 LS t1514로 덮어씀(실패하면 야후 값 그대로)."""
+    try:
+        n = fill_kr_from_ls()
+        if n:
+            print(f"🌦️ [자금날씨] 한국 지수 최근 {n}줄 LS증권(t1514)로")
+        return n
+    except Exception as e:
+        print(f"⚠️ [자금날씨] 한국 지수 LS 실패(야후 값 그대로): {e}")
+        return 0
+
+
+LS_KR = {"^KS11": ("001", "코스피"), "^KQ11": ("301", "코스닥")}
+
+
+def fill_kr_from_ls(days: int = 10, ls=None, db: str = None) -> int:
+    """★ 12-29 야후 ^KS11·^KQ11이 12-24에서 멈춤(12-28·29 빈칸 — 날씨판 검증·100점 소급·VBT 기준선이 0%로 멈춤, 아라 #44)
+    → LS증권 t1514(업종 기간별 추이, 코스피 001·코스닥 301)로 최근 days일을 덮어씀(대장 출처 규칙: LS에 있으면 LS · 옛 8년치는 야후 그대로). 읽기 전용 LS."""
+    if ls is None:
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "core"))
+        from ls_api import LSApi
+        ls = LSApi()
+        if not ls.enabled:
+            return 0
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    rows = []
+    for sym, (upcode, name) in LS_KR.items():
+        j, _ = ls.tr("/indtp/market-data", "t1514", {"t1514InBlock": {"upcode": upcode, "gubun1": "", "gubun2": "1",
+                                                                       "cts_date": "", "cnt": days + 1, "rate_gbn": "1"}})
+        pts = sorted(((r.get("date"), _num(r.get("jisu")), _num(r.get("openjisu")), _num(r.get("highjisu")),
+                       _num(r.get("lowjisu"))) for r in (j or {}).get("t1514OutBlock1") or [] if r.get("date")))
+        prev = None
+        for d, cl, op, hi, lo in pts:
+            if cl is None:
+                continue
+            chg = (cl / prev - 1) * 100 if prev else None
+            prev = cl
+            rows.append((f"{d[:4]}-{d[4:6]}-{d[6:]}", sym, name, "한국 주식", op, hi, lo, cl, chg, "LS증권(t1514)", now))
+    if not rows:
+        return 0
+    c = _conn() if db is None else sqlite3.connect(db)
+    before = c.total_changes
+    c.executemany("INSERT INTO global_daily VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(date, symbol) DO UPDATE SET "
+                  "open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, "
+                  "chg=COALESCE(excluded.chg, global_daily.chg), provider=excluded.provider, updated_at=excluded.updated_at",
+                  rows)                                             # 맨 앞 하루 chg(None)는 기존 값 유지
+    c.commit()
+    n = c.total_changes - before
+    c.close()
+    return n
 
 
 def add_event(date: str, kind: str, title: str, source: str, time_kst: str = "", scope: str = "", impact: str = "") -> bool:
