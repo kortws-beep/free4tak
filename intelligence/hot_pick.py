@@ -286,7 +286,7 @@ def lina_theme_members(themes: list) -> dict:
 
 
 def card_sector(c, day: str, mcap: dict, hot: dict, event_members: dict, until: str = "09:30",
-                words: list = None, news: dict = None) -> list:
+                words: list = None, news: dict = None, streak: dict = None) -> list:
     """hot {코드: (키움 테마 이름, 순위)} · event_members {코드: 아침 방송 조명 테마}."""
     last, out = latest(c, day, f"{day} {until}:59"), []
     words = words if words is not None else _today_event_words(day)
@@ -300,14 +300,15 @@ def card_sector(c, day: str, mcap: dict, hot: dict, event_members: dict, until: 
             continue
         tags = []
         if ev:
-            tags.append(f"🎙️ {ev}")
+            k = (streak or {}).get(ev, 1)
+            tags.append(f"🎙️ {ev}" + (f" 방송 {k}일째" if k >= 2 else ""))
         if any(L["name"] and L["name"] in w for w in words):
             tags.append("📅 달력")
         if code in news:
             tags.append(news[code][0])
         out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "theme": th or ev,
                     "rank": rank if th else None, "tags": tags,
-                    "score": L["flu"] + (3 if ev else 0) + 2 * len([t for t in tags if t[0] in "📅📰📢"]) + (10 - min(rank, 10)) * 0.3})
+                    "score": L["flu"] + (3 if ev else 0) + (2 * min(((streak or {}).get(ev, 1) - 1), 3) if ev else 0) + 2 * len([t for t in tags if t[0] in "📅📰📢"]) + (10 - min(rank, 10)) * 0.3})
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
@@ -782,8 +783,9 @@ class Runner:
                     ev_themes, _why = _event_theme(day)
                     evm = lina_theme_members(ev_themes)
                     save_card(c, day, "stair", at, card_stair(c, day, mcap, at), {"final": final})
-                    save_card(c, day, "sector", at, card_sector(c, day, mcap, self.hot_cache, evm, at),
-                              {"final": final, "event_themes": ev_themes})
+                    stk = theme_streak(day)
+                    save_card(c, day, "sector", at, card_sector(c, day, mcap, self.hot_cache, evm, at, streak=stk),
+                              {"final": final, "event_themes": ev_themes, "theme_streak": stk})
                     save_card(c, day, "turn", at, card_turn(c, day, mcap, at), {"final": final})
                     if final:
                         self.done.add((day, "fix930"))
@@ -812,6 +814,30 @@ class Runner:
             return "장중"
         finally:
             c.close()
+
+
+def theme_streak(day: str, db: str = None) -> dict:
+    """★ 12-29 대장 "어제 MTN에 나온 이야기가 오늘도 비중 있게 나오면 연속성 확보 — 신경 써서 봐야" →
+    {오늘 방송 조명 테마: 연속 방송일 수}(오늘 포함, 방송 없는 날(빈 줄)은 건너뜀 · 다른 테마 나온 날에서 끊김)."""
+    try:
+        c = sqlite3.connect(f"file:{db or MTN_DB}?mode=ro", uri=True, timeout=5)
+        rows = c.execute("SELECT date, theme FROM event_theme WHERE date<=? ORDER BY date DESC LIMIT 30", (day,)).fetchall()
+        c.close()
+    except sqlite3.Error:
+        return {}
+    days = [(d, set(t for t in (th or "").split("|") if t)) for d, th in rows if th]
+    if not days or days[0][0] != day:
+        return {}
+    out = {}
+    for th in days[0][1]:
+        n = 0
+        for _d, ths in days:
+            if th in ths:
+                n += 1
+            else:
+                break
+        out[th] = n
+    return out
 
 
 def _event_theme(day: str):

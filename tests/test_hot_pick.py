@@ -237,6 +237,20 @@ class LSSource1229(unittest.TestCase):
             H._LS["api"] = None
 
 
+class ThemeStreak1229(unittest.TestCase):
+    """★ 12-29 대장 '어제 방송에 나온 이야기가 오늘도 비중 있게 나오면 연속성' — 방송 조명 테마 연속 일수."""
+    def test_streak(self):
+        import sqlite3 as _s
+        db = os.path.join(tempfile.mkdtemp(), "mtn.db")
+        c = _s.connect(db)
+        c.execute("CREATE TABLE event_theme (date TEXT PRIMARY KEY, theme TEXT, why TEXT)")
+        c.executemany("INSERT INTO event_theme VALUES (?,?,'')", [("2026-12-21", "반도체"), ("2026-12-22", "반도체|로봇"),
+                                                                   ("2026-12-23", ""), ("2026-12-24", "반도체|로봇")])
+        c.commit(); c.close()
+        self.assertEqual(H.theme_streak("2026-12-24", db), {"반도체": 3, "로봇": 2})   # 빈 날은 건너뜀
+        self.assertEqual(H.theme_streak("2026-12-25", db), {})                       # 오늘 방송 없음
+
+
 class StepSchedule(unittest.TestCase):
     def test_off_hours_and_holiday(self):
         _, path = _db()
