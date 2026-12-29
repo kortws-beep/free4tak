@@ -171,6 +171,7 @@ MAPS = [
     # ★ 12-16 대장 "API도 봇 지도처럼 — 봇 지도 옆에 떠억 걸어 두자" — 아라 초안 · 누리 실측·검토(docs/apimaps/)
     {"id": "kiwoom", "name": "🔌 키움 API 지도", "checked": "2026-12-16 (아라 초안 · 누리 실측)", "dir": "apimaps"},
     {"id": "kis", "name": "🔌 한투 API 지도", "checked": "2026-12-16 (아라 초안 · 누리 검토)", "dir": "apimaps"},
+    {"id": "ls", "name": "🔌 LS증권 API 지도", "checked": "2026-12-29 (아라 초안 · 실측 대기)", "dir": "apimaps"},
 ]
 
 
