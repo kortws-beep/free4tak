@@ -25,6 +25,16 @@ GAP = 0.25                 # 프로세스 사이 최소 간격(초) — VBT는 �
 _FORBIDDEN = ("/stock/order", "/stock/accno", "/futureoption/order")   # 주문·계좌 경로는 부르지 않음
 
 
+def _next_7am() -> float:
+    """★ 12-30 실측: LS 토큰은 '다음 날 07시'에 끝남(expires_in만 믿고 22시간으로 잡았다가 07시 뒤 IGW00121 무효) → 다음 07:00 KST 5분 전."""
+    import datetime as _d
+    now = _d.datetime.now()
+    t = now.replace(hour=7, minute=0, second=0, microsecond=0)
+    if now >= t:
+        t += _d.timedelta(days=1)
+    return t.timestamp() - 300
+
+
 def _locked(path: str, mode: str = "a+"):
     f = open(path, mode)
     try:
@@ -65,7 +75,7 @@ class LSApi:
             tok = j.get("access_token", "")
             if not tok:
                 raise RuntimeError(f"LS 토큰 발급 실패: {r.status_code} {j.get('error_description') or j.get('rsp_msg') or ''}")
-            self._tok, self._exp = tok, time.time() + float(j.get("expires_in", 3600))
+            self._tok, self._exp = tok, min(time.time() + float(j.get("expires_in", 3600)), _next_7am())
             f.seek(0)
             f.truncate()
             f.write(json.dumps({"token": self._tok, "exp": self._exp}))
@@ -115,7 +125,7 @@ class LSApi:
             if i == 0 and (r.status_code == 429 or "초과" in msg or "건수" in msg):
                 time.sleep(1.0)
                 continue
-            if i == 0 and r.status_code == 401:            # 토큰 무효 — 파일 캐시 비우고 다시
+            if i == 0 and (r.status_code == 401 or str(j.get("rsp_cd")) == "IGW00121" or "token" in msg.lower()):   # 토큰 무효 — 파일 캐시 비우고 다시
                 self._tok, self._exp = "", 0.0
                 try:
                     os.remove(TOKEN_FILE)

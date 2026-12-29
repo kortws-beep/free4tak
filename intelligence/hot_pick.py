@@ -695,6 +695,8 @@ class Runner:
             try:
                 rows = fetch_rise_ls(self.ls, "N" if stex == "2" else "U", 16)   # 800개 — 강한 날 600은 +4%대에서 끊김(12-29)
                 self.src = "LS"
+                if not rows:                        # ★ 12-30 토큰 무효 등으로 빈 응답이면 조용히 넘어가지 말고 찍기
+                    print(f"⚠️ [당일 부각] LS 빈 응답 → 이번 분은 키움 ({now:%H:%M})")
             except Exception as e:
                 print(f"⚠️ [당일 부각] LS 실패 → 이번 분은 키움: {e}")
         if not rows:
