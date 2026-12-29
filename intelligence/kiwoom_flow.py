@@ -114,6 +114,17 @@ def run_daily(codes: list, days: int = 10, db: str = None, token: str = None, fe
     return {"codes": len(codes), "rows": n, "fail": fail}
 
 
+def zero_frgn_ratio(db: str = None) -> str:
+    """★ 12-29 최근 거래일(오늘 제외) 외국인 0인 종목 비율 '날짜 a/b' — 아침 보강으로 채워졌는지 확인용."""
+    c = _conn(db)
+    try:
+        d = c.execute("SELECT MAX(date) FROM flow WHERE date < ?", (datetime.date.today().isoformat(),)).fetchone()[0]
+        n, z = c.execute("SELECT COUNT(*), SUM(frgn=0) FROM flow WHERE date=?", (d,)).fetchone() if d else (0, 0)
+        return f"{d} {z or 0}/{n}"
+    finally:
+        c.close()
+
+
 def backfill(codes: list, since: str = "2025-12-17", db: str = None, token: str = None, fetch_fn=None, sleep=time.sleep) -> int:
     """처음 한 번 — 100일씩 끝 날짜를 앞으로 옮기며 since까지(이미 있는 가장 옛날 날짜 앞부터)."""
     token = token or _token()

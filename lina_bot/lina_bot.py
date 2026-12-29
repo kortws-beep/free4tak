@@ -2995,6 +2995,17 @@ async def fair_value_loop():
                 print(f"🧲 [키움 통합 수급] {today} {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']}")
             except Exception as e:
                 print(f"⚠️ [키움 통합 수급] 오류: {e}")
+        # ★ 12-29 키움 그날 외국인은 20:10엔 아직 0(12-28: 1,268종목 중 1,250개 0 → 12-29 낮 조회는 대장 화면과 같음)
+        #   → 다음 거래일 아침 07:00~07:50(프리장 익절 08:00 전, 키움 한가할 때) 최근 3거래일 다시 받아 덮어씀 · 채워졌는지 0 비율 로그
+        if _fv_state.get("kflow_am") != today and "0700" <= hhmm < "0750":
+            _fv_state["kflow_am"] = today
+            try:
+                import kiwoom_flow
+                r = await asyncio.to_thread(kiwoom_flow.run_daily, kiwoom_flow.universe_wide(), 3)
+                z = await asyncio.to_thread(kiwoom_flow.zero_frgn_ratio)
+                print(f"🧲 [키움 통합 수급 아침 보강] {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']} · 최근일 외국인 0 비율 {z}")
+            except Exception as e:
+                print(f"⚠️ [키움 통합 수급 아침 보강] 오류: {e}")
         # ★ 12-25 매수 터널 판정 뒤 성적 채점(당일·D+1·D+5·D+10) — 일봉 수집(20:10~20:3x) 뒤 · 1달 평가 재료(만들기 누리)
         if _fv_state.get("tunnel_follow") != today and hhmm >= "2045":
             _fv_state["tunnel_follow"] = today

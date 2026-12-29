@@ -85,5 +85,18 @@ class Wide(unittest.TestCase):
                     sys.modules[k] = v
 
 
+class ZeroFrgn1229(unittest.TestCase):
+    """★ 12-29 그날 외국인 0 비율 — 아침 보강으로 채워졌는지 로그용."""
+    def test_ratio(self):
+        import tempfile, os, datetime
+        db = os.path.join(tempfile.mkdtemp(), "f.db")
+        c = F._conn(db)
+        y = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        c.executemany("INSERT INTO flow VALUES (?,?,?,?,?,?,?)",
+                      [(y, "000001", 1, 1, 0, 0, "x"), (y, "000002", 1, 1, 5, 0, "x")])
+        c.commit(); c.close()
+        self.assertEqual(F.zero_frgn_ratio(db), f"{y} 1/2")
+
+
 if __name__ == "__main__":
     unittest.main()
