@@ -920,6 +920,15 @@ def api_picks():
     return r
 
 
+@app.route("/api/quiet_accum")
+def api_quiet_accum():
+    """★ 12-29 🧲 조용한 매집(기관·외인 연속 순매수) — kiwoom_flow.db 읽기 전용, 날짜가 같으면 캐시."""
+    import quiet_accum
+    r = jsonify(quiet_accum.load())
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/api/hot_picks")
 def api_hot_picks():
     """★ 12-29 ⚡ 당일 부각(대장 키움 단타용) — 섹터 수집기 스레드가 hot_pick.db에 남긴 카드. 오늘 것 없으면 마지막 날."""

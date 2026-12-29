@@ -168,5 +168,5 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
 // ★ 12-09 '2분마다 바뀐다'고 적었는데 자동 새로고침이 없었음 → 08~20시 2분마다
 setInterval(()=>{const h=new Date(Date.now()+9*3600e3).getUTCHours();if(h>=8&&h<20)location.reload();},120000);
 </script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=True)).replace("/*ANCHOR_JS*/", _ac.js(guest=True)) \
-    .replace("/*FOLD_CSS*/", _fj.CSS + _hv.CSS).replace("/*FOLD_JS*/", _fj.JS + _hv.JS) \
-    .replace('<div class="grid">', '<div class="grid">' + _hv.card(guest=True), 1)   # ★ 12-29 ⚡ 당일 부각 맨 위
+    .replace("/*FOLD_CSS*/", _fj.CSS + _hv.CSS).replace("/*FOLD_JS*/", _fj.JS + _hv.JS + _hv.QA_JS) \
+    .replace('<div class="grid">', '<div class="grid">' + _hv.card(guest=True) + _hv.qa_card(guest=True), 1)   # ★ 12-29 ⚡ 당일 부각 맨 위

@@ -117,6 +117,13 @@ def api_picks():
     return _no_store(jsonify(strip_private(morning_picks.load())))
 
 
+@app.route("/api/quiet_accum")
+def api_quiet_accum():
+    """★ 12-29 🧲 조용한 매집 — 시장 수급으로 고른 후보뿐(보유·등록 없음)."""
+    import quiet_accum
+    return _no_store(jsonify(quiet_accum.load()))
+
+
 @app.route("/api/hot_picks")
 def api_hot_picks():
     """★ 12-29 ⚡ 당일 부각 — 시장 순위로 고른 후보뿐(보유·등록 없음)."""

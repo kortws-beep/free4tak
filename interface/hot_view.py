@@ -76,3 +76,28 @@ function hpDraw(){fetch('api/hot_picks?t='+Date.now(),{cache:'no-store'}).then(r
 }).catch(()=>{document.getElementById('hp').innerHTML='<div class="small">불러오기 실패</div>';});}
 hpDraw();setInterval(()=>{const h=+new Date(Date.now()+9*3600e3).toISOString().slice(11,13);if(h>=8&&h<16)hpDraw();},60000);
 """
+
+
+def qa_card(guest: bool = False) -> str:
+    """★ 12-29 🧲 조용한 매집 — 기관·외국인 연속 순매수(키움 통합 일별, 매일 밤 20시대 갱신)."""
+    why = ("기관이나 외국인이 <b>10일 넘게 하루도 안 쉬고</b> 사 모으는데 주가는 아직 덜 오른(+20% 안) 회사 — 며칠~몇 주 보는 쪽"
+           if guest else
+           "기관 또는 외국인 <b>10거래일↑ 연속 순매수</b>(둘 다 5일↑ = 🤝) · 그 기간 누적 금액 ≥ 시총 0.5% · 그 기간 주가 +20% 이하(아직 매집 중) · "
+           "키움 통합(KRX+NXT) 일별 · 대장 12-29 \"키다리 봐봐\" · <b>키움 실전용, 봇 X</b> · 🏦 = 최근 자사주 취득 공시 — 기관 매수가 회사 자사주(증권사 신탁)일 수 있음")
+    return (f'<div class="card"><h2>🧲 조용한 매집 (연속 순매수)</h2><div class="why">{why}</div><div id="qa">불러오는 중…</div></div>')
+
+
+QA_JS = r"""
+fetch('api/quiet_accum?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(Q=>{
+ const E=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+ const el=document.getElementById('qa');if(!el)return;
+ if(Q.err){el.innerHTML='<div class="warn">불러오기 실패</div>';return;}
+ const row=(r,i)=>`<div class="row"><span>${i+1}. <b>${E(r.name)}</b> <span class="small">${E(r.who)} <b>${r.days>=40?'40일↑':r.days+'일'}</b>${r.both?' 🤝':''}</span></span>`+
+  `<span class="small">누적 ${(+r.amt_eok).toLocaleString()}억(시총 ${r.pct}%) · 그동안 ${r.run>0?'+':''}${r.run}% · ${E((r.start||'').slice(5))}~${r.trust?' · 🏦'+E(r.trust):''}</span></div>`;
+ let h=(Q.rows||[]).map(row).join('')||'<div class="small">조건에 맞는 종목이 없어요</div>';
+ el.innerHTML=h+((Q.trust||[]).length?`<div class="small" style="margin-top:8px"><b>🏦 자사주 취득 공시가 겹친 종목</b> — 기관 연속 매수가 회사 자사주(증권사 신탁)일 수 있어요:</div>`+
+   (Q.trust||[]).map(row).join(''):'')+
+  `<div class="small" style="margin-top:4px">${E(Q.date||'')} 종가 기준${Q.frgn_missing?' · 그날 외국인 값이 아직 없어 외국인 연속은 전날까지':''} · 조건 맞는 ${Q.total||0}종목 · 매매 신호 아님</div>`;
+ if(typeof fold==='function')fold('qa');
+}).catch(()=>{const el=document.getElementById('qa');if(el)el.innerHTML='<div class="small">불러오기 실패</div>';});
+"""
