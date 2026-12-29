@@ -17,7 +17,7 @@ def card(guest: bool = False) -> str:
            "① <b>계단식</b>: 아침(08시 프리장)부터 9시 반까지 크게 되밀리지 않고 계단처럼 꾸준히 오른 회사<br>"
            "② <b>오늘의 분야</b>: 오늘 많이 오르는 분야(테마)·아침 방송 주제·일정·뉴스와 같이 움직이는 회사<br>"
            "③ <b>거래 폭발</b>: 회사 크기에 비해 거래가 아주 많고, 방금 10분 동안 거래가 더 붙은 회사<br>"
-           "④ <b>고가 돌파</b>: 아침에 오른 회사가 11시·13시·14시에 거래가 붙으며 그날 최고가를 다시 넘은 회사<br>"
+           "④ <b>눌림 돌파</b>: 아침(9시 반 전)에 5% 넘게 올랐다가 한 번 밀린 뒤, 거래가 붙으며 그 아침 고점을 다시 넘은 회사(11시·13시·14시)<br>"
            "⑤ <b>외국인·기관</b>: 장중에 외국인과 기관이 둘 다 사고, 직전보다 더 사는 회사<br>"
            "⑥ <b>뉴스·공시 초입</b>: 방금 공시·뉴스가 나왔는데 아직 조금(+2~5%)만 오르고 거래가 붙는 회사<br>"
            "⭐ = 여러 기준에 같이 걸린 회사 · <b>잔량</b> = 팔려고 걸어 둔 물량 ÷ 사려고 걸어 둔 물량<br>"
@@ -50,8 +50,9 @@ function hpDraw(){fetch('api/hot_picks?t='+Date.now(),{cache:'no-store'}).then(r
  h+=box('sector','② 오늘의 섹터 연동','09:30까지 상위 테마·아침 방송·달력·뉴스와 +5%↑',rows('sector',r=>`${E(r.theme||'')}${r.rank?` (${r.rank}위)`:''}${(r.tags||[]).length?' · '+r.tags.map(E).join(' '):''}`),fin('sector'));
  h+=box('turn','③ 시총 대비 거래 폭발','회전율 큰 순 · 최근 10분 거래가 평균보다 활발 · +5%↑',rows('turn',r=>`회전율 ${r.turn}% · 대금 ${(+r.value).toLocaleString()}억 · 10분 ${r.act}배`),fin('turn'));
  const hs=(C.high||{}).slots||{};let hb='';
- for(const at of ['11:00','13:00','14:00']){const L=hs[at];hb+=`<div class="small" style="margin-top:4px"><b>${at}</b>${L==null?' 대기':(L.length?'':' 없음')}</div>`+(L||[]).map((r,i)=>row(r,i,`09:30 ${P(r.flu930)} · 거래 ${r.vr}배`)).join('');}
- h+=box('high','④ 고가 돌파','09:30 +3%↑ 종목이 거래 1.5배↑ 붙으며 당일 고가 새로',hb,'');
+ const SL={'11:00':'09:30~11시','13:00':'11~13시','14:00':'13~14시'};
+ for(const at of ['11:00','13:00','14:00']){const L=hs[at];hb+=`<div class="small" style="margin-top:4px"><b>${at}</b> <span class="small">(${SL[at]} 돌파)</span>${L==null?' 대기':(L.length?'':' 없음')}</div>`+(L||[]).map((r,i)=>row(r,i,`아침 고점 ${E(r.hi_t)} ${P(r.hi_flu)} → 눌림 -${r.dip}% (${E(r.low_t)}) → 돌파 ${E(r.brk_t)} · 거래 ${r.vr}배`)).join('');}
+ h+=box('high','④ 눌림 돌파','09:30 전 +5%↑ 아침 고점 → 3%↑ 눌렸다가 → 그 고점을 다시 뚫음 (뚫을 때 거래 붙음)',hb,'');
  h+=box('inv','⑤ 장중 외인·기관 동반','10분마다 · 둘 다 순매수 & 직전보다 늘어남 · +2~+7%',rows('inv',r=>`외인 ${r.frgn_eok}억 · 기관 ${r.orgn_eok}억 · 방금 +${r.inc_eok}억`),C.inv?C.inv.at:'');
  h+=box('news','⑥ 뉴스·공시 초입','공시 15분·뉴스 30분 안 · 아직 +2~+5% · 10분 거래 급증',rows('news',r=>`${E(r.kind)} ${E(r.tm)} ${E(r.title)}`),C.news?C.news.at:'');
  el.innerHTML=h;

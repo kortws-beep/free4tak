@@ -7,7 +7,7 @@ hot_pick.py — ⚡ 당일 부각 종목 카드 (2026-12-29, 대장 설계 ①~�
   ① 계단식 상승: 프리장(NXT 08:00~)부터 09:30까지 계단처럼 꾸준히 올라 +5%↑ — 되밀림 작고 저점·고점이 차례로 높아짐
   ② 오늘의 섹터 연동: 09:30까지 키움 상위 테마(지금)·아침 방송 '오늘 조명 테마'·이벤트 달력·뉴스·공시와 묶여 +5%↑
   ③ 시총 대비 거래 폭발: 09:30까지 거래대금 ÷ 시총(회전율) 크고, 최근 10분 거래량이 그 전보다 활발하며 +5%↑
-  ④ 고가 돌파: 09:30까지 오른(+3%↑) 종목이 11시·13시·14시에 거래량이 붙으며(최근 10분 ≥ 그전 10분 평균 1.5배) 당일 고가를 새로 뚫음
+  ④ 눌림 돌파(12-29 대장 정정): 09:30 전 +5%↑ 아침 고점 → 3%↑ 눌림(09:30 포함) → 그 고점을 다시 뚫음 · 11·13·14시 회차, 뚫을 때 거래 붙음
   ⑤ 장중 외인·기관 동반(아라): 09:20~14:20 10분마다 키움 장중 투자자별 순매수(ka10065) — 둘 다 사는데 직전보다 늘었고 +2~+7%
   ⑥ 뉴스·공시 초입(아라): 공시 15분·뉴스 30분 안 + 아직 +2~+5%(초입) + 최근 10분 거래량 급증(ka10023)
   공통: 시총 1,000억↑(low_pbr_watch.mcap — ETF·스팩은 여기 없음) · 관리종목 뺌(키움 조건) · 스팩 이름 뺌 · +25% 넘은 상한가 근처 뺌
@@ -44,7 +44,7 @@ KINDS = {
     "stair": "① 계단식 상승",
     "sector": "② 오늘의 섹터 연동",
     "turn": "③ 시총 대비 거래 폭발",
-    "high": "④ 고가 돌파",
+    "high": "④ 눌림 돌파",
     "inv": "⑤ 장중 외인·기관 동반",
     "news": "⑥ 뉴스·공시 초입",
 }
@@ -66,6 +66,7 @@ def conn(db: str = None) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS inv (date TEXT, ts TEXT, kind TEXT, code TEXT, name TEXT, net INTEGER);
         CREATE INDEX IF NOT EXISTS idx_inv_d ON inv(date, ts);
         CREATE TABLE IF NOT EXISTS cards (date TEXT, kind TEXT, at TEXT, payload TEXT, PRIMARY KEY (date, kind, at));
+        CREATE TABLE IF NOT EXISTS cards_extra (date TEXT, kind TEXT, at TEXT, payload TEXT, PRIMARY KEY (date, kind, at));
     """)
     return c
 
@@ -323,8 +324,61 @@ def card_turn(c, day: str, mcap: dict, until: str = "09:30") -> list:
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
+HIGH_SLOTS = {"11:00": "09:30", "13:00": "11:00", "14:00": "13:00"}   # 회차 → 이 회차가 맡는 돌파 구간 시작
+PULLBACK = 3.0          # 아침 고점 대비 이만큼(%) 눌려야 '눌림'
+HIGH_VR = 1.2           # 돌파 구간 분당 거래 ÷ 눌림 구간 분당 거래
+
+
+def _mins_between(a: str, b: str) -> float:
+    f = "%Y-%m-%d %H:%M"
+    return (datetime.datetime.strptime(b[:16], f) - datetime.datetime.strptime(a[:16], f)).seconds / 60
+
+
 def card_high(c, day: str, mcap: dict, at: str) -> list:
-    """at = '11:00'·'13:00'·'14:00' — 09:30에 +3%↑였던 종목이 최근 10분 고가를 새로 쓰고 거래량 1.5배."""
+    """★ 12-29 대장 정정(첫날 11시 전): "아침에 5%↑ 상승(09:30 전) → 눌렸다가(09:30 포함) → 이후 그걸 돌파하는 종목".
+    (처음 만든 건 '꾸준히 오르다 고가 또 넘기' = ① 계단식과 같은 결이었음)
+      아침 고점 = 09:00~09:30 최고가, 그때 등락 +5%↑ · 눌림 = 고점 뒤 고점 대비 3%↑ 빠짐(그전에 고점을 넘으면 계단식이라 뺌)
+      · 돌파 = 눌림 뒤 아침 고점을 처음 넘은 시각이 이 회차 구간(11시 = 09:30~11:00, 13시 = 11:00~13:00, 14시 = 13:00~14:00)
+      · 지금도 아침 고점 99% 위 · 거래 = 돌파 구간(바닥→지금) 분당 거래 ÷ 눌림 구간(고점→바닥) 분당 거래 ≥1.2(눌릴 땐 줄고 뚫을 땐 붙음)."""
+    since = HIGH_SLOTS.get(at, "09:30")
+    end = f"{day} {at}:59"
+    ser, last, out = series(c, day, end), latest(c, day, end), []
+    for code, pts in ser.items():
+        L = last.get(code)
+        if not L or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = [x for x in pts if x[0][11:16] >= "09:00"]
+        am = [x for x in pts if x[0][11:16] <= "09:30"]
+        if len(am) < 5:
+            continue
+        hi = max(am, key=lambda x: x[1])
+        if hi[3] < 5:
+            continue
+        low, brk = None, None
+        for x in (x for x in pts if x[0] > hi[0]):
+            if x[1] > hi[1]:
+                if low and (hi[1] - low[1]) / hi[1] * 100 >= PULLBACK:
+                    brk = x
+                break                                   # 눌림 없이 넘으면 계단식 → 아님
+            if low is None or x[1] < low[1]:
+                low = x
+        if not brk or not (since < brk[0][11:16] <= at) or L["price"] < hi[1] * 0.99:
+            continue
+        m_dn, m_up = _mins_between(hi[0], low[0]), _mins_between(low[0], L["ts"])
+        if m_dn <= 0 or m_up <= 0:
+            continue
+        v_dn, v_up = (low[2] - hi[2]) / m_dn, (L["qty"] - low[2]) / m_up
+        vr = v_up / v_dn if v_dn > 0 else 0
+        if vr < HIGH_VR:
+            continue
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"],
+                    "hi_t": hi[0][11:16], "hi_flu": hi[3], "dip": round((hi[1] - low[1]) / hi[1] * 100, 1),
+                    "low_t": low[0][11:16], "brk_t": brk[0][11:16], "vr": round(vr, 1), "score": vr})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_high_stair(c, day: str, mcap: dict, at: str) -> list:
+    """★ 12-29 첫 ④(대장 "계단식 돌파 유형") — 화면엔 안 씀, cards_extra에 기록만(새 ④ 눌림 돌파와 비교용). 09:30에 +3%↑였던 종목이 최근 10분 고가를 새로 쓰고 거래량 1.5배."""
     base = latest(c, day, f"{day} 09:30:59")
     end = f"{day} {at}:59"
     t10 = _minus(day, at, 10) + ":59"
@@ -540,6 +594,10 @@ class Runner:
                 if hm >= at and (day, "high", at) not in self.done and hm <= _minus(day, at, -20)[11:]:
                     self.done.add((day, "high", at))
                     save_card(c, day, "high", at, card_high(c, day, mcap, at))
+                    rows = enrich(c, day, at, card_high_stair(c, day, mcap, at))      # 첫 ④(계단 돌파) — 기록만
+                    c.execute("INSERT OR REPLACE INTO cards_extra VALUES (?,?,?,?)",
+                              (day, "high_stair", at, json.dumps({"rows": rows}, ensure_ascii=False)))
+                    c.commit()
             # ⑥ 5분마다 09:00~15:00
             if hm <= "15:00" and hm[-1] in "05" and (day, "news", hm) not in self.done:
                 self.done.add((day, "news", hm))

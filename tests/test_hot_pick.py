@@ -71,20 +71,31 @@ class Turn(unittest.TestCase):
 
 
 class High(unittest.TestCase):
-    def test_break_with_volume(self):
-        c, _ = _db()
+    """★ 12-29 대장 정정: 아침 +5%↑ 고점 → 눌림 → 그 고점 재돌파(계단식은 아님)."""
+    def _day(self, c, code, name, price_fn, qty_fn):
         ts = _mins("09:00", 121)                 # 09:00~11:00
-        pts = []
-        for i, t in enumerate(ts):
-            if t <= "10:50":
-                p, q = 1050 + (i % 5), 10000 + 100 * i          # 고가 1054 근처 횡보, 거래 잔잔
-            else:
-                p, q = 1060 + (i - 110), 21000 + 3000 * (i - 110)  # 마지막 10분 돌파 + 거래 급증
-            pts.append((t, p, q, 5.0 if t <= "09:30" else 6.0))
-        _put(c, "000001", "돌파주", pts)
+        _put(c, code, name, [(t, price_fn(i), qty_fn(i), price_fn(i) / 1000 * 100 - 100) for i, t in enumerate(ts)])
+
+    def test_dip_then_break(self):
+        c, _ = _db()
+        # 09:20 고점 1080(+8%) → 10:00 1040(-3.7%) 눌림(거래 잔잔) → 10:40~ 1085 돌파(거래 붙음)
+        def p1(i):
+            return 1000 + i * 4 if i <= 20 else (1080 - (i - 20) * 1 if i <= 60 else min(1040 + (i - 60) * 1.2, 1100))
+        def q1(i):
+            return 10000 * i if i <= 20 else (200000 + 1000 * (i - 20) if i <= 60 else 240000 + 6000 * (i - 60))
+        self._day(c, "000001", "눌림돌파", p1, q1)
+        # 계단식: 눌림 없이 계속 올라 고점 갱신 → 빠져야
+        self._day(c, "000002", "계단식", lambda i: 1000 + i * 2, lambda i: 5000 * i)
+        # 아침 +3%뿐(5% 미달) → 빠져야
+        self._day(c, "000003", "약한아침", lambda i: 1030 if i <= 30 else (1000 if i <= 60 else 1040), lambda i: 1000 * i)
         out = H.card_high(c, DAY, MCAP, "11:00")
-        self.assertEqual(out[0]["name"], "돌파주")
-        self.assertGreaterEqual(out[0]["vr"], 1.5)
+        self.assertEqual([r["name"] for r in out], ["눌림돌파"])
+        r = out[0]
+        self.assertEqual(r["hi_t"], "09:20")
+        self.assertGreaterEqual(r["dip"], 3.0)
+        self.assertTrue("09:30" < r["brk_t"] <= "11:00")
+        self.assertGreaterEqual(r["vr"], 1.2)
+        self.assertEqual(H.card_high(c, DAY, MCAP, "13:00"), [])      # 11시 구간에 뚫은 건 13시 회차엔 안 나옴
 
 
 class Inv(unittest.TestCase):
