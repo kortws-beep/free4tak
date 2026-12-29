@@ -72,7 +72,7 @@ function hpDraw(){fetch('api/hot_picks?t='+Date.now(),{cache:'no-store'}).then(r
  h+=box('inv','⑤ 장중 외인·기관 동반','키움 잠정(외인 09:30·11:20·13:20·14:30 / 기관 10:00~) · 둘 다 순매수 & 직전 갱신보다 늘어남 · +2~+7%',rows('inv',r=>`외인 ${r.frgn_eok}억 · 기관 ${r.orgn_eok}억 · 최근 갱신${r.upd?' '+E(r.upd):''} +${r.inc_eok}억`),C.inv?C.inv.at:'');
  h+=box('news','⑥ 뉴스·공시 초입','공시 15분·뉴스 30분 안 · 아직 +2~+5% · 10분 거래 급증',rows('news',r=>`${E(r.kind)} ${E(r.tm)} ${E(r.title)}`),C.news?C.news.at:'');
  el.innerHTML=h;
- document.getElementById('hpat').innerHTML=`${mode==='now'?'🔴 지금 판(09:35~15:20 5분마다, 시각 제한 없음)':'🕘 09:30 확정 판(④는 11·13·14시)'} · ${E(H.date)}${H.date!==today?' <span class="warn">⚠️ 오늘 것 아님(마지막 기록)</span>':''} · 마지막 시세 ${E((H.last_snap||'').slice(11,16))} · 키움 순위 기준 · 매매 신호 아님`;
+ document.getElementById('hpat').innerHTML=`${mode==='now'?'🔴 지금 판(09:35~15:20 5분마다, 시각 제한 없음)':'🕘 09:30 확정 판(④는 11·13·14시)'} · ${E(H.date)}${H.date!==today?' <span class="warn">⚠️ 오늘 것 아님(마지막 기록)</span>':''} · 마지막 시세 ${E((H.last_snap||'').slice(11,16))} · LS 순위(키움은 대조) 기준 · 매매 신호 아님`;
 }).catch(()=>{document.getElementById('hp').innerHTML='<div class="small">불러오기 실패</div>';});}
 hpDraw();setInterval(()=>{const h=+new Date(Date.now()+9*3600e3).toISOString().slice(11,13);if(h>=8&&h<16)hpDraw();},60000);
 """

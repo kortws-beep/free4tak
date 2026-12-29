@@ -73,6 +73,8 @@ def conn(db: str = None) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS inv (date TEXT, ts TEXT, kind TEXT, code TEXT, name TEXT, net INTEGER);
         CREATE INDEX IF NOT EXISTS idx_inv_d ON inv(date, ts);
         CREATE TABLE IF NOT EXISTS cards (date TEXT, kind TEXT, at TEXT, payload TEXT, PRIMARY KEY (date, kind, at));
+        CREATE TABLE IF NOT EXISTS snap_kw (date TEXT, ts TEXT, code TEXT, name TEXT, price REAL, flu REAL, qty INTEGER,
+                                            cntr REAL, sel_req INTEGER, buy_req INTEGER);
         CREATE TABLE IF NOT EXISTS cards_extra (date TEXT, kind TEXT, at TEXT, payload TEXT, PRIMARY KEY (date, kind, at));
     """)
     return c
@@ -140,6 +142,26 @@ def fetch_rise(kw, stex: str = "3", pages: int = 3) -> list:
         if not nk:
             break
         time.sleep(0.25)
+    return out
+
+
+def fetch_rise_ls(ls, exch: str = "U", pages: int = 12) -> list:
+    """★ 12-29 1단계 LS 이전: t1441 등락률 상위(50개씩 × 12 = 600, U 통합 · N 프리장 NXT) — 키움 ka10027 대신.
+    LS t1441엔 체결강도·총잔량이 없음(잔량은 1호가만) → 그 둘은 카드에 뜬 종목만 t8407로(enrich)."""
+    return [{"code": (r.get("shcode") or "").strip(), "name": (r.get("hname") or "").strip(), "price": abs(_num(r.get("price"))),
+             "flu": _num(r.get("diff")), "qty": int(_num(r.get("volume"))),
+             "cntr": None, "sel_req": None, "buy_req": None} for r in ls.rise_top(exch, pages) if r.get("shcode")]
+
+
+def ls_quotes(ls, codes: list) -> dict:
+    """t8407 복수시세(50개씩) → {코드: {sel_req: 총매도잔량, buy_req: 총매수잔량, cntr: 체결강도}}."""
+    out, codes = {}, [c for c in dict.fromkeys(codes) if c]
+    for i in range(0, len(codes), 50):
+        part = codes[i:i + 50]
+        j, _nk = ls.tr("/stock/market-data", "t8407", {"t8407InBlock": {"nrec": len(part), "shcode": "".join(part)}})
+        for r in (j or {}).get("t8407OutBlock1") or []:
+            out[r.get("shcode")] = {"sel_req": int(_num(r.get("totofferrem"))), "buy_req": int(_num(r.get("totbidrem"))),
+                                    "cntr": _num(r.get("chdegree"))}
     return out
 
 
@@ -539,12 +561,31 @@ def card_inv(c, day: str, mcap: dict, ts: str) -> list:
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
+def activity10(c, day: str, at: str) -> dict:
+    """{코드: 최근 10분 거래량 ÷ 오늘(09:00~) 평균 10분 거래량} — 1분 스냅샷으로(키움 ka10023 대신)."""
+    end, t10 = f"{day} {at}:59", _minus(day, at, 10) + ":59"
+    out = {}
+    for code, pts in series(c, day, end).items():
+        pts = [x for x in pts if x[0][11:16] >= "09:00"]
+        if len(pts) < 12:
+            continue
+        q10 = _qty_at(pts, t10)
+        mins = max(_mins_between(pts[0][0], pts[-1][0]), 10)
+        avg10 = (pts[-1][2] - pts[0][2]) / mins * 10 if pts[-1][2] > pts[0][2] else 0
+        if q10 and avg10 > 0:
+            out[code] = (pts[-1][2] - q10) / avg10
+    return out
+
+
 def card_news(c, day: str, mcap: dict, at: str, news: dict = None) -> list:
     """공시 15분·뉴스 30분 안 + 지금 +2~+5% + 최근 10분 거래량 급증(ka10023 목록)."""
     since_disc, since_news = _minus(day, at, 15)[11:], _minus(day, at, 30)[11:]
     news = news if news is not None else _news_codes(day)
-    srow = c.execute("SELECT MAX(ts) FROM surge WHERE date=? AND ts<=?", (day, f"{day} {at}:59")).fetchone()[0]
+    srow = c.execute("SELECT MAX(ts) FROM surge WHERE date=? AND ts<=? AND ts>=?",
+                     (day, f"{day} {at}:59", _minus(day, at, 3))).fetchone()[0]
     surge = {r[0]: r[1] for r in c.execute("SELECT code, sdnin_rt FROM surge WHERE date=? AND ts=?", (day, srow))} if srow else {}
+    if not surge:                                   # ★ 12-29 LS 이전(키움 ka10023 안 부름) — 1분 스냅샷으로 10분 거래 활발
+        surge = {k: v * 100 for k, v in activity10(c, day, at).items() if v >= 1.5}
     last, out = latest(c, day, f"{day} {at}:59"), []
     for code, (kind, tm, title) in news.items():
         if (kind == "📢 공시" and tm < since_disc) or (kind != "📢 공시" and tm < since_news):
@@ -557,11 +598,22 @@ def card_news(c, day: str, mcap: dict, at: str, news: dict = None) -> list:
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
+_LS = {"api": None}      # 스레드가 LSApi를 넣어 둠(없으면 키움 스냅샷 잔량만)
+
+
 def enrich(c, day: str, at: str, rows: list) -> list:
     """★ 대장 진입 기준(매도잔량 ÷ 매수잔량 2.5배↑, 3배 이상적) — 카드 줄마다 잔량비·체결강도(그 시각 스냅샷)."""
     if not rows:
         return rows
     last = latest(c, day, f"{day} {at}:59")
+    need = [r.get("code") for r in rows if (last.get(r.get("code")) or {}).get("buy_req") is None]
+    if need and _LS["api"] is not None:
+        try:
+            q = ls_quotes(_LS["api"], need)
+            for code, v in q.items():
+                last[code] = {**(last.get(code) or {}), **v}
+        except Exception:
+            pass
     for r in rows:
         L = last.get(r.get("code")) or {}
         b = L.get("buy_req") or 0
@@ -617,8 +669,9 @@ def load_cards(day: str = None, db: str = None) -> dict:
 # 스레드 (섹터 수집기 안에서)
 # ============================================================
 class Runner:
-    def __init__(self, kw, is_holiday=lambda: False, db: str = None):
-        self.kw, self.is_holiday, self.db = kw, is_holiday, db
+    def __init__(self, kw, is_holiday=lambda: False, db: str = None, ls=None):
+        self.kw, self.is_holiday, self.db, self.ls = kw, is_holiday, db, ls
+        self.src = ""              # 마지막 스냅샷 출처(LS / 키움)
         self.done = set()          # (date, 할 일) 한 번만
         self.mcap, self.mcap_day = {}, ""
         self.last_snap = 0.0
@@ -633,22 +686,57 @@ class Runner:
         return self.mcap
 
     def snap(self, c, day, now, stex):
-        rows = fetch_rise(self.kw, stex=stex, pages=3)   # ★ 12-29 아라 #42: 강한 날 +3%대가 400 밖으로 밀리지 않게 600
+        """★ 12-29 1단계 LS 이전(대장 3사 역할 분담) — LS t1441 600개(통합 U · 프리장 N) 먼저, 안 되면 그 분만 키움 ka10027.
+        키움 급증(ka10023)은 안 부름(⑥은 1분 스냅샷 10분 거래로) · 키움은 09:30·11:00·14:00에만 대조용(snap_kw)."""
         ts = now.strftime("%Y-%m-%d %H:%M:%S")
+        rows = []
+        if self.ls is not None:
+            try:
+                rows = fetch_rise_ls(self.ls, "N" if stex == "2" else "U", 16)   # 800개 — 강한 날 600은 +4%대에서 끊김(12-29)
+                self.src = "LS"
+            except Exception as e:
+                print(f"⚠️ [당일 부각] LS 실패 → 이번 분은 키움: {e}")
+        if not rows:
+            rows = fetch_rise(self.kw, stex=stex, pages=3)
+            self.src = "키움"
+            if stex == "3":
+                time.sleep(0.25)
+                sg = fetch_surge(self.kw)
+                c.executemany("INSERT INTO surge VALUES (?,?,?,?,?,?,?,?,?)",
+                              [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["sdnin_rt"], r["now_qty"], r["prev_qty"])
+                               for r in sg if r["code"]])
+        hm = now.strftime("%H:%M")
+        if self.src == "LS" and hm[:5] in ("09:30", "11:00", "14:00") and (day, "kw", hm) not in self.done:
+            self.done.add((day, "kw", hm))                     # 키움 대조(하루 3번 × 3장)
+            try:
+                kr = fetch_rise(self.kw, stex="3", pages=3)
+                c.executemany("INSERT INTO snap_kw VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["qty"], r["cntr"], r["sel_req"], r["buy_req"])
+                               for r in kr if r["code"]])
+            except Exception as e:
+                print(f"⚠️ [당일 부각] 키움 대조 실패: {e}")
         c.executemany("INSERT INTO snap VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                       [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["qty"], r["cntr"], r["sel_req"], r["buy_req"], stex)
                        for r in rows if r["code"]])
-        if stex == "3":
-            time.sleep(0.25)
-            sg = fetch_surge(self.kw)
-            c.executemany("INSERT INTO surge VALUES (?,?,?,?,?,?,?,?,?)",
-                          [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["sdnin_rt"], r["now_qty"], r["prev_qty"])
-                           for r in sg if r["code"]])
         c.commit()
         return len(rows)
 
     def hot_themes(self) -> dict:
-        """키움 상위 테마 10개 → {코드: (테마, 순위)}."""
+        """상위 테마 10개 → {코드: (테마, 순위)} — ★ 12-29 LS t1533(264 테마 평균 등락) + t1537(구성), 안 되면 키움."""
+        if self.ls is not None:
+            try:
+                j, _ = self.ls.tr("/stock/sector", "t1533", {"t1533InBlock": {"gubun": "1", "chgdate": 1}})
+                th = sorted((j or {}).get("t1533OutBlock1") or [], key=lambda x: -_num(x.get("avgdiff")))[:10]
+                hot = {}
+                for i, t in enumerate(th, 1):
+                    k, _ = self.ls.tr("/stock/sector", "t1537", {"t1537InBlock": {"tmcode": t.get("tmcode")}})
+                    for r in (k or {}).get("t1537OutBlock1") or []:
+                        if r.get("shcode"):
+                            hot.setdefault(r["shcode"], (t.get("tmname", ""), i))
+                if hot:
+                    return hot
+            except Exception as e:
+                print(f"⚠️ [당일 부각] LS 테마 실패 → 키움: {e}")
         hot = {}
         for i, t in enumerate(self.kw.get_theme_top(10) or [], 1):
             cd = t.get("thema_grp_cd", t.get("thma_grp_cd", ""))
@@ -737,11 +825,23 @@ def _event_theme(day: str):
 
 
 def start_thread(kw, is_holiday=lambda: False) -> threading.Thread:
-    """섹터 수집기가 부름 — 20초마다 step(). 예외는 찍고 계속(수집기 본업에 영향 X)."""
-    r = Runner(kw, is_holiday)
+    """섹터 수집기가 부름 — 20초마다 step(). 예외는 찍고 계속(수집기 본업에 영향 X).
+    ★ 12-29 LS 키가 있으면 순위·테마·잔량은 LS(1단계 이전), 키움은 ⑤ 장중 투자자 + 하루 3번 대조 + LS 실패한 분만."""
+    ls = None
+    try:
+        import sys as _s
+        _s.path.insert(0, os.path.join(_BASE, "core"))
+        from ls_api import LSApi
+        ls = LSApi()
+        if not ls.enabled:
+            ls = None
+    except Exception as e:
+        print(f"⚠️ [당일 부각] LS 연결 못 함 → 키움만: {e}")
+    _LS["api"] = ls
+    r = Runner(kw, is_holiday, ls=ls)
 
     def loop():
-        print("⚡ [당일 부각] 스레드 시작 (08:00~15:20, 키움 토큰 공유)")
+        print(f"⚡ [당일 부각] 스레드 시작 (08:00~15:20, 순위·테마 = {'LS' if ls else '키움'} · 장중 투자자 = 키움)")
         err_at = 0
         while True:
             try:

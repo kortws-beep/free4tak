@@ -183,6 +183,60 @@ class NowPanel(unittest.TestCase):
         self.assertEqual(H.card_high(c, DAY, MCAP, "13:00"), [])      # 아침(09:30 전) 고점 기준 판엔 안 걸림
 
 
+class LSSource1229(unittest.TestCase):
+    """★ 12-29 1단계 LS 이전 — LS 먼저, 실패하면 그 분만 키움 · 키움은 09:30·11:00·14:00 대조만 · 잔량비는 t8407."""
+    class FakeLS:
+        def __init__(self, fail=False): self.fail, self.calls = fail, []
+        def rise_top(self, exch, pages):
+            self.calls.append(("t1441", exch))
+            if self.fail:
+                raise RuntimeError("LS 끊김")
+            return [{"shcode": "000001", "hname": "가", "price": 1050, "sign": "2", "diff": "5.00", "volume": 1000},
+                     {"shcode": "000002", "hname": "나", "price": 950, "sign": "5", "diff": "-5.00", "volume": 500}]
+        def tr(self, path, tr_cd, body, cont_key="", cont=False):
+            self.calls.append((tr_cd,))
+            return {"t8407OutBlock1": [{"shcode": "000001", "totofferrem": 3000, "totbidrem": 1000, "chdegree": "150.5"}]}, ""
+
+    class FakeKW:
+        def __init__(self): self.calls = []
+        def _post(self, path, api, body, next_key=None, with_next=False):
+            self.calls.append(api)
+            rows = [{"stk_cd": "000001_AL", "stk_nm": "가", "cur_prc": "+1050", "flu_rt": "+5.00", "now_trde_qty": "1000",
+                     "cntr_str": "120", "sel_req": "10", "buy_req": "5"}]
+            if api == "ka10027":
+                return ({"pred_pre_flu_rt_upper": rows}, "") if with_next else {"pred_pre_flu_rt_upper": rows}
+            return {"trde_qty_sdnin": []}
+
+    def test_ls_first_and_kiwoom_check(self):
+        c, path = _db()
+        ls, kw = self.FakeLS(), self.FakeKW()
+        r = H.Runner(kw, db=path, ls=ls)
+        r.snap(c, DAY, datetime.datetime(2026, 12, 29, 9, 31, 5), "3")
+        self.assertEqual(r.src, "LS")
+        self.assertEqual(kw.calls, [])                                   # 평소 분엔 키움 0번
+        self.assertEqual(c.execute("SELECT flu FROM snap WHERE code='000002'").fetchone()[0], -5.0)   # 부호 그대로
+        r.snap(c, DAY, datetime.datetime(2026, 12, 29, 9, 30, 5), "3")
+        self.assertIn("ka10027", kw.calls)                               # 09:30 대조
+        self.assertGreater(c.execute("SELECT COUNT(*) FROM snap_kw").fetchone()[0], 0)
+        r.snap(c, DAY, datetime.datetime(2026, 12, 29, 8, 10, 5), "2")
+        self.assertEqual(ls.calls[-1], ("t1441", "N"))                   # 프리장 = NXT
+
+    def test_fallback_and_jr(self):
+        c, path = _db()
+        ls, kw = self.FakeLS(fail=True), self.FakeKW()
+        r = H.Runner(kw, db=path, ls=ls)
+        r.snap(c, DAY, datetime.datetime(2026, 12, 29, 9, 31, 5), "3")
+        self.assertEqual(r.src, "키움")
+        H._LS["api"] = self.FakeLS()
+        try:
+            c.execute("DELETE FROM snap")
+            c.execute("INSERT INTO snap VALUES (?,?,?,?,?,?,?,?,?,?,?)", (DAY, f"{DAY} 09:31:05", "000001", "가", 1050, 5, 1000, None, None, None, "3"))
+            rows = H.enrich(c, DAY, "09:31", [{"code": "000001"}])
+            self.assertEqual((rows[0]["jr"], rows[0]["cntr"]), (3.0, 150.5))
+        finally:
+            H._LS["api"] = None
+
+
 class StepSchedule(unittest.TestCase):
     def test_off_hours_and_holiday(self):
         _, path = _db()

@@ -49,7 +49,7 @@ flowchart TB
 
 ## 소제목 A. 장중 섹터 모니터 (`yeongam9-sector.service`)
 
-> ★ **12-29 ⚡ 당일 부각 스레드**(`intelligence/hot_pick.py`, 대장 ①~④ + 아라 ⑤⑥ · **대장 키움 단타용, 봇 연결 X**): 이 서비스 안에서 별도 스레드로 08:00~15:20 — 새 프로그램이면 키움 토큰이 새로 발급돼 리나 토큰이 무효될 수 있어 **같은 프로세스 토큰 공유**. 1분마다 ka10027(등락률 상위 2장, 프리장은 NXT)·ka10023(10분 급증), 10분마다 ka10065(외인 9000·기관 9999), 09:05~09:30 5분마다 키움 상위 테마 10개 · 스레드 예외는 찍고 계속(섹터 수집 그대로) → `hot_pick.db` → 대시보드 `/picks` 맨 위·손님 화면 `/api/hot_picks`.
+> ★ **12-29 ⚡ 당일 부각 스레드**(`intelligence/hot_pick.py`, 대장 ①~④ + 아라 ⑤⑥ · **대장 키움 단타용, 봇 연결 X**): 이 서비스 안에서 별도 스레드로 08:00~15:20 — 새 프로그램이면 키움 토큰이 새로 발급돼 리나 토큰이 무효될 수 있어 **같은 프로세스 토큰 공유**. **12-29 저녁부터 순위·테마·잔량 = LS**(`core/ls_api.py`: t1441 800개·t1533+t1537·t8407, 실패한 분만 키움 ka10027) · 키움은 10분마다 ka10065(외인 9000·기관 9999) + 09:30·11:00·14:00 대조 · 스레드 예외는 찍고 계속(섹터 수집 그대로) → `hot_pick.db` → 대시보드 `/picks` 맨 위·손님 화면 `/api/hot_picks`.
 
 ### A-1. 역할 및 동작 방식
 - **서비스:** [yeongam9-sector.service](file:///home/free4tak/k-bot/stock_bot/deploy/systemd/yeongam9-sector.service) (`Restart=always`, `RestartSec=30s`, `logs/sector_monitor.log` 기록, `kiki_system` 로그 감시 대상).
