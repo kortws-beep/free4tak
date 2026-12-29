@@ -47,7 +47,14 @@ KINDS = {
     "high": "④ 눌림 돌파",
     "inv": "⑤ 장중 외인·기관 동반",
     "news": "⑥ 뉴스·공시 초입",
+    # ★ 12-29 대장 "시간 한정을 두면 에이치브이엠 같은 종목을 놓친다"(10:10~11:00 +3%→+10%) → '지금' 판(5분마다 ~15:20, 굴러가는 창)
+    "stair_now": "① 계단식(최근 60분)",
+    "sector_now": "② 섹터 연동(지금)",
+    "turn_now": "③ 거래 폭발(최근 30분)",
+    "high_now": "④ 눌림 돌파(언제든)",
 }
+NOW_KINDS = ("stair_now", "sector_now", "turn_now", "high_now")
+NOW_END = "15:20"
 
 
 # ============================================================
@@ -409,27 +416,126 @@ def card_high_stair(c, day: str, mcap: dict, at: str) -> list:
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
+def _win(pts: list, since_ts: str) -> list:
+    return [x for x in pts if x[0] >= since_ts and x[0][11:16] >= "09:00"]
+
+
+def card_stair_now(c, day: str, mcap: dict, at: str, window: int = 60) -> list:
+    """① 지금 판: 최근 60분 창에서 계단식(세 토막 저점·고점 오름 3/4↑·되밀림 3% 안·고점 근처) & 창 안에서 +3%↑ & 하루 +5%↑."""
+    end, since = f"{day} {at}:59", _minus(day, at, window) + ":00"
+    last, ser, out = latest(c, day, end), series(c, day, end), []
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = _win(ser.get(code, []), since)
+        m = stair_metrics(pts)
+        if not m or m["steps"] < 3 or m["mdd"] > 3.0 or not m["near"] or m["n"] < window * 0.6:
+            continue
+        gain = (pts[-1][1] / m["first"] - 1) * 100
+        if gain < 3:
+            continue
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "mdd": m["mdd"],
+                    "steps": m["steps"], "gain": round(gain, 1), "score": m["steps"] * 2 - m["mdd"] + min(gain, 15) * 0.4})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_turn_now(c, day: str, mcap: dict, at: str, window: int = 30) -> list:
+    """③ 지금 판: 최근 30분 거래대금 ÷ 시총(회전율) 큰 순 · 최근 10분이 오늘 평균 10분보다 1.2배↑ · 하루 +5%↑."""
+    end = f"{day} {at}:59"
+    last, ser, out = latest(c, day, end), series(c, day, end), []
+    t10, t30 = _minus(day, at, 10) + ":59", _minus(day, at, window) + ":59"
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        if len(pts) < 10:
+            continue
+        q_now, q_10, q_30, q_0 = pts[-1][2], _qty_at(pts, t10), _qty_at(pts, t30), pts[0][2]
+        if not q_10 or not q_30 or q_now <= q_10:
+            continue
+        mins = max(_mins_between(pts[0][0], pts[-1][0]), 10)
+        avg10 = (q_now - q_0) / mins * 10 if q_now > q_0 else 0
+        act = (q_now - q_10) / avg10 if avg10 else 0
+        if act < 1.2:
+            continue
+        v30 = L["price"] * (q_now - q_30) / 1e8
+        turn = v30 / mcap[code] * 100
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "turn": round(turn, 2),
+                    "value": round(v30), "act": round(act, 1), "score": turn * act})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
+def card_high_now(c, day: str, mcap: dict, at: str, recent: int = 10) -> list:
+    """④ 지금 판(시각 제한 없음): 최근 10분 전까지의 당일 고점(언제든) → 그 뒤 3%↑ 눌림 → 최근 10분 안에 그 고점 재돌파 & 거래 붙음."""
+    end, cut = f"{day} {at}:59", _minus(day, at, recent) + ":59"
+    last, ser, out = latest(c, day, end), series(c, day, end), []
+    for code, L in last.items():
+        if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
+            continue
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        before = [x for x in pts if x[0] <= cut]
+        if len(before) < 10:
+            continue
+        hi = max(before, key=lambda x: x[1])
+        after = [x for x in before if x[0] > hi[0]]
+        if not after:
+            continue
+        low = min(after, key=lambda x: x[1])
+        dip = (hi[1] - low[1]) / hi[1] * 100
+        rec = [x for x in pts if x[0] > cut]
+        if dip < PULLBACK or not rec or max(x[1] for x in rec) <= hi[1] or L["price"] < hi[1] * 0.99:
+            continue
+        brk = next(x for x in rec if x[1] > hi[1])
+        m_dn, m_up = _mins_between(hi[0], low[0]), _mins_between(low[0], L["ts"])
+        if m_dn <= 0 or m_up <= 0:
+            continue
+        v_dn, v_up = (low[2] - hi[2]) / m_dn, (L["qty"] - low[2]) / m_up
+        vr = v_up / v_dn if v_dn > 0 else 0
+        if vr < HIGH_VR:
+            continue
+        out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "hi_t": hi[0][11:16],
+                    "hi_flu": hi[3], "dip": round(dip, 1), "low_t": low[0][11:16], "brk_t": brk[0][11:16],
+                    "vr": round(vr, 1), "score": vr})
+    return sorted(out, key=lambda x: -x["score"])[:TOP]
+
+
 def card_inv(c, day: str, mcap: dict, ts: str) -> list:
-    """ts 회차 외인(9000)·기관(9999) 둘 다 순매수 & 직전 회차보다 늘었고 +2~+7%."""
+    """ts 회차 외인(9000)·기관(9999) 둘 다 순매수 & '직전 갱신'보다 늘었고 +2~+7%.
+    ★ 12-29 첫날 고침: 키움 장중 잠정은 정해진 시각에만 바뀜(외인 09:30·11:20·13:20·14:30 / 기관 10:00·11:20·13:20·14:30 쯤)
+      → 10분 전 회차와 비교하면 대부분 '그대로'라 다 빠졌음 → 종목마다 **값이 마지막으로 바뀌기 직전 값**과 비교."""
     rounds = [r[0] for r in c.execute("SELECT DISTINCT ts FROM inv WHERE date=? AND ts<=? ORDER BY ts", (day, ts))]
     if not rounds:
         return []
-    now, prev = rounds[-1], (rounds[-2] if len(rounds) > 1 else None)
-    get = lambda t, k: {r[0]: r[1] for r in c.execute("SELECT code, net FROM inv WHERE date=? AND ts=? AND kind=?", (day, t, k))}
-    f, o = get(now, "frgn"), get(now, "orgn")
-    fp, op = (get(prev, "frgn"), get(prev, "orgn")) if prev else ({}, {})
+    now = rounds[-1]
+    hist = {}
+    for t, kind, code, net in c.execute("SELECT ts, kind, code, net FROM inv WHERE date=? AND ts<=? ORDER BY ts", (day, ts)):
+        h = hist.setdefault((kind, code), [])
+        if not h or h[-1][1] != net:
+            h.append((t, net))                      # 바뀐 값만 남김
+
+    def inc(kind, code):
+        h = hist.get((kind, code)) or []
+        if not h:
+            return None, None, None
+        if h[-1][0] > now:
+            return None, None, None
+        prev = h[-2][1] if len(h) > 1 else 0
+        return h[-1][1], h[-1][1] - prev, h[-1][0][11:16]
+    cur = {k: {r[0] for r in c.execute("SELECT code FROM inv WHERE date=? AND ts=? AND kind=?", (day, now, k))}
+           for k in ("frgn", "orgn")}
     last, out = latest(c, day, ts + ":59"), []
-    for code in set(f) & set(o):
+    for code in cur["frgn"] & cur["orgn"]:
         L = last.get(code)
-        if not L or f[code] <= 0 or o[code] <= 0 or not (2 <= L["flu"] <= 7) or not eligible(code, L["name"], L["flu"], mcap):
+        if not L or not (2 <= L["flu"] <= 7) or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        df, do = f[code] - fp.get(code, 0), o[code] - op.get(code, 0)
-        if prev and (df <= 0 and do <= 0):
+        fn, df, ft = inc("frgn", code)
+        on, do, ot = inc("orgn", code)
+        if not fn or not on or fn <= 0 or on <= 0 or (df <= 0 and do <= 0):
             continue
         amt = (max(df, 0) + max(do, 0)) * L["price"] / 1e8
         out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"],
-                    "frgn_eok": round(f[code] * L["price"] / 1e8, 1), "orgn_eok": round(o[code] * L["price"] / 1e8, 1),
-                    "inc_eok": round(amt, 1), "score": amt})
+                    "frgn_eok": round(fn * L["price"] / 1e8, 1), "orgn_eok": round(on * L["price"] / 1e8, 1),
+                    "inc_eok": round(amt, 1), "upd": max(ft or "", ot or ""), "score": amt})
     return sorted(out, key=lambda x: -x["score"])[:TOP]
 
 
@@ -488,15 +594,19 @@ def load_cards(day: str = None, db: str = None) -> dict:
                 cards.setdefault("high", {"slots": {}})["slots"][at] = d.get("rows", [])
             else:
                 cards[kind] = {"at": at, **d}
-        hits = {}
-        for kind, d in cards.items():
-            rows = [r for s in d["slots"].values() for r in s] if kind == "high" else d.get("rows", [])
-            for r in rows:
-                hits.setdefault(r["code"], set()).add(kind)
-        star = {k: sorted(v, key=list(KINDS).index) for k, v in hits.items() if len(v) > 1}
+        def stars(kinds):
+            hits = {}
+            for kind in kinds:
+                d = cards.get(kind)
+                if not d:
+                    continue
+                rows = [r for s in d["slots"].values() for r in s] if kind == "high" else d.get("rows", [])
+                for r in rows:
+                    hits.setdefault(r["code"], set()).add(kind)
+            return {k: [KINDS[x][0] for x in sorted(v, key=list(KINDS).index)] for k, v in hits.items() if len(v) > 1}
         last = c.execute("SELECT MAX(ts) FROM snap WHERE date=?", (day,)).fetchone()[0]
-        return {"date": day, "cards": cards, "star": {k: [KINDS[x][0] for x in v] for k, v in star.items()},
-                "names": KINDS, "last_snap": last}
+        return {"date": day, "cards": cards, "star": stars(("stair", "sector", "turn", "high", "inv", "news")),
+                "star_now": stars(NOW_KINDS + ("inv", "news")), "names": KINDS, "last_snap": last}
     except sqlite3.Error as e:
         return {"date": day, "cards": {}, "err": str(e)}
     finally:
@@ -563,9 +673,9 @@ class Runner:
                 self.snap(c, day, now, "2" if hm < "09:00" else "3")
             if hm < "09:00":
                 return "프리장 기록"
-            # ⑤ 10분마다(09:20~14:20)
+            # ⑤ 10분마다(09:20~15:20 — 12-29 대장 '시간 한정 풀기')
             slot = hm[:4] + "0"
-            if "09:20" <= hm <= "14:20" and slot != self.last_inv:
+            if "09:20" <= hm <= NOW_END and slot != self.last_inv:
                 self.last_inv = slot
                 ts = f"{day} {hm}"
                 for kind, orgn in (("frgn", "9000"), ("orgn", "9999")):
@@ -598,8 +708,17 @@ class Runner:
                     c.execute("INSERT OR REPLACE INTO cards_extra VALUES (?,?,?,?)",
                               (day, "high_stair", at, json.dumps({"rows": rows}, ensure_ascii=False)))
                     c.commit()
-            # ⑥ 5분마다 09:00~15:00
-            if hm <= "15:00" and hm[-1] in "05" and (day, "news", hm) not in self.done:
+            # ★ 12-29 '지금' 판 ①②③④ — 09:35~15:20 5분마다(굴러가는 창, 시각 제한 없음)
+            if "09:35" <= hm <= NOW_END and hm[-1] in "05" and (day, "now", hm) not in self.done:
+                self.done.add((day, "now", hm))
+                if hm[-1] == "0" or not self.hot_cache:          # 테마는 10분마다 다시(키움 11번)
+                    self.hot_cache = self.hot_themes() or self.hot_cache
+                save_card(c, day, "stair_now", hm, card_stair_now(c, day, mcap, hm))
+                save_card(c, day, "sector_now", hm, card_sector(c, day, mcap, self.hot_cache, {}, hm))
+                save_card(c, day, "turn_now", hm, card_turn_now(c, day, mcap, hm))
+                save_card(c, day, "high_now", hm, card_high_now(c, day, mcap, hm))
+            # ⑥ 5분마다 09:00~15:20
+            if hm <= NOW_END and hm[-1] in "05" and (day, "news", hm) not in self.done:
                 self.done.add((day, "news", hm))
                 save_card(c, day, "news", hm, card_news(c, day, mcap, hm))
             return "장중"

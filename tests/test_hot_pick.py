@@ -144,6 +144,45 @@ class LoadCards(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(d))["date"], DAY)
 
 
+class NowPanel(unittest.TestCase):
+    """★ 12-29 대장 "시간 한정 두면 에이치브이엠 같은 종목 놓친다" — 10시 넘어 터지는 종목을 '지금' 판이 잡는지."""
+    def test_late_mover(self):
+        c, path = _db()
+        ts = _mins("09:00", 121)                    # 09:00~11:00
+        # 늦게 터짐: 10:00까지 +3% 옆걸음 → 10:00~11:00 계단식으로 +10%
+        p = lambda i: 1030 if i < 60 else 1030 + (i - 60) * 1.2
+        q = lambda i: 1000 * i if i < 60 else 60000 + 5000 * (i - 60)
+        _put(c, "000001", "늦은주", [(t, p(i), q(i), p(i) / 10 - 100) for i, t in enumerate(ts)])
+        st = H.card_stair_now(c, DAY, MCAP, "11:00")
+        self.assertEqual([r["name"] for r in st], ["늦은주"])
+        self.assertGreaterEqual(st[0]["gain"], 3)
+        tu = H.card_turn_now(c, DAY, MCAP, "11:00")
+        self.assertEqual([r["name"] for r in tu], ["늦은주"])
+        self.assertEqual(H.card_stair(c, DAY, MCAP, "09:30"), [])     # 09:30 판은 못 잡음(그래서 '지금' 판)
+        for k in ("stair_now", "turn_now"):
+            H.save_card(c, DAY, k, "11:00", st if k == "stair_now" else tu)
+        d = H.load_cards(DAY, db=path)
+        self.assertEqual(d["star_now"]["000001"], ["①", "③"])
+        self.assertEqual(d["star"], {})
+
+    def test_high_any_time(self):
+        c, _ = _db()
+        ts = _mins("09:00", 151)                    # 09:00~11:30
+        def p(i):                                   # 10:00 고점 1080 → 10:40 1040 → 11:25~ 1085 돌파
+            if i <= 60: return 1000 + i * 4 / 3
+            if i <= 100: return 1080 - (i - 60)
+            return min(1040 + (i - 100) * 1.0, 1090)
+        def q(i):
+            if i <= 60: return 3000 * i
+            if i <= 100: return 180000 + 500 * (i - 60)
+            return 200000 + 4000 * (i - 100)
+        _put(c, "000001", "언제든돌파", [(t, p(i), q(i), p(i) / 10 - 100) for i, t in enumerate(ts)])
+        out = H.card_high_now(c, DAY, MCAP, "11:30")
+        self.assertEqual([r["name"] for r in out], ["언제든돌파"])
+        self.assertEqual(out[0]["hi_t"], "10:00")
+        self.assertEqual(H.card_high(c, DAY, MCAP, "13:00"), [])      # 아침(09:30 전) 고점 기준 판엔 안 걸림
+
+
 class StepSchedule(unittest.TestCase):
     def test_off_hours_and_holiday(self):
         _, path = _db()
