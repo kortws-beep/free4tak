@@ -87,6 +87,19 @@ def _num(v) -> float:
         return 0.0
 
 
+def T(day: str, hhmm: str) -> str:
+    """★ 12-30 'HH:MM'을 그날 장 시각에 맞게 민 값(core/market_hours — 수능일·새해 첫 거래일 10:00 개장 등).
+    12시 전 시각은 개장 지연, 12시 뒤는 마감 지연 적용. 평소엔 그대로."""
+    try:
+        import sys as _s
+        _s.path.insert(0, os.path.join(_BASE, "core"))
+        import market_hours
+        v = market_hours.shifted(hhmm.replace(":", ""), day)
+        return f"{v[:2]}:{v[2:]}"
+    except Exception:
+        return hhmm
+
+
 def code6(raw: str) -> str:
     """키움 통합·NXT 코드 '005930_AL'·'229640_NX' → '005930'."""
     return (raw or "").split("_")[0].lstrip("A")
@@ -226,7 +239,7 @@ def card_stair(c, day: str, mcap: dict, until: str = "09:30") -> list:
         m = stair_metrics(ser.get(code, []))
         if not m or m["steps"] < 3 or m["mdd"] > 3.0 or not m["near"]:
             continue
-        pre = any(ts[11:16] < "09:00" for ts, *_ in ser.get(code, []))
+        pre = any(ts[11:16] < T(day, "09:00") for ts, *_ in ser.get(code, []))
         out.append({"code": code, "name": L["name"], "flu": L["flu"], "price": L["price"], "mdd": m["mdd"],
                     "steps": m["steps"], "pre": pre,
                     "score": m["steps"] * 2 - m["mdd"] + min(L["flu"], 20) * 0.2 + (1 if pre else 0)})
@@ -334,7 +347,7 @@ def card_turn(c, day: str, mcap: dict, until: str = "09:30") -> list:
     for code, L in last.items():
         if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= T(day, "09:00")]
         if len(pts) < 5:
             continue
         q_now, q_10, q_0 = pts[-1][2], _qty_at(pts, t10), pts[0][2]
@@ -370,15 +383,15 @@ def card_high(c, day: str, mcap: dict, at: str) -> list:
       아침 고점 = 09:00~09:30 최고가, 그때 등락 +5%↑ · 눌림 = 고점 뒤 고점 대비 3%↑ 빠짐(그전에 고점을 넘으면 계단식이라 뺌)
       · 돌파 = 눌림 뒤 아침 고점을 처음 넘은 시각이 이 회차 구간(11시 = 09:30~11:00, 13시 = 11:00~13:00, 14시 = 13:00~14:00)
       · 지금도 아침 고점 99% 위 · 거래 = 돌파 구간(바닥→지금) 분당 거래 ÷ 눌림 구간(고점→바닥) 분당 거래 ≥1.2(눌릴 땐 줄고 뚫을 땐 붙음)."""
-    since = HIGH_SLOTS.get(at, "09:30")
+    since = {T(day, k): T(day, v) for k, v in HIGH_SLOTS.items()}.get(at, T(day, "09:30"))
     end = f"{day} {at}:59"
     ser, last, out = series(c, day, end), latest(c, day, end), []
     for code, pts in ser.items():
         L = last.get(code)
         if not L or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        pts = [x for x in pts if x[0][11:16] >= "09:00"]
-        am = [x for x in pts if x[0][11:16] <= "09:30"]
+        pts = [x for x in pts if x[0][11:16] >= T(day, "09:00")]
+        am = [x for x in pts if x[0][11:16] <= T(day, "09:30")]
         if len(am) < 5:
             continue
         hi = max(am, key=lambda x: x[1])
@@ -409,7 +422,7 @@ def card_high(c, day: str, mcap: dict, at: str) -> list:
 
 def card_high_stair(c, day: str, mcap: dict, at: str) -> list:
     """★ 12-29 첫 ④(대장 "계단식 돌파 유형") — 화면엔 안 씀, cards_extra에 기록만(새 ④ 눌림 돌파와 비교용). 09:30에 +3%↑였던 종목이 최근 10분 고가를 새로 쓰고 거래량 1.5배."""
-    base = latest(c, day, f"{day} 09:30:59")
+    base = latest(c, day, f"{day} {T(day, '09:30')}:59")
     end = f"{day} {at}:59"
     t10 = _minus(day, at, 10) + ":59"
     ser, last, out = series(c, day, end), latest(c, day, end), []
@@ -417,7 +430,7 @@ def card_high_stair(c, day: str, mcap: dict, at: str) -> list:
         L = last.get(code)
         if not L or B["flu"] < 3 or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= T(day, "09:00")]
         before = [x for x in pts if x[0] <= t10]
         recent = [x for x in pts if x[0] > t10]
         if len(before) < 5 or not recent:
@@ -440,7 +453,7 @@ def card_high_stair(c, day: str, mcap: dict, at: str) -> list:
 
 
 def _win(pts: list, since_ts: str) -> list:
-    return [x for x in pts if x[0] >= since_ts and x[0][11:16] >= "09:00"]
+    return [x for x in pts if x[0] >= since_ts and x[0][11:16] >= T(since_ts[:10], "09:00")]
 
 
 def card_stair_now(c, day: str, mcap: dict, at: str, window: int = 60) -> list:
@@ -470,7 +483,7 @@ def card_turn_now(c, day: str, mcap: dict, at: str, window: int = 30) -> list:
     for code, L in last.items():
         if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= T(day, "09:00")]
         if len(pts) < 10:
             continue
         q_now, q_10, q_30, q_0 = pts[-1][2], _qty_at(pts, t10), _qty_at(pts, t30), pts[0][2]
@@ -495,7 +508,7 @@ def card_high_now(c, day: str, mcap: dict, at: str, recent: int = 10) -> list:
     for code, L in last.items():
         if L["flu"] < 5 or not eligible(code, L["name"], L["flu"], mcap):
             continue
-        pts = [x for x in ser.get(code, []) if x[0][11:16] >= "09:00"]
+        pts = [x for x in ser.get(code, []) if x[0][11:16] >= T(day, "09:00")]
         before = [x for x in pts if x[0] <= cut]
         if len(before) < 10:
             continue
@@ -567,7 +580,7 @@ def activity10(c, day: str, at: str) -> dict:
     end, t10 = f"{day} {at}:59", _minus(day, at, 10) + ":59"
     out = {}
     for code, pts in series(c, day, end).items():
-        pts = [x for x in pts if x[0][11:16] >= "09:00"]
+        pts = [x for x in pts if x[0][11:16] >= T(day, "09:00")]
         if len(pts) < 12:
             continue
         q10 = _qty_at(pts, t10)
@@ -709,7 +722,7 @@ class Runner:
                               [(day, ts, r["code"], r["name"], r["price"], r["flu"], r["sdnin_rt"], r["now_qty"], r["prev_qty"])
                                for r in sg if r["code"]])
         hm = now.strftime("%H:%M")
-        if self.src == "LS" and hm[:5] in ("09:30", "11:00", "14:00") and (day, "kw", hm) not in self.done:
+        if self.src == "LS" and hm[:5] in (T(day, "09:30"), T(day, "11:00"), "14:00") and (day, "kw", hm) not in self.done:
             self.done.add((day, "kw", hm))                     # 키움 대조(하루 3번 × 3장)
             try:
                 kr = fetch_rise(self.kw, stex="3", pages=3)
@@ -754,19 +767,19 @@ class Runner:
         day, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
         if now.weekday() >= 5 or self.is_holiday():
             return "쉬는 날"
-        if not ("08:00" <= hm <= "15:20") or ("08:50" < hm < "09:00"):
+        if not ("08:00" <= hm <= T(day, "15:20")) or (T(day, "08:50") < hm < T(day, "09:00")):
             return "시간 밖"
         c = conn(self.db)
         try:
             mcap = self._mcap(day)
             if time.time() - self.last_snap >= 55:
                 self.last_snap = time.time()
-                self.snap(c, day, now, "2" if hm < "09:00" else "3")
-            if hm < "09:00":
+                self.snap(c, day, now, "2" if hm < T(day, "09:00") else "3")
+            if hm < T(day, "09:00"):
                 return "프리장 기록"
             # ⑤ 10분마다(09:20~15:20 — 12-29 대장 '시간 한정 풀기')
             slot = hm[:4] + "0"
-            if "09:20" <= hm <= NOW_END and slot != self.last_inv:
+            if T(day, "09:20") <= hm <= T(day, NOW_END) and slot != self.last_inv:
                 self.last_inv = slot
                 ts = f"{day} {hm}"
                 for kind, orgn in (("frgn", "9000"), ("orgn", "9999")):
@@ -776,11 +789,12 @@ class Runner:
                 c.commit()
                 save_card(c, day, "inv", hm, card_inv(c, day, mcap, ts))
             # ①②③ 09:05~09:30 5분마다(진행 중) → 09:30 확정
-            if "09:05" <= hm and (day, "fix930") not in self.done:
-                at = hm if hm < "09:30" else "09:30"        # 09:30을 놓쳤어도(재시작) 09:30까지 자료로 확정
-                if (at == "09:30" or hm[-1] in "05") and (day, "sec", at) not in self.done:
+            o930 = T(day, "09:30")                          # ★ 12-30 새해 첫 거래일(10:00 개장)엔 10:30 확정
+            if T(day, "09:05") <= hm and (day, "fix930") not in self.done:
+                at = hm if hm < o930 else o930              # 09:30을 놓쳤어도(재시작) 09:30까지 자료로 확정
+                if (at == o930 or hm[-1] in "05") and (day, "sec", at) not in self.done:
                     self.done.add((day, "sec", at))
-                    final = at == "09:30"
+                    final = at == o930
                     self.hot_cache = self.hot_themes() or self.hot_cache
                     ev_themes, _why = _event_theme(day)
                     evm = lina_theme_members(ev_themes)
@@ -792,7 +806,7 @@ class Runner:
                     if final:
                         self.done.add((day, "fix930"))
             # ④ 11·13·14시
-            for at in ("11:00", "13:00", "14:00"):
+            for at in (T(day, "11:00"), T(day, "13:00"), T(day, "14:00")):
                 if hm >= at and (day, "high", at) not in self.done and hm <= _minus(day, at, -20)[11:]:
                     self.done.add((day, "high", at))
                     save_card(c, day, "high", at, card_high(c, day, mcap, at))
@@ -801,7 +815,7 @@ class Runner:
                               (day, "high_stair", at, json.dumps({"rows": rows}, ensure_ascii=False)))
                     c.commit()
             # ★ 12-29 '지금' 판 ①②③④ — 09:35~15:20 5분마다(굴러가는 창, 시각 제한 없음)
-            if "09:35" <= hm <= NOW_END and hm[-1] in "05" and (day, "now", hm) not in self.done:
+            if T(day, "09:35") <= hm <= T(day, NOW_END) and hm[-1] in "05" and (day, "now", hm) not in self.done:
                 self.done.add((day, "now", hm))
                 if hm[-1] == "0" or not self.hot_cache:          # 테마는 10분마다 다시(키움 11번)
                     self.hot_cache = self.hot_themes() or self.hot_cache
@@ -810,7 +824,7 @@ class Runner:
                 save_card(c, day, "turn_now", hm, card_turn_now(c, day, mcap, hm))
                 save_card(c, day, "high_now", hm, card_high_now(c, day, mcap, hm))
             # ⑥ 5분마다 09:00~15:20
-            if hm <= NOW_END and hm[-1] in "05" and (day, "news", hm) not in self.done:
+            if T(day, "09:00") <= hm <= T(day, NOW_END) and hm[-1] in "05" and (day, "news", hm) not in self.done:
                 self.done.add((day, "news", hm))
                 save_card(c, day, "news", hm, card_news(c, day, mcap, hm))
             return "장중"

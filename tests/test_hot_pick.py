@@ -251,6 +251,51 @@ class ThemeStreak1229(unittest.TestCase):
         self.assertEqual(H.theme_streak("2026-12-25", db), {})                       # 오늘 방송 없음
 
 
+class NewYear0104(unittest.TestCase):
+    """★ 12-30 새해 첫 거래일(2027-01-04) 10:00 개장 — 카드 시각이 한 시간씩 밀리는지(core/market_hours)."""
+    def test_shift(self):
+        self.assertEqual(H.T("2027-01-04", "09:30"), "10:30")
+        self.assertEqual(H.T("2027-01-04", "11:00"), "12:00")
+        self.assertEqual(H.T("2027-01-04", "14:00"), "14:00")      # 마감은 그대로(15:30)
+        self.assertEqual(H.T("2026-12-29", "09:30"), "09:30")      # 평소 날은 그대로
+
+    def test_day_schedule(self):
+        _, path = _db()
+
+        class FK:
+            def __init__(s): s.n = 0
+            def _post(s, path_, api, body, next_key=None, with_next=False):
+                s.n += 1
+                rows = [{"stk_cd": "000001_AL", "stk_nm": "가", "cur_prc": str(1000 + s.n), "flu_rt": "+6.0",
+                         "now_trde_qty": str(1000 * s.n), "cntr_str": "120", "sel_req": "3", "buy_req": "1"}]
+                if api == "ka10027":
+                    return ({"pred_pre_flu_rt_upper": rows}, "") if with_next else {"pred_pre_flu_rt_upper": rows}
+                if api == "ka10065":
+                    return {"opmr_invsr_trde_upper": []}
+                return {"trde_qty_sdnin": []}
+            def get_theme_top(s, n): return []
+            def get_theme_stocks(s, cd): return []
+        H.time.sleep, old = (lambda x: None), H.time.sleep
+        try:
+            r = H.Runner(FK(), db=path)
+            r.mcap, r.mcap_day = {"000001": 5000.0}, "2027-01-04"
+            t = datetime.datetime(2027, 1, 4, 8, 0)
+            while t <= datetime.datetime(2027, 1, 4, 14, 30):
+                r.last_snap = 0
+                r.step(t)
+                t += datetime.timedelta(minutes=1)
+        finally:
+            H.time.sleep = old
+        c = H.conn(path)
+        at = lambda k: [x[0] for x in c.execute("SELECT at FROM cards WHERE kind=? ORDER BY at", (k,))]
+        self.assertEqual(at("stair")[0], "10:05")                 # 09:05 → 10:05
+        self.assertEqual(at("stair")[-1], "10:30")                # 09:30 확정 → 10:30
+        self.assertEqual(at("high"), ["12:00", "13:00", "14:00"])
+        self.assertEqual(at("stair_now")[0], "10:35")
+        self.assertEqual(at("inv")[0], "10:20")
+        self.assertEqual(c.execute("SELECT MIN(ts) FROM snap WHERE stex='3'").fetchone()[0][11:16], "10:00")
+
+
 class StepSchedule(unittest.TestCase):
     def test_off_hours_and_holiday(self):
         _, path = _db()
