@@ -21,13 +21,21 @@ HTML = """<!DOCTYPE html>
 <style>
  :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8;--g:#4ade80;--r:#f87171;--y:#facc15}
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
- h1{font-size:18px;margin:6px 0 2px}.sub{color:var(--sub);font-size:12px;margin-bottom:8px}
+ h1{font-size:19px;margin:6px 0 2px}.sub{color:var(--sub);font-size:13px;margin-bottom:8px}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
- h2{font-size:15px;margin:0 0 4px}.why{font-size:11px;color:var(--sub);margin-bottom:8px}
- .row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--bd);font-size:13px}
- .row b{font-weight:600}.small{font-size:11px;color:var(--sub)}.p{color:var(--g)}.m{color:var(--r)}
- .warn{color:var(--y);font-size:12px;margin:4px 0}
+ h2{font-size:16px;margin:0 0 4px}.why{font-size:12px;color:var(--sub);margin-bottom:8px}
+ .row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--bd);font-size:14px}
+ .row b{font-weight:600}.small{font-size:12px;color:var(--sub)}.p{color:var(--g)}.m{color:var(--r)}
+ .warn{color:var(--y);font-size:13px;margin:4px 0}
+  /* ★ 12-31 PC: 당일 부각은 맨 위 그대로, 아래 후보 카드는 왼쪽 메뉴 → 오른쪽 한 화면(고른 것만) */
+ .pkm{display:none}.pk{margin-top:10px}
+ @media (min-width:1100px){.pk{display:grid;grid-template-columns:240px 1fr;gap:12px;align-items:start}
+  .pkm{display:flex;flex-direction:column;gap:6px;position:sticky;top:76px}
+  .pkm button{text-align:left;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:15px;cursor:pointer}
+  .pkm button:hover{color:var(--tx);border-color:#60a5fa}
+  .pkm button.on{color:#fff;font-weight:700;border-color:transparent;background:linear-gradient(135deg,#2563eb,#7c3aed);box-shadow:0 0 12px rgba(99,102,241,.4)}
+  #pkg{display:block}#pkg>.card{display:none;min-height:420px}#pkg>.card.on{display:block}}
  /*ANCHOR_CSS*//*FOLD_CSS*/
 </style></head><body>
 <h1>🎯 오늘의 후보</h1><div class="sub" id="sub">불러오는 중…</div>
@@ -41,7 +49,7 @@ HTML = """<!DOCTYPE html>
  <div class="card"><h2>💰 저PBR2 (중소형 · 실적 점프)</h2><div class="why">시총 1,000~5,000억 & PBR 1 미만 중 <b>영업이익 +70%↑</b>(연간 확정·최근 분기 전년비·올해 추정 중 하나라도, 직전 30억 미만 저기저는 안 셈) · 증권사·부채비율 200%↑·분기 적자·거래정지 뺌 · 점프 많은 순 → PBR 낮은 순 · 매주 월요일 다시 고름(아라 #32 기준 — 11-17→12-24 18개 중 15승) · 분할·연결 편입으로 튄 숫자는 공시 확인 · <b>대장 키움 실 테스트용</b></div><div id="p2"></div></div>
  <div class="card"><h2>📺 유튜브 카드 (매경·MTN)</h2><div class="why">두 방송 화면 추천 카드(매수·목표·손절) 중 <b>최근 10방송일 3번 이상</b> 추천된 종목만(같은 전문가가 2일 안에 다른 방송 = 1번) — 말로만 언급·지난 성과 카드는 뺌 · 2분마다 새로 (12-09~)</div><div id="mk">불러오는 중…</div></div>
  <div class="card"><h2>🛡️ 방패</h2><div class="why">대장 관심그룹 '방패_' · AI 빠지는데 방패 버티면 헤지 작동 중</div><div id="sh"></div></div>
-</div>
+</div></div>
 <div class="small" style="margin-top:10px">리나가 거래일 06:00(고무공·반도체·반작용·🏔️버팀목·⚓닻, 전일 종가·어젯밤 미국장 기준)·09:10(방패, 특별일은 밀림)에 계산 · 매매 신호 아님 — 대장 판단 재료 · 리나 <b>!고무공</b> <b>!반도체</b> <b>!반작용</b> <b>!방패</b>로 지금 값 다시 보기</div>
 <script>
 /*FOLD_JS*/
@@ -106,6 +114,17 @@ fetch('api/mk_cards?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(M=
  el.innerHTML=(h||'<div class="small">최근 10방송일에 3번 이상 추천된 종목이 없어요</div>')+(M.err?`<div class="warn">시세 못 받음: ${esc(M.err)}</div>`:'')+
   `<div class="small" style="margin-top:4px">${esc(M.session||'')} ${esc(M.at||'')} 기준 · 가격은 가장 최근 카드 · 매매 신호 아님(sbot 연결은 12-19 평가 뒤)</div>`;fold('mk');
 }).catch(()=>{document.getElementById('mk').innerHTML='<div class="small">불러오기 실패</div>';});
-</script></body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=False)).replace("/*ANCHOR_JS*/", _ac.js(guest=False)) \
+</script>
+<script>/* ★ 12-31 후보 왼쪽 메뉴 */
+(function(){const g=document.getElementById('pkg'),m=document.getElementById('pkm');if(!g||!m)return;
+ const cs=[...g.children].filter(c=>c.classList.contains('card'));
+ cs.forEach((c,i)=>{c.dataset.k='k'+i;const h=c.querySelector('h2');const b=document.createElement('button');
+  b.textContent=h?h.textContent.replace(/\s*\(.*$/,''):('카드 '+(i+1));b.dataset.k='k'+i;b.onclick=()=>pick('k'+i);m.appendChild(b)});
+ function pick(k){cs.forEach(c=>c.classList.toggle('on',c.dataset.k==k));[...m.children].forEach(b=>b.classList.toggle('on',b.dataset.k==k));
+  try{localStorage.setItem('picks_pane',k)}catch(e){}}
+ let k='k0';try{k=localStorage.getItem('picks_pane')||'k0'}catch(e){};if(!cs.some(c=>c.dataset.k==k))k='k0';pick(k);
+})();</script>
+</body></html>""".replace("/*ANCHOR_CSS*/", _ac.css(guest=False)).replace("/*ANCHOR_JS*/", _ac.js(guest=False)) \
     .replace("/*FOLD_CSS*/", _fj.CSS + _hv.CSS).replace("/*FOLD_JS*/", _fj.JS + _hv.JS + _hv.QA_JS) \
-    .replace('<div class="grid">', '<div class="grid">' + _hv.card(guest=False) + _hv.qa_card(guest=False), 1)   # ★ 12-29 ⚡ 당일 부각 맨 위
+    .replace('<div class="grid">', '<div class="grid">' + _hv.card(guest=False) + '</div><div class="pk"><div class="pkm" id="pkm"></div>'
+             '<div class="grid" id="pkg">' + _hv.qa_card(guest=False), 1)   # ★ 12-29 ⚡ 당일 부각 맨 위
