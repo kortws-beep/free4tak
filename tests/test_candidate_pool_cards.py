@@ -79,9 +79,11 @@ def _make_cards_db(path: str):
 def _make_youtube_db(path: str):
     c = sqlite3.connect(path)
     c.execute("CREATE TABLE youtube_picks (stock_name TEXT, pick_date TEXT, channel TEXT, expert TEXT)")
+    import datetime as _d                          # ★ 12-31 날짜를 오늘 기준으로(고정 12-10·12-15는 12-31에 기간 밖으로 밀려 실패)
+    t = _d.date.today()
     c.executemany("INSERT INTO youtube_picks VALUES (?,?,?,?)", [
-        ("삼성전자", "2026-12-10", "매경", "전문가A"),
-        ("삼성전자", "2026-12-15", "MTN", "전문가B"),
+        ("삼성전자", (t - _d.timedelta(days=5)).isoformat(), "매경", "전문가A"),
+        ("삼성전자", (t - _d.timedelta(days=2)).isoformat(), "MTN", "전문가B"),
     ])
     c.commit()
     c.close()
@@ -108,6 +110,13 @@ class TestCandidatePoolCards(unittest.TestCase):
             missing = os.path.join(td, "no_cards.db")
             _make_theme_db(tdb)
             _make_youtube_db(ydb)
+            import datetime as _d                      # ★ 12-31 받아쓰기 첫 추천일(오늘-5일) 종가도 오늘 기준으로 넣음
+            t = _d.date.today()
+            cc = sqlite3.connect(tdb)
+            cc.executemany("INSERT INTO kr_stock_daily_data VALUES (?,?,?)",
+                           [((t - _d.timedelta(days=5)).isoformat(), "삼성전자", 100000),
+                            (t.isoformat(), "삼성전자", 105000)])
+            cc.commit(); cc.close()
 
             names = CP.get_youtube_watchlist_names(cards_db=missing, youtube_db=ydb, theme_db=tdb, use_cache=False)
             self.assertEqual(names, {"삼성전자"})
