@@ -700,7 +700,10 @@ class KisAPI:
                 print(f"⚠️ 휴장일 체크 응답 없음 — 판단불가(다음 루프 재시도) "
                       f"[rt_cd={res.get('rt_cd')}, msg1={res.get('msg1')}]")
                 return None
-            is_open = output[0].get("bzdy_yn", "Y") == "Y"
+            # ★ 12-31 누리 발견: 'bzdy_yn'은 은행 영업일이라 12-31(연말 휴장)도 'Y' → 봇·리나·섹터 수집이 휴장일을 장날로 착각.
+            #   주식시장 개장 여부는 'opnd_yn'(개장일 여부) — 12-30 Y · 12-31 N · 1-1 N · 1-4 Y(한투 실측). 칸이 없으면 예전 칸으로.
+            o0 = output[0]
+            is_open = (o0.get("opnd_yn") or o0.get("bzdy_yn", "Y")) == "Y"
             if not is_open:
                 print(f"🎌 오늘은 휴장일입니다")
             return is_open
