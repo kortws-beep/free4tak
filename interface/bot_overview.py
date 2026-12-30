@@ -241,30 +241,30 @@ HTML = """<!DOCTYPE html>
 <style>
  :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8}
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
- h1{font-size:18px;margin:4px 0 2px}.sub{color:var(--sub);font-size:12px}
- .tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:14px}
+ h1{font-size:18px;margin:4px 0 2px}.sub{color:var(--sub);font-size:13px}
+ .tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:15px}
  .tabs button.on{color:var(--tx);border-color:var(--tx);font-weight:700}
- .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chip{padding:5px 10px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:12px}
+ .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chip{padding:5px 10px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:13px}
  .mapbar{position:sticky;top:64px;z-index:4;background:var(--bg);padding:6px 0}.mapbar .chip{font-size:14px;padding:7px 13px;cursor:pointer}
  .mapbar .chip.on{color:#fff;font-weight:700;border-color:transparent;background:linear-gradient(135deg,#0ea5e9,#6366f1)}
  .chip.on{color:var(--tx);border-color:var(--tx)}
  .bot{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:8px 0;overflow:hidden}
  .bh{display:flex;justify-content:space-between;align-items:center;padding:12px;cursor:pointer}
- .bn{font-size:16px;font-weight:700}.bs{font-size:12px;color:var(--sub);margin-top:2px}
- .badge{font-size:11px;background:#7c3aed;color:#fff;border-radius:8px;padding:1px 6px;margin-left:6px}
+ .bn{font-size:17px;font-weight:700}.bs{font-size:13px;color:var(--sub);margin-top:2px}
+ .badge{font-size:12px;background:#7c3aed;color:#fff;border-radius:8px;padding:1px 6px;margin-left:6px}
  .bb{padding:0 12px 10px;display:none}.bot.open .bb{display:block}
- .gt{font-size:13px;color:var(--sub);margin:10px 0 4px;font-weight:700}
- .it{font-size:14px;line-height:1.45;padding:3px 0 3px 10px;border-left:2px solid var(--bd);margin:3px 0}
- .it.new{border-left-color:#7c3aed}.nw{font-size:11px;color:#c4b5fd;margin-left:4px}
- .day{color:var(--sub);font-size:12px;margin:14px 0 4px;border-bottom:1px solid var(--bd);padding-bottom:2px}
- .ch{background:var(--card);border:1px solid var(--bd);border-left:5px solid #64748b;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;line-height:1.45}
- .tg{font-size:11px;color:#fff;border-radius:8px;padding:0 6px;margin-right:6px}
- details{margin-top:14px}summary{color:var(--sub);font-size:13px;cursor:pointer}
+ .gt{font-size:14px;color:var(--sub);margin:10px 0 4px;font-weight:700}
+ .it{font-size:15px;line-height:1.45;padding:3px 0 3px 10px;border-left:2px solid var(--bd);margin:3px 0}
+ .it.new{border-left-color:#7c3aed}.nw{font-size:12px;color:#c4b5fd;margin-left:4px}
+ .day{color:var(--sub);font-size:13px;margin:14px 0 4px;border-bottom:1px solid var(--bd);padding-bottom:2px}
+ .ch{background:var(--card);border:1px solid var(--bd);border-left:5px solid #64748b;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:15px;line-height:1.45}
+ .tg{font-size:12px;color:#fff;border-radius:8px;padding:0 6px;margin-right:6px}
+ details{margin-top:14px}summary{color:var(--sub);font-size:14px;cursor:pointer}
  .er{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin:6px 0}
- .eh{display:flex;justify-content:space-between;font-size:14px}.eb{height:6px;border-radius:3px;margin-top:5px;background:var(--bd);overflow:hidden}
- .eb i{display:block;height:100%}.es{font-size:12px;color:var(--sub);margin-top:3px}.tot{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
- .tot span{font-size:12px;border:1px solid var(--bd);border-radius:8px;padding:3px 8px;background:var(--card)}
- .git{font-size:12px;color:var(--sub);padding:3px 0;border-bottom:1px dashed var(--bd)}.git b{color:var(--tx);font-weight:400}
+ .eh{display:flex;justify-content:space-between;font-size:15px}.eb{height:6px;border-radius:3px;margin-top:5px;background:var(--bd);overflow:hidden}
+ .eb i{display:block;height:100%}.es{font-size:13px;color:var(--sub);margin-top:3px}.tot{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+ .tot span{font-size:13px;border:1px solid var(--bd);border-radius:8px;padding:3px 8px;background:var(--card)}
+ .git{font-size:13px;color:var(--sub);padding:3px 0;border-bottom:1px dashed var(--bd)}.git b{color:var(--tx);font-weight:400}
  a.chip{text-decoration:none}__MAPCSS__
 </style></head><body>
 """ + NAV + """
