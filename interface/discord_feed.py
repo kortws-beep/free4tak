@@ -118,22 +118,26 @@ HTML = """<!DOCTYPE html>
  :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8;
   --system:#0b0d12;--system-tx:#f8fafc;--stock:#3b82f6;--market:#22c55e;--etc:#6b7280}
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:12px 16px 40px}
- h1{font-size:18px;margin:4px 0 2px}.sub{color:var(--sub);font-size:12px}a{color:var(--sub)}
+ h1{font-size:18px;margin:4px 0 2px}.sub{color:var(--sub);font-size:13px}a{color:var(--sub)}
  .bar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
- .chip{padding:6px 10px;border-radius:16px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:13px}
+ .chip{padding:6px 10px;border-radius:16px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:14px}
  .chip.on{color:var(--tx);border-color:var(--tx)}
- .day{color:var(--sub);font-size:12px;margin:14px 0 4px;border-bottom:1px solid var(--bd);padding-bottom:2px}
+ .day{color:var(--sub);font-size:13px;margin:14px 0 4px;border-bottom:1px solid var(--bd);padding-bottom:2px}
  .msg{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--etc);border-radius:10px;padding:8px 10px;margin:6px 0}
  .msg.system{border-left-color:var(--system);box-shadow:inset 3px 0 0 #475569}.msg.stock{border-left-color:var(--stock)}
  .msg.market{border-left-color:var(--market)}.msg.new{animation:hl 3s ease-out}
  @keyframes hl{from{background:#2b3245}to{background:var(--card)}}
- .hd{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:3px}
+ .hd{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin-bottom:3px}
  .who{font-weight:700}.who.kiki{color:#f472b6}.who.lina{color:#a78bfa}.who.sanya{color:#fbbf24}
- .tag{font-size:11px;padding:0 6px;border-radius:8px;margin-left:6px;color:#fff}
+ .tag{font-size:12px;padding:0 6px;border-radius:8px;margin-left:6px;color:#fff}
  .tag.system{background:var(--system);color:var(--system-tx);border:1px solid #475569}.tag.stock{background:var(--stock)}
  .tag.market{background:var(--market)}.tag.etc{background:var(--etc)}
- .tx{font-size:14px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
- .tx.cut{max-height:4.4em;overflow:hidden}.more{color:var(--sub);font-size:12px;margin-top:2px}
+ .tx{font-size:15px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
+ .tx.cut{max-height:4.4em;overflow:hidden}.more{color:var(--sub);font-size:13px;margin-top:2px}
+ /* ★ 12-31 대장: PC 2단 — 왼쪽 키키·리나(관제·매매) / 오른쪽 산야(리포트), 칸마다 따로 굴림 */
+ .cols{display:block}.col h3{font-size:15px;margin:10px 0 2px;color:var(--sub)}
+ @media (min-width:1100px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}
+  .col .in{max-height:calc((100vh - 210px)/1.1);overflow:auto;padding-right:6px}}
 </style></head><body>
 <h1>🗂️ 봇 메시지 모아보기</h1><div class="sub"><span id="at">불러오는 중…</span></div>
 <div class="bar" id="bots"></div><div class="bar" id="cats"></div>
@@ -150,18 +154,26 @@ function chips(){
 }
 function setF(t,k){if(t=='b')fb=k;else fc=k;try{localStorage.setItem('feed_bot',fb);localStorage.setItem('feed_cat',fc)}catch(e){}chips();render();}
 function tog(id){open.has(id)?open.delete(id):open.add(id);render();}
-function render(){
+function block(list){
  let day='',h='';
- for(const x of items){
-  if((fb!='all'&&x.bot!=fb)||(fc!='all'&&x.cat!=fc))continue;
+ for(const x of list){
+  if(fc!='all'&&x.cat!=fc)continue;
   if(x.date!=day){day=x.date;h+=`<div class="day">${day}</div>`;}
   const long=x.text.split('\\n').length>3||x.text.length>180,cut=long&&!open.has(x.id);
   h+=`<div class="msg ${x.cat} ${seen&&!seen.has(x.id)?'new':''}" onclick="tog('${x.id}')">
    <div class="hd"><span><span class="who ${x.bot}">${x.bot_name}</span><span class="tag ${x.cat}">${CATS[x.cat]}</span></span><span>${x.time}</span></div>
    <div class="tx ${cut?'cut':''}">${esc(x.text)}</div>${cut?'<div class="more">▼ 눌러서 전체 보기</div>':''}</div>`;
  }
- document.getElementById('list').innerHTML=h||'<div class="msg">해당하는 메시지가 없어요</div>';
+ return h||'<div class="msg">해당하는 메시지가 없어요</div>';
 }
+function render(){
+ const el=document.getElementById('list');
+ if(fb=='all'&&window.innerWidth>=1100){   // PC 2단: 왼쪽 키키·리나 / 오른쪽 산야
+  el.innerHTML=`<div class="cols"><div class="col"><h3>🤖 키키 · 🌸 리나</h3><div class="in">${block(items.filter(x=>x.bot!='sanya'))}</div></div>`+
+   `<div class="col"><h3>🔎 산야</h3><div class="in">${block(items.filter(x=>x.bot=='sanya'))}</div></div></div>`;
+ } else el.innerHTML=block(items.filter(x=>fb=='all'||x.bot==fb));
+}
+window.addEventListener('resize',()=>render());
 async function load(){
  try{
   const d=await (await fetch('api/feed')).json();
