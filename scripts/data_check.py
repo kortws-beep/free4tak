@@ -59,6 +59,7 @@ CATALOG = [
     ("intelligence/sector_monitor.db", "sector_flow", "ts", 5, "키움 테마 흐름"),
     ("intelligence/sector_monitor.db", "stock_momentum", "ts", 5, "테마 내 종목 모멘텀"),
     ("intelligence/hot_pick.db", "snap", "date", 5, "⚡ 당일 부각 1분 시세(12-29~)"),
+    ("intelligence/ls_theme.db", "theme_flow", "ts", 5, "LS 테마 264개 1분 흐름(12-30~, 병행 대조)"),
     ("intelligence/hot_pick.db", "cards", "date", 5, "⚡ 당일 부각 카드(12-29~)"),
     ("intelligence/market_concentration.db", "concentration_snapshot", "ts", None, "대형주 쏠림(12-05 수집 중단 — 날씨판이 대신)"),
     ("intelligence/kind_disclosure.db", "disc", "date", 5, "KIND 공시"),

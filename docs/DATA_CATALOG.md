@@ -132,6 +132,7 @@
 | `backtest/data/nxt_premarket.db` | NXT 프리장 시세 | `premarket_nxt_collect.py`(수동 실행, 10-29까지) | 🔒 |
 | `intelligence/intraday_flow.db` | 장중 잠정 수급(라운드별), 거래원(외국계 창구·상위 5 창구) 스냅샷 — 대상: 거래대금 100억↑ + ★12-14 리나 등록 대장 종목 전부 | 리나 15:45, 거래원 09:30~15:50 | 🔒 |
 | `intelligence/sector_monitor.db` | 키움 테마 흐름, 테마 안 종목 모멘텀(분 단위) | `yeongam9-sector` 서비스 | 🔒 |
+| `intelligence/ls_theme.db` | ★ 12-30 LS 이전 2단계 **병행 수집**(바꾸진 않음) — theme_flow(정규장 1분마다 LS `t1533` 테마 264개 평균 등락·상승 비율·거래 증가) · theme_member(10분마다 상위 10 테마 `t1537` 구성종목 시세·시총) → 섹터 수집기(키움 ka90001·ka90002)와 1~2주 대조 | `yeongam9-sector` 안 당일 부각 스레드 | 🔒 |
 | `intelligence/hot_pick.db` | ★ 12-29 ⚡ 당일 부각(대장 키움 단타용·봇 X) — snap(08:00~15:20 1분마다 **LS t1441 등락률 상위 800**·통합/프리장 NXT — 12-29 LS 이전, 실패한 분만 키움)·snap_kw(키움 ka10027 대조, 09:30·11:00·14:00)·surge(키움 10분 급증 — LS 이전 뒤엔 키움으로 받은 분만)·cards_extra(첫 ④ 계단 돌파 기록)·inv(09:20~14:20 10분마다 장중 외인·기관 순매수)·cards(①~⑥ 카드 JSON) | `yeongam9-sector` 안 스레드(`intelligence/hot_pick.py`) | 🔒 |
 | `intelligence/market_concentration.db` | 대형주 쏠림 스냅샷, 시장 요약 | cron 09~15시 30분마다 | 🔒 |
 | `intelligence/low_pbr_watch.db` · picks2 | ★ 12-25 **💰 저PBR2** — 시총 1,000~5,000억 & 0<PBR<1.0 중 영업이익 +70%↑(연간 확정·최근 분기 전년비·올해 추정 중 하나, 직전 30억 미만 안 셈) & 증권사·부채비율 200%↑·분기 적자·거래정지 뺌: week·code·name·pbr·mcap_eok·n_jump·g(성장률 JSON) — 아라 #32 기준, 12-25 첫 목록 71종목 | 리나 월요일 16:40 `lowpbr2.rebuild`(목록 없으면 먼저) → `morning_picks`가 읽어 `/picks` 칸 | 🔁 |

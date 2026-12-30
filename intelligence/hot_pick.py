@@ -161,9 +161,15 @@ def fetch_rise(kw, stex: str = "3", pages: int = 3) -> list:
 def fetch_rise_ls(ls, exch: str = "U", pages: int = 12) -> list:
     """★ 12-29 1단계 LS 이전: t1441 등락률 상위(50개씩 × 12 = 600, U 통합 · N 프리장 NXT) — 키움 ka10027 대신.
     LS t1441엔 체결강도·총잔량이 없음(잔량은 1호가만) → 그 둘은 카드에 뜬 종목만 t8407로(enrich)."""
-    return [{"code": (r.get("shcode") or "").strip(), "name": (r.get("hname") or "").strip(), "price": abs(_num(r.get("price"))),
-             "flu": _num(r.get("diff")), "qty": int(_num(r.get("volume"))),
-             "cntr": None, "sel_req": None, "buy_req": None} for r in ls.rise_top(exch, pages) if r.get("shcode")]
+    out, seen = [], set()
+    for r in ls.rise_top(exch, pages):              # ★ 12-30 실측: 16장을 25초에 걸쳐 받는 사이 순위가 움직여 일부 겹침·건너뜀
+        code = (r.get("shcode") or "").strip()      #   (11:00 800줄 중 778종목) → 겹친 건 첫 것만 · 건너뛴 종목은 카드가 앞 분 값을 씀
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        out.append({"code": code, "name": (r.get("hname") or "").strip(), "price": abs(_num(r.get("price"))),
+                    "flu": _num(r.get("diff")), "qty": int(_num(r.get("volume"))), "cntr": None, "sel_req": None, "buy_req": None})
+    return out
 
 
 def ls_quotes(ls, codes: list) -> dict:
@@ -176,6 +182,44 @@ def ls_quotes(ls, codes: list) -> dict:
             out[r.get("shcode")] = {"sel_req": int(_num(r.get("totofferrem"))), "buy_req": int(_num(r.get("totbidrem"))),
                                     "cntr": _num(r.get("chdegree"))}
     return out
+
+
+LS_THEME_DB = os.path.join(_BASE, "intelligence", "ls_theme.db")
+
+
+def ls_theme_collect(ls, ts: str, with_members: bool, db: str = None) -> tuple:
+    """★ 12-30 LS 이전 2단계 '병행 수집'(바꾸진 않음) — 섹터 수집기(키움 ka90001·ka90002 1분마다)와 같이 받아 1~2주 대조.
+    1분마다 t1533(테마 264개 평균 등락·상승 비율·거래 증가) 1번 · 10분마다 상위 10 테마 t1537(구성종목 시세·시총) 10번.
+    → ls_theme.db theme_flow / theme_member. 반환 (테마 줄 수, 구성 줄 수)."""
+    c = sqlite3.connect(db or LS_THEME_DB, timeout=30)
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS theme_flow (ts TEXT, tmcode TEXT, tmname TEXT, avgdiff REAL, uprate REAL, upcnt INTEGER,
+                                               totcnt INTEGER, diff_vol REAL, chgdiff REAL);
+        CREATE INDEX IF NOT EXISTS idx_tf_ts ON theme_flow(ts);
+        CREATE TABLE IF NOT EXISTS theme_member (ts TEXT, tmcode TEXT, tmname TEXT, shcode TEXT, hname TEXT, price REAL,
+                                                 diff REAL, volume INTEGER, value REAL, marketcap REAL);
+        CREATE INDEX IF NOT EXISTS idx_tm_ts ON theme_member(ts);
+    """)
+    try:
+        j, _ = ls.tr("/stock/sector", "t1533", {"t1533InBlock": {"gubun": "1", "chgdate": 1}})
+        th = (j or {}).get("t1533OutBlock1") or []
+        c.executemany("INSERT INTO theme_flow VALUES (?,?,?,?,?,?,?,?,?)",
+                      [(ts, t.get("tmcode"), t.get("tmname"), _num(t.get("avgdiff")), _num(t.get("uprate")), int(_num(t.get("upcnt"))),
+                        int(_num(t.get("totcnt"))), _num(t.get("diff_vol")), _num(t.get("chgdiff"))) for t in th])
+        nm = 0
+        if with_members:
+            for t in sorted(th, key=lambda x: -_num(x.get("avgdiff")))[:10]:
+                k, _ = ls.tr("/stock/sector", "t1537", {"t1537InBlock": {"tmcode": t.get("tmcode")}})
+                rows = (k or {}).get("t1537OutBlock1") or []
+                c.executemany("INSERT INTO theme_member VALUES (?,?,?,?,?,?,?,?,?,?)",
+                              [(ts, t.get("tmcode"), t.get("tmname"), r.get("shcode"), r.get("hname"), _num(r.get("price")),
+                                _num(r.get("diff")), int(_num(r.get("volume"))), _num(r.get("value")), _num(r.get("marketcap")))
+                               for r in rows if r.get("shcode")])
+                nm += len(rows)
+        c.commit()
+        return len(th), nm
+    finally:
+        c.close()
 
 
 def fetch_surge(kw, minutes: int = 10) -> list:
@@ -767,16 +811,25 @@ class Runner:
         day, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
         if now.weekday() >= 5 or self.is_holiday():
             return "쉬는 날"
-        if not ("08:00" <= hm <= T(day, "15:20")) or (T(day, "08:50") < hm < T(day, "09:00")):
+        if not ("08:00" <= hm <= T(day, "15:30")) or (T(day, "08:50") < hm < T(day, "09:00")):
             return "시간 밖"
         c = conn(self.db)
         try:
             mcap = self._mcap(day)
-            if time.time() - self.last_snap >= 55:
+            if time.time() - self.last_snap >= 55 and hm <= T(day, "15:20"):
                 self.last_snap = time.time()
                 self.snap(c, day, now, "2" if hm < T(day, "09:00") else "3")
             if hm < T(day, "09:00"):
                 return "프리장 기록"
+            # ★ 12-30 LS 2단계 병행 수집 — 1분마다 테마 264개, 10분마다 상위 10 구성(정규장 ~15:30, 섹터 수집기와 같은 시간)
+            if self.ls is not None and hm <= T(day, "15:30") and (day, "lsth", hm) not in self.done:
+                self.done.add((day, "lsth", hm))
+                try:
+                    ls_theme_collect(self.ls, now.strftime("%Y-%m-%d %H:%M"), with_members=hm[-1] == "0")
+                except Exception as e:
+                    if (day, "lsth_err") not in self.done:
+                        self.done.add((day, "lsth_err"))
+                        print(f"⚠️ [LS 테마 병행] {e}")
             # ⑤ 10분마다(09:20~15:20 — 12-29 대장 '시간 한정 풀기')
             slot = hm[:4] + "0"
             if T(day, "09:20") <= hm <= T(day, NOW_END) and slot != self.last_inv:
