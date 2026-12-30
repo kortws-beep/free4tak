@@ -125,36 +125,41 @@ HTML = """<!DOCTYPE html>
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--bg); color: var(--tx); font-family: -apple-system, 'Noto Sans KR', sans-serif;
-         font-size: 14px; padding: 6px 16px 40px; max-width: 1120px; margin: 0 auto; }
+         font-size: 15px; padding: 6px 16px 40px; max-width: 1120px; margin: 0 auto; }
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0 12px; }
-  h1 { font-size: 19px; display: flex; align-items: center; gap: 6px; }
+  h1 { font-size: 20px; display: flex; align-items: center; gap: 6px; }
   .ctrl { display: flex; gap: 6px; align-items: center; }
   .ctrl input, .ctrl button { background: var(--card); color: var(--tx); border: 1px solid var(--bd);
-                              border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+                              border-radius: 8px; padding: 7px 10px; font-size: 14px; }
   .ctrl button { cursor: pointer; font-weight: 600; }
   .ctrl button:hover { border-color: var(--acc); }
-  .meta { font-size: 12px; color: var(--sub); margin-bottom: 12px; }
+  .meta { font-size: 13px; color: var(--sub); margin-bottom: 12px; }
   .card { background: var(--card); border: 1px solid var(--bd); border-radius: 12px; padding: 14px; overflow-x: auto; margin-bottom: 12px; }
-  .card h2 { font-size: 15px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .card h2 { font-size: 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .iss-list { display: grid; gap: 8px; }
   .iss-row { border: 1px solid var(--bd); border-left: 3px solid var(--sub); border-radius: 8px; padding: 8px 10px; background: #131620; }
   .iss-row.up { border-left-color: var(--up); }
   .iss-row.dn { border-left-color: var(--dn); }
-  .iss-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; font-size: 13px; }
-  .iss-head { font-size: 12.5px; color: var(--tx); line-height: 1.45; }
-  .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; border: 1px solid var(--bd); color: var(--sub); }
+  .iss-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; font-size: 14px; }
+  .iss-head { font-size: 13.5px; color: var(--tx); line-height: 1.45; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 12px; border: 1px solid var(--bd); color: var(--sub); }
   .pill.up { color: #fca5a5; border-color: #7f1d1d; background: #450a0a66; font-weight: 700; }
   .pill.dn { color: #93c5fd; border-color: #1e3a8a; background: #17255466; font-weight: 700; }
   table { width: 100%; border-collapse: collapse; min-width: 640px; }
-  th { font-size: 11.5px; color: var(--sub); text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--bd); }
-  td { padding: 10px 6px; border-bottom: 1px solid var(--bd); font-size: 13px; vertical-align: top; }
+  th { font-size: 12.5px; color: var(--sub); text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--bd); }
+  td { padding: 10px 6px; border-bottom: 1px solid var(--bd); font-size: 14px; vertical-align: top; }
   .num { text-align: right; white-space: nowrap; }
   .up { color: var(--up); font-weight: 700; }
   .dn { color: var(--dn); font-weight: 700; }
-  .sub { font-size: 11.5px; color: var(--sub); display: block; margin-top: 2px; }
-  .badge { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px;
+  .sub { font-size: 12.5px; color: var(--sub); display: block; margin-top: 2px; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 12px;
            background: #14b8a626; color: #5eead4; font-weight: 700; }
   .empty { text-align: center; color: var(--sub); padding: 26px 8px; }
+  /* ★ 12-31 PC 4단 — 상승 이유 ①② · 상승 상위 테마 · 하락 */
+  .g4 { display: block; }
+  @media (min-width: 1300px) { body { max-width: none; } .g4 { display: grid; grid-template-columns: 1fr 1fr 1.15fr 1fr; gap: 0 12px; align-items: start; }
+    .g4 table { min-width: 0; } }
+  .g4 .card h2 { font-size: 16px; }
 </style>
 </head>
 <body>
@@ -166,43 +171,49 @@ HTML = """<!DOCTYPE html>
     </div>
   </div>
   <div class="meta" id="meta">불러오는 중…</div>
+  <div class="g4">
   <div class="card">
-    <h2>💡 그날 이유 있는 테마 전부 <span class="pill" id="iss-cnt">0건</span></h2>
+    <h2>🔺 상승 이유 ① <span class="pill" id="iss-cnt">0건</span></h2>
     <div class="iss-list" id="issues"><div class="empty">로딩 중…</div></div>
+  </div>
+  <div class="card">
+    <h2>🔺 상승 이유 ②</h2>
+    <div class="iss-list" id="issues2"><div class="empty">—</div></div>
   </div>
   <div class="card">
     <h2>🔥 상승 상위 테마</h2>
     <table>
       <thead>
         <tr>
-          <th style="width:26%">대표 이름 (키움)</th>
-          <th class="num" style="width:10%">등락</th>
-          <th class="num" style="width:10%">상승/전체</th>
-          <th class="num" style="width:10%">대금(억)</th>
-          <th class="num" style="width:9%">특징주</th>
-          <th>그날 이유 (테마동향)</th>
+          <th>테마 · 그날 이유</th>
+          <th class="num">등락</th>
+          <th class="num">상승/전체</th>
+          <th class="num">대금(억)</th>
         </tr>
       </thead>
       <tbody id="tbody">
-        <tr><td colspan="6" class="empty">로딩 중…</td></tr>
+        <tr><td colspan="4" class="empty">로딩 중…</td></tr>
       </tbody>
     </table>
   </div>
   <div class="card">
-    <h2>📉 하락 상위 5 테마</h2>
+    <h2>📉 하락 <span class="pill" id="iss-dn-cnt">0건</span></h2>
+    <div class="iss-list" id="issues-dn"><div class="empty">로딩 중…</div></div>
+    <h2 style="margin-top:14px">하락 상위 5 테마</h2>
     <table>
       <thead>
         <tr>
-          <th style="width:42%">대표 이름 (키움)</th>
-          <th class="num" style="width:18%">등락</th>
-          <th class="num" style="width:20%">상승/전체</th>
-          <th class="num" style="width:20%">대금(억)</th>
+          <th>테마</th>
+          <th class="num">등락</th>
+          <th class="num">상승/전체</th>
+          <th class="num">대금(억)</th>
         </tr>
       </thead>
       <tbody id="bottom-body">
         <tr><td colspan="4" class="empty">로딩 중…</td></tr>
       </tbody>
     </table>
+  </div>
   </div>
 <script>
 const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -212,15 +223,14 @@ async function loadTheme(useInput) {
   try {
     const r = await fetch('api/theme_today' + q, {cache:'no-store'}).then(x => x.json());
     if (!r.ok) {
-      document.getElementById('tbody').innerHTML = `<tr><td colspan="6" class="empty">${esc(r.msg||'불러오기 실패')}</td></tr>`;
+      document.getElementById('tbody').innerHTML = `<tr><td colspan="4" class="empty">${esc(r.msg||'불러오기 실패')}</td></tr>`;
       return;
     }
     if (!useInput && r.date) document.getElementById('day').value = r.date;
     document.getElementById('meta').textContent =
       `기준일: ${r.date} 마감 · 특징주 총 ${r.total_feat}종목 · 테마 사전 짝 ${r.mapped_same} / 가까움 ${r.mapped_near} / 없음 ${r.mapped_none} · ${r.kiwoom_src} (시장 정보 · PIN 없음)`;
     const issues = r.issues || [];
-    document.getElementById('iss-cnt').textContent = `${issues.length}건`;
-    document.getElementById('issues').innerHTML = issues.length ? issues.map(i => {
+    const card = i => {
       const isDn = String(i.direction || '').includes('하락');
       const cls = isDn ? 'dn' : 'up';
       const lbl = isDn ? '🔻 하락' : '🔺 상승';
@@ -228,22 +238,28 @@ async function loadTheme(useInput) {
         <div class="iss-top"><span class="pill ${cls}">${lbl}</span>${i.session ? `<span class="pill">${esc(i.session)}</span>` : ''}<b>${esc(i.theme)}</b></div>
         <div class="iss-head">${esc(i.head)}</div>
       </div>`;
-    }).join('') : '<div class="empty">해당 날짜에 기록된 테마 이유가 없어요.</div>';
+    };
+    const ups = issues.filter(i => !String(i.direction || '').includes('하락'));
+    const dns = issues.filter(i => String(i.direction || '').includes('하락'));
+    const half = Math.ceil(ups.length / 2);
+    document.getElementById('iss-cnt').textContent = `${ups.length}건`;
+    document.getElementById('iss-dn-cnt').textContent = `${dns.length}건`;
+    document.getElementById('issues').innerHTML = ups.length ? ups.slice(0, half).map(card).join('') : '<div class="empty">해당 날짜에 기록된 상승 테마 이유가 없어요.</div>';
+    document.getElementById('issues2').innerHTML = ups.length > half ? ups.slice(half).map(card).join('') : '<div class="empty">—</div>';
+    document.getElementById('issues-dn').innerHTML = dns.length ? dns.map(card).join('') : '<div class="empty">하락 이유 기록 없음</div>';
     const rows = r.rows || [];
     if (!rows.length) {
-      document.getElementById('tbody').innerHTML = '<tr><td colspan="6" class="empty">해당 날짜 테마 기록이 없어요.</td></tr>';
+      document.getElementById('tbody').innerHTML = '<tr><td colspan="4" class="empty">해당 날짜 테마 기록이 없어요.</td></tr>';
     } else {
       document.getElementById('tbody').innerHTML = rows.map(x => {
         const cls = x.flu_rt >= 0 ? 'up' : 'dn';
         const sgn = x.flu_rt >= 0 ? '+' : '';
-        const feat = x.feat_cnt > 0 ? `<span class="badge">${x.feat_cnt}개</span>` : '0개';
+        const feat = x.feat_cnt > 0 ? `<span class="badge">특징주 ${x.feat_cnt}</span>` : '';
         return `<tr>
-          <td><b>${esc(x.canon)}</b>${x.canon !== x.kiwoom ? `<span class="sub">키움: ${esc(x.kiwoom)}</span>` : ''}</td>
+          <td><b>${esc(x.canon)}</b> ${feat}${x.canon !== x.kiwoom ? `<span class="sub">키움: ${esc(x.kiwoom)}</span>` : ''}${x.reason ? `<span class="sub" style="color:var(--tx)">${esc(x.reason)}</span>` : ''}</td>
           <td class="num ${cls}">${sgn}${Number(x.flu_rt).toFixed(2)}%</td>
           <td class="num">${esc(x.rising)}</td>
           <td class="num">${Number(x.amt_b).toLocaleString()}</td>
-          <td class="num">${feat}</td>
-          <td>${x.reason ? esc(x.reason) : '<span style="color:var(--sub)">—</span>'}</td>
         </tr>`;
       }).join('');
     }
@@ -259,7 +275,7 @@ async function loadTheme(useInput) {
       </tr>`;
     }).join('') : '<tr><td colspan="4" class="empty">실제 하락(−%) 테마 기록이 없어요. (현재 키움 테마 저장이 상위 10개 위주라 하락 테마는 위 "이유 있는 테마 전부"의 🔻 하락 항목으로 확인해요.)</td></tr>';
   } catch (e) {
-    document.getElementById('tbody').innerHTML = '<tr><td colspan="6" class="empty">연결 오류</td></tr>';
+    document.getElementById('tbody').innerHTML = '<tr><td colspan="4" class="empty">연결 오류</td></tr>';
   }
 }
 loadTheme(false);
