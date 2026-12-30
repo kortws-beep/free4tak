@@ -178,12 +178,12 @@ def engines_html() -> str:
 
 
 NAV = """<nav class="nav" aria-label="메뉴">
+<span class="ng"><a href="./" data-p="" title="홈" class="home">🏠</a></span>
 <span class="ng"><i>🌅 아침</i><a href="weather" data-p="weather">🌦️ 날씨</a><a href="theme" data-p="theme">🧭 테마</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a><a href="stocknews" data-p="stocknews">📰 종목</a></span>
 <span class="ng"><i>💼 계좌</i><a href="care" data-p="care">🛡️ KIWOOM CARE</a><a href="feed" data-p="feed">🗂️ 메시지</a></span>
 <span class="ng"><i>🤖 봇</i><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a></span>
 <span class="ng"><i>🤝 협업</i><a href="meeting" data-p="meeting">💬 회의실</a><a href="paste" data-p="paste">📥 붙여넣기</a></span>
-<span class="ng"><i>🏡 생활</i><a href="life" data-p="life todo money sugar">🏡 생활</a><a href="agri" data-p="agri farm smartfarm">🌾 농업</a></span>
-<span class="ng"><a href="./" data-p="">🏠 홈</a></span></nav>
+<span class="ng"><i>🏡 생활</i><a href="life" data-p="life todo money sugar">🏡 생활</a><a href="agri" data-p="agri farm smartfarm">🌾 농업</a></span></nav>
 <style>/* ★ 12-31 대장 대시보드 개편: 메뉴 묶음(아침·계좌·봇·협업·생활) · 글자 한 단계(1.1배, 맵 빼고) · 시인성·미래 느낌 */
 .z11{zoom:1.1}
 .nav{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 12px;position:sticky;top:0;z-index:5;padding:9px 10px;
@@ -191,6 +191,9 @@ NAV = """<nav class="nav" aria-label="메뉴">
  border-radius:14px;box-shadow:0 4px 24px rgba(0,0,0,.35)}
 .nav .ng{display:inline-flex;gap:5px;align-items:center}
 .nav .ng i{font-style:normal;font-size:11px;color:#64748b;letter-spacing:.3px;margin-right:2px;white-space:nowrap}
+.nav .ng+.ng{border-left:1px solid rgba(148,163,184,.22);padding-left:10px}
+@media (max-width:1900px){.nav .ng i{display:none}.nav{gap:6px 8px}.nav a{padding:7px 9px}.nav .ng+.ng{padding-left:8px}}
+.nav a.home{font-size:15px;padding:6px 10px}   /* PC 한 줄 — 묶음은 세로 칸막이로 */
 .nav a{text-align:center;padding:7px 11px;white-space:nowrap;border-radius:10px;border:1px solid var(--bd,#2a2d3a);color:var(--sub,#94a3b8);
  text-decoration:none;font-size:13px;background:var(--card,#1a1d27);transition:all .15s}
 .nav a:hover{color:#e2e8f0;border-color:#60a5fa;box-shadow:0 0 0 1px rgba(96,165,250,.25)}
