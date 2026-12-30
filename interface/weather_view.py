@@ -91,24 +91,31 @@ HTML = """<!DOCTYPE html>
 <style>
  :root{--bg:#0f1117;--card:#1a1d27;--bd:#2a2d3a;--tx:#e2e8f0;--sub:#94a3b8;--g:#4ade80;--y:#facc15;--o:#fb923c;--r:#f87171}
  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,'Noto Sans KR',sans-serif;padding:4px 16px 40px}
- h1{font-size:18px;margin:6px 0 2px}.sub{color:var(--sub);font-size:12px;margin-bottom:10px}
+ h1{font-size:19px;margin:6px 0 2px}.sub{color:var(--sub);font-size:13px;margin-bottom:10px}
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
- .big{display:flex;gap:8px}.big .card{flex:1;margin:0;text-align:center}.big b{font-size:20px;display:block;margin-top:4px}
- h2{font-size:14px;margin:0 0 8px}.it{font-size:13px;padding:3px 0;color:var(--sub)}.it b{color:var(--tx);font-weight:600}
- .p{color:var(--g)}.m{color:var(--r)}table{width:100%;border-collapse:collapse;font-size:13px}
- td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}th{color:var(--sub);font-weight:500;font-size:11px}
- .small{font-size:11px;color:var(--sub)}.warn{font-size:11px;color:var(--o);margin-top:6px}
+ .big{display:flex;gap:8px}.big .card{flex:1;margin:0;text-align:center}.big b{font-size:21px;display:block;margin-top:4px}
+ h2{font-size:15px;margin:0 0 8px}.it{font-size:14px;padding:3px 0;color:var(--sub)}.it b{color:var(--tx);font-weight:600}
+ .p{color:var(--g)}.m{color:var(--r)}table{width:100%;border-collapse:collapse;font-size:14px}
+ td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}th{color:var(--sub);font-weight:500;font-size:12px}
+ .small{font-size:12px;color:var(--sub)}.warn{font-size:12px;color:var(--o);margin-top:6px}
+ /* ★ 12-31 대장: PC 3단 — 왼쪽 관제~2층 · 가운데 분야 공격 · 오른쪽 분야 그 밖 / 아래 이벤트·기록 2단 */
+ .w3,.w2{display:block}@media (min-width:1200px){.w3{display:grid;grid-template-columns:1.05fr 1fr 1fr;gap:0 14px;align-items:start}
+  .w2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}.w3 .big{margin-top:10px}}
+ .cnt{font-size:13px;color:var(--sub);font-weight:400;margin-left:6px}
 </style></head><body>
 <h1>🌦️ 자금시장 날씨판</h1><div class="sub" id="sub">불러오는 중…</div>
+<div class="w3"><div class="col">
 <div class="big"><div class="card">주식 봇 태세<b id="stock">-</b></div></div>
 <div class="card"><h2>🗼 키키 관제 — 봇에 실제로 건 오늘 태세</h2><div id="bots"></div>
  <div class="small">🔴쉼=신규매수 정지(매도·손절 계속) · 🟠방어=태세 축소(봇별 내용은 위 줄) · 🟡🟢=자유 · 키키 <b>!날씨해제</b>로 오늘 하루 풀기</div></div>
 <div id="news"></div>
-<div id="layers"></div>
-<div class="card"><h2>🗺️ 분야 날씨 (관심그룹, 어제까지 기록)</h2><table id="sec"></table>
- <div class="warn">⚠️ 검증 중 — 하락장 28일 기록으론 분야 신호가 약해 아직 봇 진입에 안 씀(관찰·기록만)</div></div>
-<div class="card"><h2>📅 다가오는 이벤트 (출처 포함)</h2><table id="ev"></table></div>
-<div class="card"><h2>🕘 최근 날씨 기록</h2><table id="hist"></table></div>
+<div id="layers"></div></div>
+<div class="col"><div class="card"><h2>🟢 분야 날씨 — 공격<span class="cnt" id="secA-n"></span></h2><div class="small">관심그룹 · 어제까지 기록</div><table id="secA"></table></div></div>
+<div class="col"><div class="card"><h2>🗺️ 분야 날씨 — 그 밖<span class="cnt" id="secB-n"></span></h2><div class="small">🟡 보통 → 🟠 방어 → 🔴 쉼 순</div><table id="sec"></table>
+ <div class="warn">⚠️ 검증 중 — 하락장 28일 기록으론 분야 신호가 약해 아직 봇 진입에 안 씀(관찰·기록만)</div></div></div>
+</div>
+<div class="w2"><div class="card"><h2>📅 다가오는 이벤트 (출처 포함)</h2><table id="ev"></table></div>
+<div class="card"><h2>🕘 최근 날씨 기록</h2><table id="hist"></table></div></div>
 <script>
 const nm={sbot:'스윙(sbot)',daybot:'단타(daybot)',cbot:'코인(cbot)'};
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -121,7 +128,13 @@ fetch('api/weather').then(r=>r.json()).then(d=>{
    `<div class="small">뉴스 ${n.n}건 · 출처 ${esc(n.sources)}${n.phase==1?' · -2면 태세 한 칸 더 조심':' · 표시만'}</div></div>`).join('');
  document.getElementById('layers').innerHTML=d.layers.map(L=>`<div class="card"><h2>${esc(L.name)} — ${esc(L.state)} (${L.score>0?'+':''}${L.score})</h2>`+
    L.items.map(i=>`<div class="it"><span class="${i[1]>0?'p':(i[1]<0?'m':'')}">${i[1]>0?'＋':(i[1]<0?'－':'·')}</span> <b>${esc(i[0])}</b> ${esc(i[2])}</div>`).join('')+'</div>').join('');
- document.getElementById('sec').innerHTML='<tr><th>분야</th><th>날씨</th><th>대장주</th><th>이유</th></tr>'+d.sectors.map(s=>`<tr><td>${esc(s.grp)}</td><td>${esc(s.state)} ${s.score>0?'+':''}${s.score}</td><td>${esc(s.leader)}</td><td class="small">${esc(s.why)}</td></tr>`).join('');
+ const secRow=s=>`<tr><td style="word-break:keep-all;min-width:7.5em"><b>${esc(String(s.grp).replace(/_/g,' · '))}</b><div class="small">대장 ${esc(s.leader)}</div></td><td style="white-space:nowrap">${esc(s.state)} ${s.score>0?'+':''}${s.score}</td><td class="small">${esc(s.why)}</td></tr>`;
+ const SH='<tr><th>분야 · 대장주</th><th>날씨</th><th>이유</th></tr>', ord={'🟡':0,'🟠':1,'🔴':2};
+ const atk=d.sectors.filter(s=>String(s.state).includes('공격')), rest=d.sectors.filter(s=>!String(s.state).includes('공격'))
+   .sort((a,b)=>(ord[String(a.state).slice(0,2)]??3)-(ord[String(b.state).slice(0,2)]??3)||b.score-a.score);
+ document.getElementById('secA').innerHTML=atk.length?SH+atk.map(secRow).join(''):'<tr><td class="small">오늘 공격 분야 없음</td></tr>';
+ document.getElementById('sec').innerHTML=SH+rest.map(secRow).join('');
+ document.getElementById('secA-n').textContent=atk.length+'개';document.getElementById('secB-n').textContent=rest.length+'개';
  document.getElementById('ev').innerHTML='<tr><th>날짜</th><th>일정</th><th>출처</th></tr>'+d.events.map(e=>`<tr><td>${esc(e[0].slice(5))} ${esc(e[1])}</td><td><b>${esc(e[2])}</b> ${esc(e[3])}</td><td class="small">${esc(e[6])}</td></tr>`).join('');
  document.getElementById('hist').innerHTML='<tr><th>날짜</th><th>1층 글로벌</th><th>주식</th></tr>'+d.history.map(h=>`<tr><td>${esc(h[0].slice(5))}</td><td>${esc(h[1])}</td><td>${esc(h[2])}</td></tr>`).join('');
 }).catch(e=>{document.getElementById('sub').textContent='불러오기 실패: '+e});
