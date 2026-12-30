@@ -169,6 +169,40 @@ HTML = """<!DOCTYPE html>
   .task-done-wrap summary { font-size: 12px; color: var(--sub); cursor: pointer; padding: 4px 2px; }
   .task-msg { font-size: 12px; color: var(--sub); text-align: center; padding: 14px 6px; }
   .home-main { min-width: 0; }
+  /* ★ 12-31 홈 개편 — 유리판·은은한 빛·큰 숫자 */
+  .nav-group { font-size: 11px; color: #64748b; font-weight: 700; letter-spacing: .4px; margin: 12px 4px 6px; }
+  .home-tile { margin-bottom: 4px; }
+  .hero { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
+  .kpi { position: relative; border-radius: 16px; padding: 16px 18px; background: linear-gradient(160deg,#171b29,#11141d);
+         border: 1px solid rgba(99,102,241,.25); box-shadow: 0 0 0 1px rgba(255,255,255,.02) inset, 0 8px 30px rgba(0,0,0,.35); overflow: hidden; }
+  .kpi::before { content: ""; position: absolute; inset: -40% -20% auto auto; width: 180px; height: 180px; border-radius: 50%;
+                 background: radial-gradient(circle, rgba(99,102,241,.18), transparent 70%); }
+  .k-t { font-size: 13px; color: #94a3b8; font-weight: 700; letter-spacing: .3px; }
+  .k-lock { font-size: 11px; opacity: .7; }
+  .k-v { font-size: 30px; font-weight: 800; margin: 6px 0 4px; letter-spacing: -.5px; }
+  .k-s { font-size: 13px; color: #a5b4c8; line-height: 1.5; }
+  .k-bar { height: 6px; border-radius: 99px; background: #1f2433; overflow: hidden; margin: 4px 0 8px; }
+  .k-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg,#f87171,#facc15,#4ade80); transition: width .6s; }
+  .duo { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
+  .glass { background: rgba(26,29,39,.78); border: 1px solid rgba(96,165,250,.16); border-radius: 16px; padding: 14px 16px;
+           box-shadow: 0 8px 28px rgba(0,0,0,.28); backdrop-filter: blur(6px); }
+  .g-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 15px; }
+  .g-h a { font-size: 12px; color: #93c5fd; text-decoration: none; }
+  .g-at { font-size: 12px; color: #64748b; }
+  .g-b .r { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(148,163,184,.1); font-size: 14px; }
+  .g-b .r:first-child { border-top: 0; }
+  .g-b .r small { color: #94a3b8; font-size: 12px; }
+  .up { color: #f87171; font-weight: 700; } .dn { color: #60a5fa; font-weight: 700; }
+  .sys { margin-bottom: 14px; }
+  .sys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .chip { border-radius: 12px; padding: 9px 11px; background: #12151f; border: 1px solid #232838; font-size: 13px; line-height: 1.4; }
+  .chip b { font-size: 13.5px; } .chip .d { color: #7c8aa0; font-size: 11.5px; } .chip .t { color: #94a3b8; font-size: 11.5px; float: right; }
+  .chip.ok { border-color: rgba(74,222,128,.28); } .chip.warn { border-color: rgba(250,204,21,.55); box-shadow: 0 0 10px rgba(250,204,21,.15); }
+  .chip.bad { border-color: rgba(248,113,113,.7); box-shadow: 0 0 12px rgba(248,113,113,.25); } .chip.rest { opacity: .7; }
+  .botops { background: #141720; border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; }
+  .botops > summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 4px 0; }
+  .botops > summary span { color: #64748b; font-weight: 400; font-size: 12px; }
+  .botops[open] > summary { margin-bottom: 12px; }
   @media (min-width: 600px) {
     body { max-width: 720px; margin: 0 auto; padding: 20px; }
     .grid-3 { grid-template-columns: repeat(3, 1fr); }
@@ -177,6 +211,7 @@ HTML = """<!DOCTYPE html>
   @media (min-width: 1120px) {
     body { max-width: 1440px; padding: 18px 22px; }
     .home-layout { grid-template-columns: 230px minmax(520px, 1fr) 340px; gap: 18px; }
+    .hero { grid-template-columns: 1.15fr 1fr 1fr; } .duo { grid-template-columns: 1fr 1fr; }
     .side-nav { position: sticky; top: 16px; padding: 14px; }
     .nav-grid { grid-template-columns: 1fr; gap: 7px; }
     .nav-tile { flex-direction: row; justify-content: flex-start; gap: 11px; padding: 11px 14px; font-size: 14.5px; text-align: left; }
@@ -189,26 +224,35 @@ HTML = """<!DOCTYPE html>
 <div class="home-layout">
   <!-- 좌측 큰 메뉴 (회의실 포함) -->
   <aside class="side-nav nav" aria-label="대시보드 메뉴">
-    <div class="side-nav-title">🧭 메뉴</div>
+    <a class="nav-tile on home-tile" href="./" data-p=""><span class="ico">🏠</span><span>홈</span></a>
+    <div class="nav-group">🌅 아침 판단</div>
     <div class="nav-grid">
-      <a class="nav-tile on" href="./" data-p=""><span class="ico">🏠</span><span>홈</span></a>
-      <a class="nav-tile highlight" href="meeting" data-p="meeting"><span class="ico">💬</span><span>회의실</span></a>
-      <a class="nav-tile" href="care" data-p="care"><span class="ico">🛡️</span><span>KIWOOM CARE</span></a>
-      <a class="nav-tile" href="feed" data-p="feed"><span class="ico">🗂️</span><span>메시지</span></a>
-      <a class="nav-tile" href="bots" data-p="bots"><span class="ico">🧭</span><span>봇 지도</span></a>
-      <a class="nav-tile" href="engines" data-p="engines"><span class="ico">🏁</span><span>대항전</span></a>
       <a class="nav-tile" href="weather" data-p="weather"><span class="ico">🌦️</span><span>날씨</span></a>
       <a class="nav-tile" href="theme" data-p="theme"><span class="ico">🧭</span><span>오늘의 테마</span></a>
       <a class="nav-tile" href="map" data-p="map"><span class="ico">🗺️</span><span>맵</span></a>
       <a class="nav-tile" href="picks" data-p="picks"><span class="ico">🎯</span><span>후보</span></a>
       <a class="nav-tile" href="calendar" data-p="calendar"><span class="ico">📅</span><span>달력</span></a>
       <a class="nav-tile" href="stocknews" data-p="stocknews"><span class="ico">📰</span><span>종목</span></a>
+    </div>
+    <div class="nav-group">💼 내 계좌</div>
+    <div class="nav-grid">
+      <a class="nav-tile" href="care" data-p="care"><span class="ico">🛡️</span><span>KIWOOM CARE</span></a>
+      <a class="nav-tile" href="feed" data-p="feed"><span class="ico">🗂️</span><span>메시지</span></a>
+    </div>
+    <div class="nav-group">🤖 봇</div>
+    <div class="nav-grid">
+      <a class="nav-tile" href="bots" data-p="bots"><span class="ico">🧭</span><span>봇 지도</span></a>
+      <a class="nav-tile" href="engines" data-p="engines"><span class="ico">🏁</span><span>대항전</span></a>
+    </div>
+    <div class="nav-group">🤝 협업</div>
+    <div class="nav-grid">
+      <a class="nav-tile" href="meeting" data-p="meeting"><span class="ico">💬</span><span>회의실</span></a>
       <a class="nav-tile" href="paste" data-p="paste"><span class="ico">📥</span><span>붙여넣기</span></a>
-      <a class="nav-tile highlight" href="todo" data-p="todo"><span class="ico">📋</span><span>할 일</span></a>
-      <a class="nav-tile highlight" href="money" data-p="money"><span class="ico">💰</span><span>가계부</span></a>
-      <a class="nav-tile highlight" href="farm" data-p="farm"><span class="ico">🌱</span><span>농사</span></a>
-      <a class="nav-tile" href="smartfarm" data-p="smartfarm"><span class="ico">🏠</span><span>스마트팜(준비 중)</span></a>
-      <a class="nav-tile highlight" href="sugar" data-p="sugar"><span class="ico">🩸</span><span>혈당</span></a>
+    </div>
+    <div class="nav-group">🏡 생활</div>
+    <div class="nav-grid">
+      <a class="nav-tile" href="life" data-p="life"><span class="ico">🏡</span><span>생활 (할 일·가계부·혈당)</span></a>
+      <a class="nav-tile" href="agri" data-p="agri"><span class="ico">🌾</span><span>농업 (농사·스마트팜)</span></a>
     </div>
   </aside>
 
@@ -219,6 +263,20 @@ HTML = """<!DOCTYPE html>
   영암9 대시보드
 </h1>
 
+<!-- ★ 12-31 대장 개편: 홈 = 대장 아침 한 장(날씨·대장 키움·봇) + 당일 부각·조용한 매집 + 지금 돌아가는 것 -->
+<section class="hero">
+  <div class="kpi" id="k-weather"><div class="k-t">🌦️ 오늘 날씨</div><div class="k-v" id="kw-state">—</div>
+    <div class="k-bar"><i id="kw-bar"></i></div><div class="k-s" id="kw-sub">—</div></div>
+  <div class="kpi" id="k-kiwoom"><div class="k-t">💼 대장 키움 <span class="k-lock">🔒</span></div><div class="k-v" id="kk-last">—</div>
+    <div class="k-s" id="kk-sub">오른쪽 할 일 칸에 PIN을 넣으면 보여요</div></div>
+  <div class="kpi" id="k-bots"><div class="k-t">🤖 봇 오늘</div><div class="k-v" id="kb-pnl">—</div><div class="k-s" id="kb-sub">—</div></div>
+</section>
+<section class="duo">
+  <div class="glass"><div class="g-h"><b>⚡ 당일 부각</b><a href="picks">카드 전체 ↗</a></div><div id="h-hot" class="g-b">불러오는 중…</div></div>
+  <div class="glass"><div class="g-h"><b>🧲 조용한 매집</b><a href="picks">전체 ↗</a></div><div id="h-qa" class="g-b">불러오는 중…</div></div>
+</section>
+<section class="glass sys"><div class="g-h"><b>🛰️ 지금 돌아가는 것</b><span id="h-sys-at" class="g-at"></span></div><div id="h-sys" class="sys-grid">불러오는 중…</div></section>
+<details class="botops" id="botops"><summary>🤖 봇 운영판 — 봇별 손익 · 리스크 한도 · 보유 포지션 · 테마 TOP5 · 긴급 제어 · 손실 한도 <span>(눌러서 펼치기)</span></summary>
 <!-- 합산 손익 -->
 <div class="grid-2 section" id="summary-cards">
   <div class="card">
@@ -299,6 +357,7 @@ HTML = """<!DOCTYPE html>
 </div>
 
 <div class="update-time" id="update-time">—</div>
+</details>
   </main>
 
   <!-- 우측 패널: 위=대장 할 일(개인·저장 X) / 아래=진행 중인 작업(00_협업판.md) -->
@@ -407,6 +466,9 @@ function updateSummary(data) {
   const wr = totalTrades > 0 ? (totalWins/totalTrades*100).toFixed(0) : 0;
   document.getElementById('total-sub').textContent =
     '총 ' + totalTrades + '건 | 승률 ' + wr + '%';
+  const kb = document.getElementById('kb-pnl');                 // ★ 12-31 홈 '봇 오늘' 칸
+  if (kb) { kb.textContent = fmtWon(total); kb.className = 'k-v ' + (total > 0 ? 'up' : total < 0 ? 'dn' : '');
+    document.getElementById('kb-sub').textContent = 'daybot·sbot 합산 · ' + totalTrades + '건 · 승률 ' + wr + '%'; }
 }
 
 function updatePositions(data) {
@@ -600,6 +662,7 @@ let _dtodoPin = '';
 async function loadDaejangTodos() {
   const inp = (document.getElementById('dtodo-pin').value || '').trim();
   if (inp) _dtodoPin = inp;
+  if (_dtodoPin && window.homePrivate) homePrivate(_dtodoPin);   // ★ 12-31 홈 '대장 키움' 칸(같은 PIN)
   const el = document.getElementById('dtodo-list');
   if (!_dtodoPin) { el.innerHTML = '<div class="task-msg">🔒 PIN을 입력해 주세요.</div>'; return; }
   try {
@@ -640,6 +703,47 @@ async function doneDaejangTodo(id) {
 }
 document.getElementById('dtodo-pin').addEventListener('keydown', e => { if (e.key === 'Enter') loadDaejangTodos(); });
 document.getElementById('dtodo-title').addEventListener('keydown', e => { if (e.key === 'Enter') addDaejangTodo(); });
+// ★ 12-31 홈 '대장 아침 한 장'
+const _won = v => (v>0?'+':'') + Math.round(v).toLocaleString() + '원';
+const _e = s => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const _pc = v => v==null ? '-' : `<span class="${v>0?'up':(v<0?'dn':'')}">${v>0?'+':''}${(+v).toFixed(1)}%</span>`;
+async function homeBoard() {
+  try {
+    const H = await fetch('/api/home', {cache:'no-store'}).then(r=>r.json());
+    const W = H.weather || {};
+    document.getElementById('kw-state').textContent = W.state || '—';
+    if (W.score != null) {
+      document.getElementById('kw-bar').style.width = Math.max(2, Math.min(100, W.score)) + '%';
+      const d = W.prev != null ? W.score - W.prev : null;
+      document.getElementById('kw-sub').innerHTML = `100점 <b>${(+W.score).toFixed(1)}</b>${d!=null?` (${d>=0?'▲':'▼'}${Math.abs(d).toFixed(1)})`:''} · 글로벌 ${(+W.global).toFixed(0)} · 국내 ${(+W.kr).toFixed(0)}`
+        + (W.ai ? `<br>AI 검토: ${_e(W.ai)}` : '') + (W.date && W.date !== W.today ? ` · <span style="color:#facc15">${_e(W.date)} 판정</span>` : ` · ${_e(W.at)} 판정`);
+    }
+    const hot = H.hot || [];
+    document.getElementById('h-hot').innerHTML = hot.length ? hot.map(r => `<div class="r"><span>${_e(r.card)} <b>${_e(r.name)}</b> ${_pc(r.flu)}</span><small>${_e(r.at||'')}</small></div>`).join('')
+      : `<div class="r"><small>${_e(H.hot_note || '오늘 카드 아직 없음 — 장 열리면 09:05부터')}</small></div>`;
+    const qa = H.qa || [];
+    document.getElementById('h-qa').innerHTML = qa.length ? qa.map(r => `<div class="r"><span><b>${_e(r.name)}</b> <small>${_e(r.who)} ${r.days>=40?'40일↑':r.days+'일'}${r.both?' 🤝':''}</small></span><small>시총 ${r.pct}% · 그동안 ${r.run>0?'+':''}${r.run}%</small></div>`).join('')
+      : '<div class="r"><small>조건 맞는 종목 없음</small></div>';
+    const S = H.sys || {};
+    document.getElementById('h-sys-at').textContent = (S.open_today === false ? '오늘 휴장 · ' : (S.live ? '장중 · ' : '장 밖 · ')) + (S.at || '');
+    document.getElementById('h-sys').innerHTML = (S.items || []).map(x => {
+      const cls = x.state==='✅'?'ok':(x.state==='⚠️'?'warn':(x.state==='🔴'?'bad':'rest'));
+      return `<div class="chip ${cls}"><span class="t">${_e(x.last)}</span>${x.state} <b>${_e(x.name)}</b><div class="d">${_e(x.desc)}</div></div>`; }).join('');
+  } catch (e) { document.getElementById('h-sys').textContent = '불러오기 실패'; }
+}
+window.homePrivate = async function(pin) {
+  try {
+    const r = await fetch('/api/home_private', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin})}).then(x=>x.json());
+    if (!r.ok) return;
+    const K = r.kiwoom || {};
+    const el = document.getElementById('kk-last');
+    el.textContent = K.last_pnl != null ? _won(K.last_pnl) : '—';
+    el.className = 'k-v ' + ((K.last_pnl||0) >= 0 ? 'up' : 'dn');
+    document.getElementById('kk-sub').innerHTML = `${_e((K.last_date||'').slice(5))} 실현 · <b>${_e((K.month||'').slice(5))}월 ${_won(K.month_pnl||0)}</b><br>플러스 날 ${K.plus_days||0}/${K.days||0}일`;
+    document.querySelector('#k-kiwoom .k-lock').textContent = '🔓';
+  } catch (e) {}
+};
+homeBoard(); setInterval(homeBoard, 60000);
 </script>
 </body>
 </html>"""
@@ -652,6 +756,48 @@ document.getElementById('dtodo-title').addEventListener('keydown', e => { if (e.
 def index():
     # ★ 12-21 대장: 홈은 상단 좁은 바 대신 좌측 큰 메뉴(회의실 포함) + 우측 진행 중인 작업 패널
     return render_template_string(HTML)
+
+
+@app.route("/api/home")
+def api_home():
+    """★ 12-31 홈 '대장 아침 한 장' — 날씨·당일 부각 요약·조용한 매집 상위 3·지금 돌아가는 것(개인 정보 없음)."""
+    import home_board
+    import hot_pick
+    import quiet_accum
+    today = datetime.date.today().isoformat()
+    out = {"weather": home_board.weather(today), "sys": home_board.status()}
+    try:
+        d = hot_pick.load_cards(today)
+        C = d.get("cards") or {}
+        names = {"stair_now": "① 계단", "sector_now": "② 섹터", "turn_now": "③ 거래", "high_now": "④ 눌림돌파",
+                 "stair": "① 계단", "sector": "② 섹터", "turn": "③ 거래", "inv": "⑤ 외인·기관", "news": "⑥ 뉴스·공시"}
+        keys = ["stair_now", "sector_now", "turn_now", "high_now"] if C.get("stair_now") else ["stair", "sector", "turn"]
+        hot = []
+        for k in keys + ["inv", "news"]:
+            rows = (C.get(k) or {}).get("rows") or []
+            if rows:
+                hot.append({"card": names[k], "name": rows[0]["name"], "flu": rows[0].get("flu"), "at": (C.get(k) or {}).get("at")})
+        out["hot"] = hot
+        if not d.get("cards"):
+            out["hot_note"] = "오늘은 휴장 — 1-4(월) 10:05부터" if not out["sys"].get("open_today") else "오늘 카드 아직 없음 — 장 열리면 09:05부터"
+    except Exception as e:
+        out["hot"], out["hot_err"] = [], str(e)[:100]
+    try:
+        out["qa"] = (quiet_accum.load().get("rows") or [])[:3]
+    except Exception:
+        out["qa"] = []
+    r = jsonify(out)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+@app.route("/api/home_private", methods=["POST"])
+def api_home_private():
+    """★ 12-31 홈 '대장 키움' 칸 — 대장 실현손익(개인 정보라 PIN)."""
+    import home_board
+    if not _pin_ok(request.get_json(silent=True) or {}):
+        return jsonify({"ok": False})
+    return jsonify({"ok": True, "kiwoom": home_board.kiwoom()})
 
 
 @app.route("/api/summary")
@@ -1414,42 +1560,68 @@ def _life_pin_ok(data: dict = None) -> bool:
     return _pin_ok(d)
 
 
-def _life_page(html: str):
+# ★ 12-31 대장 대시보드 개편: 메뉴 '🏡 생활'(할 일·가계부·혈당) · '🌾 농업'(농사·스마트팜)으로 묶고 안에서 고름
+_LIFE_TABS = {"life": [("todo", "📋 할 일", "TODO_HTML"), ("money", "💰 가계부", "MONEY_HTML"), ("sugar", "🩸 혈당", "SUGAR_HTML")],
+              "agri": [("farm", "🌱 농사", "FARM_HTML"), ("smartfarm", "🏠 스마트팜", "SMARTFARM_HTML")]}
+
+
+def _life_page(html: str, group: str = None, tab: str = None):
     import bot_overview
     from flask import make_response
-    r = make_response(html.replace("<body>", "<body>" + bot_overview.NAV, 1))
+    sub = ""
+    if group:
+        sub = '<div class="subtab">' + "".join(
+            f'<a href="{group}?t={k}"{" class=\"on\"" if k == tab else ""}>{label}</a>' for k, label, _h in _LIFE_TABS[group]) + "</div>"
+        sub += f"<script>try{{localStorage.setItem('{group}_tab','{tab}')}}catch(e){{}}</script>"
+    r = make_response(html.replace("<body>", "<body>" + bot_overview.NAV + sub, 1))
     r.headers["Cache-Control"] = "no-store"
     return r
 
 
+def _life_group(group: str, tab: str = None):
+    import life_view
+    tabs = _LIFE_TABS[group]
+    if not tab:                                     # 메뉴 눌러 들어오면 마지막에 본 칸(없으면 첫 칸)
+        keys = [k for k, _l, _h in tabs]
+        return (f"<script>let t='{keys[0]}';try{{const v=localStorage.getItem('{group}_tab');if({keys!r}.includes(v))t=v}}catch(e){{}}"
+                f"location.replace('{group}?t='+t)</script>")
+    hit = next((x for x in tabs if x[0] == tab), tabs[0])
+    return _life_page(getattr(life_view, hit[2]), group, hit[0])
+
+
+@app.route("/life")
+def life_group_page():
+    return _life_group("life", request.args.get("t"))
+
+
+@app.route("/agri")
+def agri_group_page():
+    return _life_group("agri", request.args.get("t"))
+
+
 @app.route("/todo")
 def todo_page():
-    import life_view
-    return _life_page(life_view.TODO_HTML)
+    return _life_group("life", "todo")
 
 
 @app.route("/money")
 def money_page():
-    import life_view
-    return _life_page(life_view.MONEY_HTML)
+    return _life_group("life", "money")
 
 
 @app.route("/farm")
 def farm_page():
-    import life_view
-    return _life_page(life_view.FARM_HTML)
+    return _life_group("agri", "farm")
 
 
 @app.route("/smartfarm")
 def smartfarm_page():
-    import life_view
-    return _life_page(life_view.SMARTFARM_HTML)
+    return _life_group("agri", "smartfarm")
 
 
 @app.route("/sugar")
 def sugar_page():
-    import life_view
-    return _life_page(life_view.SUGAR_HTML)
+    return _life_group("life", "sugar")
 
 
 @app.route("/api/sugar", methods=["POST"])

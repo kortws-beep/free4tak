@@ -233,9 +233,13 @@ class LifeRoutesTest(unittest.TestCase):
 
     def test_pages_home_and_pin_protection(self):
         home = self.c.get("/").get_data(as_text=True)
-        for p in ("todo", "money", "farm", "smartfarm", "sugar"):
+        # 12-31 개편: 홈엔 🏡 생활·🌾 농업 두 묶음, 옛 주소(/todo 등)는 그대로 열림
+        for p in ("life", "agri"):
             self.assertIn(f'href="{p}"', home)
+        for p in ("todo", "money", "farm", "smartfarm", "sugar", "life", "agri"):
             self.assertEqual(self.c.get(f"/{p}").status_code, 200)
+        for g, t in (("life", "money"), ("life", "sugar"), ("agri", "smartfarm")):
+            self.assertEqual(self.c.get(f"/{g}?t={t}").status_code, 200)
         self.assertIn("대장 할 일", home)
         self.assertIn("dtodo-pin", home)
 

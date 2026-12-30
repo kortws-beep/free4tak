@@ -86,6 +86,7 @@ flowchart TB
 | 파일명 | 담당 경로 | 핵심 설명 |
 |---|---|---|
 | [dashboard.py](file:///home/free4tak/k-bot/stock_bot/interface/dashboard.py) | `/`, `/api/*`, 서버 엔트리포인트 | Flask 앱 기동(`:5000`), 메인 요약·리스크·보유 포지션·테마 TOP5 화면(5초 폴링), 손님 서버(`:5100`) 스레드 기동, `/api/anchor_live`·`/api/mk_cards`·`/api/lowpbr_live` 실시간 시세 캐시 총괄. |
+| [home_board.py](file:///home/free4tak/k-bot/stock_bot/interface/home_board.py) ★12-31 | `/api/home`, `POST /api/home_private` | 🏠 홈 '대장 아침 한 장' 자료(읽기 전용·AI 0): 오늘 날씨(`money_weather.db` 태세·100점·AI 검토) · 대장 키움 오늘/이달 실현손익(`manual_daily.db`, **PIN 뒤**) · 🛰️ '지금 돌아가는 것' 13칸(서비스 켜짐 + DB 마지막 시각 → ✅ 제때·⚠️ 늦음·🔴 꺼짐·⏸️ 쉬는 시간/기록 없음, 휴장은 한투 `opnd_yn`) |
 | [kiwoom_care_view.py](file:///home/free4tak/k-bot/stock_bot/interface/kiwoom_care_view.py) | `/care`, `POST /api/care` | ★ 12-17 🛡️ KIWOOM CARE — 리나 등록(실시간) + 보유 점검(누리·아라 평가)을 종목당 카드 하나로(넓으면 카드 2단·폰 1단, 필터·정렬), **PIN 열 때마다**(저장 X). 데이터는 `lina_watch_view.build()` + `holdings_review.items()`를 종목코드로 합침. 버튼은 `/api/lina/act`·`/api/holdings_review/*` 재사용. `/lina`·`/holdings`는 `/care`로 넘김. |
 | [lina_watch_view.py](file:///home/free4tak/k-bot/stock_bot/interface/lina_watch_view.py) | (`/api/lina` PIN 필수), `/api/lina/act` | 리나 등록종목(`K/D/S`) 현황, 추적 단계(추적 전/추적 중/30% 익절 뒤), 다음 매도선까지 남은 %, 15초 시세 캐시, **`DASHBOARD_PIN` 검증 후 전량 시장가 매도/해제**. |
 | [picks_view.py](file:///home/free4tak/k-bot/stock_bot/interface/picks_view.py) | `/picks` | 7대 카드(`🏀 고무공`, `🔬 반도체`, `⚖️ 반작용`, `⚓ 미국 닻`, `💰 저PBR+김태성+5일등락`, `📺 유튜브 카드`, `🛡️ 방패`) 종합 화면(새로고침 기반). ★12-15 고무공·반도체·반작용 종목 줄 아래 **💎 딱지 + 📒 최근 특징주 한 줄**(누르면 3눈금·특징주 자세히, `fv_card.inject` — 손님 화면도 같음). |
@@ -178,7 +179,8 @@ flowchart TB
 
 ### 4.4 공통 네비게이션 (`bot_overview.NAV`)
 - `interface/nav.py`는 없고 [bot_overview.py](file:///home/free4tak/k-bot/stock_bot/interface/bot_overview.py) 안에 `NAV` 상수로 정의돼 6개 화면(`/lina`, `/feed`, `/weather`, `/map`, `/picks`, `/calendar`)과 `/bots`·`/engines`에 붙어요.
-- 9개 탭 + 단축키(`1~9` 번호키, `n`/`p` 이전·다음, 우측 하단 `◀`/`▶` 버튼, `?tv=1` 파라미터 유지): `lina → feed → bots → engines → weather → map → picks → calendar → 🏠 홈(/)` (12-09 홈 추가).
+- ★ **12-31 개편(대장 "노안이라 한 포인트 크게·미래 지향적으로")**: 메뉴를 묶음으로 — 🌅 아침(날씨·테마·맵·후보·달력·종목) · 💼 계좌(CARE·메시지) · 🤖 봇(지도·대항전) · 🤝 협업(회의실·붙여넣기) · 🏡 생활(`/life` = 할 일·가계부·혈당 하위 탭) · 🌾 농업(`/agri` = 농사·스마트팜) · 🏠 홈. 유리 질감 상단 막대, `/map` 빼고 글자 1.1배(`body.z11`). 옛 주소 `/todo`·`/money`·`/sugar`·`/farm`·`/smartfarm`은 그대로 열림(묶음 화면의 해당 탭). 홈(`/`)은 맨 위 KPI 3칸(날씨·대장 키움 PIN·봇 오늘) → ⚡ 당일 부각·🧲 조용한 매집 → 🛰️ 지금 돌아가는 것 → 옛 봇 운영판은 접어 둠(`details.botops`).
+- (옛 설명) 9개 탭 + 단축키(`1~9` 번호키, `n`/`p` 이전·다음, 우측 하단 `◀`/`▶` 버튼, `?tv=1` 파라미터 유지): `lina → feed → bots → engines → weather → map → picks → calendar → 🏠 홈(/)` (12-09 홈 추가).
 
 ---
 
