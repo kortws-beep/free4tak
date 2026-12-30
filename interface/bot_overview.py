@@ -163,8 +163,16 @@ def page() -> str:
     have = {m["id"] for m in bot_maps.MAPS}
     names = [(m["id"], m["name"].split(" — ")[0]) for m in bot_maps.MAPS] + \
             [(b["id"], b["emoji"] + " " + b["name"].split(" ")[0]) for b in INVENTORY if b["id"] not in have and b["id"] not in MAP_SKIP]
-    jump = "".join(f"<a class='chip' href='#{i}'>{n}</a>" for i, n in names)
-    p1 = f"<div class='chips'>{jump}</div>" + bot_maps.cards_html() + _fallback_cards(have)
+    # ★ 12-31 대장 "아래로 펼침 → 화면 전환으로 하나씩": 칩 = 지도 고르기(그 지도 하나만 보임, 고른 것 기억)
+    names = [("glossary", "📖 읽는 법")] + names
+    jump = "".join(f"<button class='chip mapbtn' data-map='{i}' onclick=\"showMap('{i}')\">{n}</button>" for i, n in names)
+    p1 = (f"<div class='chips mapbar'>{jump}</div><div id='maps'>" + bot_maps.cards_html() + _fallback_cards(have) + "</div>"
+          "<script>function showMap(id){const w=document.getElementById('maps');if(!w)return;"
+          "if(!w.querySelector('#'+CSS.escape(id)))id='daybot';"
+          "[...w.children].forEach(c=>{if(c.id)c.style.display=c.id==id?'':'none'});"
+          "document.querySelectorAll('.mapbtn').forEach(b=>b.classList.toggle('on',b.dataset.map==id));"
+          "try{localStorage.setItem('bots_map',id)}catch(e){};if(window.renderMaps)renderMaps();window.scrollTo(0,0)}"
+          "let __m='daybot';try{__m=localStorage.getItem('bots_map')||'daybot'}catch(e){};showMap(__m);</script>")
     return (HTML.replace("__MAPCSS__", bot_maps.CSS).replace("__MAP__", p1).replace("__MAPJS__", bot_maps.SCRIPTS))
 
 
@@ -237,6 +245,8 @@ HTML = """<!DOCTYPE html>
  .tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:14px}
  .tabs button.on{color:var(--tx);border-color:var(--tx);font-weight:700}
  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chip{padding:5px 10px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:12px}
+ .mapbar{position:sticky;top:64px;z-index:4;background:var(--bg);padding:6px 0}.mapbar .chip{font-size:14px;padding:7px 13px;cursor:pointer}
+ .mapbar .chip.on{color:#fff;font-weight:700;border-color:transparent;background:linear-gradient(135deg,#0ea5e9,#6366f1)}
  .chip.on{color:var(--tx);border-color:var(--tx)}
  .bot{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:8px 0;overflow:hidden}
  .bh{display:flex;justify-content:space-between;align-items:center;padding:12px;cursor:pointer}

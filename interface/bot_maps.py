@@ -401,7 +401,7 @@ def _story_html(bid: str) -> str:
 
 def _glossary_html() -> str:
     rows = "".join(f"<tr><td><b>{_h.escape(a)}</b></td><td>{_h.escape(b)}</td></tr>" for a, b in GLOSSARY)
-    return ("<details class='card' open><summary><b>📖 지도 읽는 법 · 용어 풀이</b> <span class='small'>(처음 한 번만 읽으면 돼요)</span></summary>"
+    return ("<details class='card' id='glossary' open><summary><b>📖 지도 읽는 법 · 용어 풀이</b> <span class='small'>(처음 한 번만 읽으면 돼요)</span></summary>"
             "<p>각 봇 카드는 ① 이야기로 보는 하루 → ② 구성 프로그램 → ③ 데이터 흐름 그림 → ④ 장부·메모장 → ⑤ 바깥 연결 → "
             "⑥ 이 봇을 보는 곳 → ⑦ 실행·감시 → 시간표·매수/매도 그림·안전장치·설정값 순서예요. 막히면 ①만 읽어도 큰 그림은 잡혀요.</p>"
             f"<table>{rows}</table></details>")
@@ -473,14 +473,14 @@ def page() -> str:
 
 # ★ 12-09 /bots 탭에 끼울 때도 같이 쓰려고 스타일·스크립트를 따로 둠
 CSS = """
- h2{font-size:16px;margin:0 0 4px}h3{font-size:14px;margin:14px 0 6px}
+ h2{font-size:17px;margin:0 0 4px}h3{font-size:15px;margin:14px 0 6px}
  .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:10px 0}
- table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
- th{color:var(--sub);font-weight:500;font-size:11px}.small{font-size:11px;color:var(--sub)}p{font-size:13px;line-height:1.5}
- ul{font-size:13px;padding-left:18px}code{font-size:12px;color:#93c5fd}ol.story{font-size:14px;line-height:1.7;padding-left:20px}ol.story li{margin:4px 0}
- details summary{cursor:pointer;font-size:14px}
- .mdbody{font-size:13px;line-height:1.6}.mdbody h1{font-size:18px}.mdbody h2{font-size:16px;margin-top:18px;border-bottom:1px solid var(--bd);padding-bottom:4px}
- .mdbody h3{font-size:14px}.mdbody table{display:block;overflow-x:auto}.mdbody blockquote{border-left:3px solid #3b82f6;margin:8px 0;padding:2px 10px;color:var(--sub)}
+ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+ th{color:var(--sub);font-weight:500;font-size:12px}.small{font-size:12px;color:var(--sub)}p{font-size:14px;line-height:1.5}
+ ul{font-size:14px;padding-left:18px}code{font-size:13px;color:#93c5fd}ol.story{font-size:15px;line-height:1.7;padding-left:20px}ol.story li{margin:4px 0}
+ details summary{cursor:pointer;font-size:15px}
+ .mdbody{font-size:14px;line-height:1.6}.mdbody h1{font-size:18px}.mdbody h2{font-size:17px;margin-top:18px;border-bottom:1px solid var(--bd);padding-bottom:4px}
+ .mdbody h3{font-size:15px}.mdbody table{display:block;overflow-x:auto}.mdbody blockquote{border-left:3px solid #3b82f6;margin:8px 0;padding:2px 10px;color:var(--sub)}
  .mdbody code{background:#0b0d14;padding:1px 4px;border-radius:4px}pre.mermaid{background:#fff;border-radius:8px;padding:8px;overflow-x:auto}
 """
 
@@ -488,17 +488,20 @@ CSS = """
 SCRIPTS = """<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script>
-let __mapsDone=false;
-function renderMaps(){if(__mapsDone||!window.marked||!window.mermaid)return;__mapsDone=true;
+let __mapsInit=false;
+// ★ 12-31 지도는 하나씩 화면 전환 → 보이는 카드만 그때 그림(숨은 칸에서 mermaid가 그리면 크기 0으로 깨짐)
+function renderMaps(){if(!window.marked||!window.mermaid)return;
+ if(!__mapsInit){mermaid.initialize({startOnLoad:false, theme:'default', flowchart:{useMaxWidth:true}});__mapsInit=true}
  document.querySelectorAll('.card.md').forEach(c=>{
+  if(c.dataset.done||c.offsetParent===null)return;c.dataset.done='1';
   // 한글 바로 앞뒤의 **굵게**를 marked가 못 알아보는 경우(…)**를) → 미리 <b>로
   const src=c.querySelector('script[type="text/markdown"]').textContent.replace(/\\*\\*([^*`|]+?)\\*\\*/g,'<b>$1</b>');
   c.querySelector('.mdbody').innerHTML=marked.parse(src);
   c.querySelectorAll('pre code.language-mermaid').forEach(code=>{
     const pre=document.createElement('pre');pre.className='mermaid';pre.textContent=code.textContent;code.parentElement.replaceWith(pre);});
  });
- mermaid.initialize({startOnLoad:false, theme:'default', flowchart:{useMaxWidth:true}});
- mermaid.run({querySelector:'pre.mermaid'});
+ const nodes=[...document.querySelectorAll('pre.mermaid:not([data-processed])')].filter(n=>n.offsetParent!==null);
+ if(nodes.length)mermaid.run({nodes});
 }
 </script>"""
 

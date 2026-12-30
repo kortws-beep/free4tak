@@ -46,7 +46,10 @@ class Overview(unittest.TestCase):
         self.assertNotIn("🗺️ 기능", h)
         self.assertIn('id="t3" style="display:none"', h)
         self.assertIn("renderMaps", h); self.assertIn("text/markdown", h)
-        self.assertIn("href='#daybot'>⚡ daybot</a>", h); self.assertIn("href='#sbot'>🤖 sbot</a>", h)
+        # 12-31: 칩 = 지도 하나씩 전환 버튼(data-map), 첫 칩은 📖 읽는 법
+        self.assertIn("data-map='daybot' onclick=\"showMap('daybot')\">⚡ daybot</button>", h)
+        self.assertIn("data-map='sbot' onclick=\"showMap('sbot')\">🤖 sbot</button>", h)
+        self.assertIn("data-map='glossary'", h); self.assertIn("<div id='maps'>", h)
         self.assertIn("id='lina'", h)                    # 지도 아직 없는 봇은 예전 기능 목록(지도 준비 중)
         self.assertNotIn("id='cbot'", h)                 # 접은 봇은 안 띄움
         self.assertNotIn('href="botmap"', B.NAV)         # 메뉴는 하나로
