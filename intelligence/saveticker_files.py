@@ -85,6 +85,7 @@ def prev_us_day(day: datetime.date) -> datetime.date:
 
 MW_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "money_weather.db")
 MAX_SESSIONS = 4
+US_FIXED_HOLIDAYS = {(1, 1), (7, 4), (12, 25)}   # 날짜가 정해진 미국 휴장(신정·독립기념일·성탄) — 옮겨 쉬는 날·추수감사절 등은 '휴장이면 무시'
 
 
 def last_kr_day(day: datetime.date, db: str = None) -> datetime.date:
@@ -108,7 +109,7 @@ def us_sessions(day: datetime.date, db: str = None) -> list:
     평소엔 [어제](월요일이면 [금요일]) — 예전과 같음. 미국 휴장일은 파일이 없어 저절로 빠짐."""
     d, out = last_kr_day(day, db), []
     while d < day:
-        if d.weekday() < 5:
+        if d.weekday() < 5 and (d.month, d.day) not in US_FIXED_HOLIDAYS:
             out.append(d)
         d += datetime.timedelta(days=1)
     return out[-MAX_SESSIONS:] or [prev_us_day(day)]

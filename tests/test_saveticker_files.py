@@ -72,9 +72,9 @@ class HolidayGap(unittest.TestCase):
     def test_sessions(self):
         D = datetime.date
         self.assertEqual(S.last_kr_day(D(2027, 1, 4), self.db), D(2026, 12, 30))
-        self.assertEqual(S.us_sessions(D(2027, 1, 4), self.db), [D(2026, 12, 30), D(2026, 12, 31), D(2027, 1, 1)])
+        self.assertEqual(S.us_sessions(D(2027, 1, 4), self.db), [D(2026, 12, 30), D(2026, 12, 31)])        # 1-1 미국도 휴장
         self.assertEqual(S.us_sessions(D(2026, 12, 30), self.db), [D(2026, 12, 29)])          # 평소 = 어젯밤 하나
-        self.assertEqual(S.us_sessions(D(2026, 12, 28), self.db), [D(2026, 12, 24), D(2026, 12, 25)])   # 성탄 뒤 월요일
+        self.assertEqual(S.us_sessions(D(2026, 12, 28), self.db), [D(2026, 12, 24)])                        # 성탄 뒤 월요일(12-25 미국 휴장)
         self.assertEqual(S.last_kr_day(D(2027, 1, 4), os.path.join(self.d, "x.db")), D(2027, 1, 1))     # DB 없으면 예전 셈법
 
     def test_material_two_sessions(self):

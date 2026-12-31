@@ -215,15 +215,19 @@ SAVE_REMIND_HHMM = "0848"
 _SRM = {"date": ""}
 
 
-def save_remind_text(now: datetime.datetime, pdf_dir: str = None):
-    """마감 리포트가 없으면 알림 문구, 있으면 None."""
+def save_remind_text(now: datetime.datetime, pdf_dir: str = None, db: str = None):
+    """마감 리포트가 없으면 알림 문구, 있으면 None.
+    ★ 12-31 대장 "우리장은 쉬지만 미장은 해": 연휴 뒤엔 우리 장이 쉰 사이 미국 장(us_sessions)마다 빠진 마감을 짚음 —
+      1-4 아침이면 12/30·12/31(1/1은 미국도 휴장이라 '휴장이면 무시'). 평소엔 어젯밤 하나(예전과 같음)."""
     import saveticker_files as S
-    kw = {"pdf_dir": pdf_dir} if pdf_dir else {}
-    if S.latest_close(now.date(), **kw):
+    have = {d for d, _p in (S.close_files(pdf_dir) if pdf_dir else S.close_files())}
+    miss = [d for d in S.us_sessions(now.date(), db) if d not in have]
+    if not miss:
         return None
-    us = S.prev_us_day(now.date())
-    return (f"📝 대장, **세이브 마감 리포트(미국 {us.month}/{us.day} 장)**가 아직 없어요 — 08:55 최종 날씨 판정 전에 "
-            f"~/다운로드에 `{us.strftime('%Y%m%d')}마감.odt`로 저장해 주세요(미국 휴장이었으면 무시)")
+    names = " · ".join(f"`{d.strftime('%Y%m%d')}마감.odt`" for d in miss)
+    days = "·".join(f"{d.month}/{d.day}" for d in miss)
+    return (f"📝 대장, **세이브 마감 리포트(미국 {days} 장)**가 아직 없어요 — 08:55 최종 날씨 판정 전에 "
+            f"~/다운로드에 {names}로 저장해 주세요(미국 휴장이었던 날은 무시)")
 
 
 async def save_remind_once():
