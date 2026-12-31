@@ -48,3 +48,6 @@ data/news_csv/
 guest_ips.txt
 intelligence/manual_archive/
 scripts/holdings_report.json
+# ★ 12-31 듀얼 서버: 예비 서버 잠금 파일 — 커밋돼 운영 서버로 넘어가면 운영 봇 재시작이 막힘
+.standby_lock
+.standby_lock.*

@@ -1,104 +1,243 @@
-# 영암9 새 PC 복구 안내
+# 영암9 재해 복구 · 배포판 빌드 · 듀얼 서버 장애 대응 안내서 (v2)
 
-2026-11-09 새 PC로 옮기면서 겪은 문제를 바탕으로 만든 안내서입니다. (★ 12-12 은퇴 2단계 반영: 매매 봇은 sbot·daybot만 — sbo2·cbot·nbot은 `docs/RETIRED.md`)
+> **기준일:** 2026-12-31 (3중 백업 + VBT 연구소 + M.2 분봉 + LS API + 듀얼 서버 기준 전면 개편)  
+> **현재 운영 서비스:** 매매 봇 `sbot`·`daybot` · 관제/데이터 `kiki`·`lina`·`sector`·`youtube-live` · 대시보드 `dashboard(:5000 / 손님 :5100)` · VBT 연구소 `vbt-web(:5200)`  
+> (은퇴한 `sbo2`·`cbot`·`nbot`은 `docs/RETIRED.md` 참고)
 
-## 백업 (평소에)
+---
 
+## 1. 한눈에 보는 3중 백업 구조 (현재 자동화)
+
+매주 토요일 `03:17` (`backup.sh`)에 두 갈래 아카이브가 자동으로 만들어집니다.
+
+| 백업 종류 | 파일명 | 담기는 것 | 저장 위치 (3중) | 비밀키 포함 |
+|---|---|---|---|---|
+| **① 전체 운영 백업** (`backup.sh`) | `yeongam9_full_YYYY-MM-DD_HHMM.tar.gz` | `~/k-bot` 전체(`.env`·토큰·세션·코드·상태·운영 DB 일관사본) + `~/다운로드/아라` + `~/다운로드/대장`(`daejang_life.db`·`farm_photos/`) + 시스템 설정(`crontab`·`systemd`·`pip`·`apt`·공인IP) | 1) M.2 `/mnt/old/home/free4tak/bk_bot` (최근 5개)<br>2) 외장 SSD `/run/media/free4tak/SSD0/bk_bot` (최근 6개)<br>3) 구글 드라이브 암호화 `gcrypt:yeongam9` (최근 4개) | **포함** (1급 비밀 — 암호화 없이 공유 금지) |
+| **② 연구·분봉 자료 백업** (`backup_data.sh`) | `yeongam9_data_YYYY-MM-DD_HHMM.tar.gz` | `~/virtual_bt` 코드·문서 + `virtual_bt/data/**.db`(12년 일봉·3년 수급 `vbt_clean.db` 등) + `/mnt/old/data/**.db`(LS 1분봉·5분봉) | 1) M.2 `/mnt/old/home/free4tak/bk_bot/data` (최근 2개)<br>2) 구글 드라이브 암호화 `gcrypt:yeongam9_data` (최근 4개)<br>※ USB SSD(112GB)는 용량상 제외 | 없음 (연구·시세 자료) |
+
+---
+
+## 2. 시나리오 A — 주 서버 하드웨어 고장 → 새 서버 OS 설치 후 30분 완전 복구
+
+> **전제:** 대장이 새 서버에 Ubuntu(사용자명 `free4tak`)를 막 설치한 상태.
+
+### 1단계: 기본 도구 설치 & 시간대 맞추기 (2분)
 ```bash
-~/k-bot/stock_bot/deploy/backup.sh                     # → ~/backups/yeongam9_full_날짜.tar.gz
-~/k-bot/stock_bot/deploy/backup.sh /media/free4tak/USB이름/bk_bot   # USB로 저장
-~/k-bot/stock_bot/deploy/backup.sh ~/backups --with-logs           # 로그도 포함
+sudo timedatectl set-timezone Asia/Seoul
+sudo apt-get update && sudo apt-get install -y rclone curl git
 ```
 
-- 백업 파일 하나에 `~/k-bot` 전체가 들어갑니다: 코드, `.env`, 토큰, state 파일, DB, OpenClaw, config.
-  DB는 봇이 돌고 있어도 깨지지 않게 일관된 사본으로 뜹니다.
-- 시스템 설정도 함께 담깁니다: crontab, systemd 유닛, pip/apt 목록, 공인 IP.
-- **`.env`와 API 키가 들어 있으니 비밀번호처럼 다루세요.** 같은 디스크에만 두면 백업이 아니니, USB나 다른 PC에 복사해 두세요.
+### 2단계: 백업 파일 가져오기 (3곳 중 살아 있는 곳에서)
 
-## 복구 (새 PC)
+- **방법 ① 외장 SSD(`SSD0`)가 살아 있을 때 (제일 빠름):**
+  ```bash
+  cp /run/media/free4tak/SSD0/bk_bot/yeongam9_full_*.tar.gz* ~/
+  ```
+- **방법 ② 예전 M.2 디스크를 새 서버에 꽂아 마운트했을 때 (`/mnt/old`):**
+  ```bash
+  # 새 서버에 /mnt/old 마운트 후
+  ls -lt /mnt/old/home/free4tak/bk_bot/yeongam9_full_*.tar.gz | head -3
+  ls -lt /mnt/old/home/free4tak/bk_bot/data/yeongam9_data_*.tar.gz | head -3
+  ```
+- **방법 ③ 서버가 통째로 소실돼 구글 드라이브(`gcrypt`)에서만 받을 때:**
+  1. 종이에 적어 둔 `rclone` 암호 2개(password · salt)로 `rclone config` 재설정 (아래 6장 참고)
+  2. 최신 파일 목록 확인 후 다운로드:
+     ```bash
+     rclone lsf gcrypt:yeongam9 | sort -r | head -5
+     rclone lsf gcrypt:yeongam9_data | sort -r | head -5
+     rclone copy gcrypt:yeongam9/<최신_full>.tar.gz ~/
+     rclone copy gcrypt:yeongam9/<최신_full>.tar.gz.sha256 ~/
+     rclone copy gcrypt:yeongam9_data/<최신_data>.tar.gz ~/
+     rclone copy gcrypt:yeongam9_data/<최신_data>.tar.gz.sha256 ~/
+     ```
+
+### 3단계: `restore.sh` 꺼내서 한 번에 복구 (15~20분)
+```bash
+cd ~
+tar -xzf yeongam9_full_XXXX.tar.gz k-bot/stock_bot/deploy/restore.sh
+
+# 전체 운영 백업 + VBT·M.2 분봉 자료 백업까지 한 번에 복구:
+bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz \
+  --data-archive ~/yeongam9_data_XXXX.tar.gz
+```
+- `restore.sh`가 자동으로 처리하는 일:
+  1. `sha256sum -c` 무결성 검증
+  2. `apt` 필수 패키지(`python3-venv`, `ffmpeg`, `sqlite3`, `rclone`, `rsync`, `tmux`, `jq` 등) 설치
+  3. `~/k-bot`, `~/다운로드/아라`, `~/다운로드/대장` 복원 + **DB 일관사본 정밀 덮어쓰기** (`daejang_life.db` 포함!)
+  4. `~/virtual_bt` + `virtual_bt/data/*.db` + `/mnt/old/data/*.db` 복원
+  5. `stock_bot/venv` 및 `virtual_bt/venv` 새로 생성·패키지 설치
+  6. `systemd` 유닛(`yeongam9-*`, `vbt-web.service`)·`watchdog`·`sudoers` 설치 (`vbt-web`은 새 서버의 Tailscale IP 자동 반영!)
+  7. **백업 시점 실제 `crontab`**(`deploy/last_restore_system/crontab.txt`) 우선 복원
+  8. `tests/run_all.py` 자동 검증 + 공인 IP 출력
+
+### 4단계: 복구 직후 수동 확인 7가지 (5분)
+1. **원격접속 & 방화벽:** `sudo ~/k-bot/stock_bot/deploy/remote_access_setup.sh`
+   - 방화벽(`ufw`) 먼저 잠금 → Tailscale 로그인(예전 M.2가 있으면 같은 IP 유지, 없으면 새 IP) → SSH 켜기
+   - Tailscale IP가 바뀌었으면 `vbt-web.service` 주소도 맞춰 재시작: `sudo systemctl restart vbt-web`
+2. **키움 REST API 허용 IP:** `restore.sh` 끝에 찍힌 **새 서버 공인 IP**를 키움 Open API 관리 화면에 등록
+   - 한투(KIS)는 IP 제한 없음 · LS증권은 계정 설정 확인 · 업비트(`cbot`)는 은퇴로 불필요
+3. **M.2 마운트(`/mnt/old`):** 새 서버에 보조 M.2를 달았다면 `/etc/fstab`에 `nofail` 옵션으로 등록하고 `/mnt/old/data/minute` 쓰기 권한 확인
+4. **git 설정:**
+   ```bash
+   git config --global user.name "탁원석"
+   git config --global user.email kortws@gmail.com
+   git config --global credential.helper store
+   ```
+5. **데이터 건강 점검:** `~/k-bot/stock_bot/venv/bin/python3 ~/k-bot/stock_bot/scripts/data_check.py`
+   - 복구하는 사이 놓친 저녁 배치(`20:10 collect_daily_data.py` 등)가 있으면 1회 수동 실행
+6. **관제 먼저 띄우고 잔고 대조 → 매매 봇 시작:**
+   ```bash
+   cd ~/k-bot/stock_bot
+   ./bot.sh start dashboard && ./bot.sh start kiki && ./bot.sh start lina
+   # 대시보드(:5000)에서 보유 종목·실제 계좌 잔고 눈으로 확인 후:
+   ./bot.sh start
+   ./bot.sh status
+   ```
+7. **마와리 노드 (필요 시 주 서버에서만 단독 실행):** `sudo deploy/mawari_up.sh`
+
+---
+
+## 3. 시나리오 B — 깨끗한 배포판(비밀키 0%) 만들기
+
+운영 서버나 백업본에서 **`.env`·토큰·세션·개인 가계부(`daejang_life.db`)·실전 매매 DB·상태파일을 100% 도려낸 배포판**을 만듭니다.  
+빌드 끝에서 **민감정보 누출 검증 게이트(Leak Guard)**가 자동 실행되어, 금지 파일이나 API 키 패턴이 1건이라도 잡히면 빌드를 즉시 중단합니다.
 
 ```bash
-# 1) 백업 파일을 새 PC 홈으로 복사한 뒤 복구 스크립트만 꺼내서 실행
-cd ~ && tar -xzf yeongam9_full_XXXX.tar.gz k-bot/stock_bot/deploy/restore.sh
-bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz
+cd ~/k-bot/stock_bot
+
+# 1) 현재 운영 시스템에서 코드 배포판(VBT 포함) 만들기 → ~/releases/yeongam9_release_<버전>_<날짜>.tar.gz
+deploy/build_release.sh --from-live --include-vbt
+
+# 2) 시장 공용 DB 씨앗(종목·일봉·날씨·수급)까지 포함한 배포판 만들기 (계좌·개인 DB는 여전히 0개!)
+deploy/build_release.sh --from-live --include-vbt --with-market-data
+
+# 3) 주 서버가 죽어 있어도, 기존 백업본에서 깨끗한 배포판 뽑아내기
+deploy/build_release.sh \
+  --from-backup ~/yeongam9_full_XXXX.tar.gz \
+  --data-backup ~/yeongam9_data_XXXX.tar.gz \
+  --include-vbt
 ```
 
-`restore.sh`가 하는 일: apt 패키지 설치 → 백업 풀기 → venv와 pip 설치 → systemd 유닛 설치·자동시작·watchdog 등록 → crontab 설치 → 점검.
+### 배포판 설치 (새 서버 / 예비 서버)
+```bash
+sha256sum -c yeongam9_release_XXXX.tar.gz.sha256
+tar -xzf yeongam9_release_XXXX.tar.gz
+# 기본 설치 모드는 안전한 STANDBY (매매 봇 잠금 상태)
+bash yeongam9_release_XXXX/INSTALL_RELEASE.sh --mode standby
 
-## 수동 확인 (스크립트가 못 하는 것)
+# 비밀키 세팅 (배포판에는 deploy/env.example 템플릿만 들어 있음)
+cp ~/k-bot/stock_bot/deploy/env.example ~/k-bot/stock_bot/.env
+chmod 600 ~/k-bot/stock_bot/.env
+nano ~/k-bot/stock_bot/.env
+```
 
-- **데이터 점검**: `venv/bin/python scripts/data_check.py` — 수집 표마다 마지막 기록 날짜(✅/⚠️/❌). 무엇이 어디서 쌓이는지는 `docs/DATA_CATALOG.md`.
+---
 
-1. ~~업비트 허용 IP~~ — cbot 12-06 은퇴로 필요 없음(cbot을 되살릴 때만 `docs/RETIRED.md` 참고).
-2. **키움 REST API 허용 IP**: 공인 IP가 바뀌면 새 IP를 등록해야 합니다. daybot·리나·키키가 키움으로 종목·관심그룹을 봅니다.
-   (한투(KIS)는 IP 등록이 없습니다. 지금 IP를 등록해야 하는 곳은 키움 한 곳뿐입니다.)
-3. **시간대**: `timedatectl`이 `Asia/Seoul`이어야 합니다.
-   다르면 `sudo timedatectl set-timezone Asia/Seoul`로 바꾸세요.
-4. **놓친 cron**: 복구하는 동안 지나간 작업(예: 20:10 `collect_daily_data.py`)은 수동으로 한 번 실행하세요.
-5. **git 설정**: 새 PC에는 `~/.gitconfig`(이름·메일)와 `~/.git-credentials`(push 토큰)가 없어서 커밋이나 push가 실패합니다.
-   `git config --global user.name "탁원석"`, `git config --global user.email kortws@gmail.com`을 실행하고,
-   push는 처음 할 때 토큰을 입력하세요(`credential.helper store`).
-6. **Claude 원격 연결**: 부팅할 때 자동으로 켜려면 crontab에
-   `@reboot sleep 30 && /usr/bin/tmux new -d -s claude "cd /home/free4tak/k-bot/stock_bot && /home/free4tak/.local/bin/claude remote-control"`
-   한 줄을 넣으세요.
-7. **마와리 노드**: `restore.sh`가 `sudo deploy/mawari_up.sh`를 실행합니다. 따로 돌려도 됩니다.
-   노드 신원은 docker 볼륨 `mawari-data`에 있고, 백업에는 `k-bot/mawari_data_backup`으로 들어갑니다.
-   지갑 주소는 `.env`의 `MAWARI_DELEGATOR_ALLOWLIST`에 있습니다.
-8. **원격접속(윈도우 → 이 PC)**: `sudo deploy/remote_access_setup.sh`를 실행하세요. 방화벽을 먼저 잠그고, Tailscale을 예전 IP 그대로 복원하고, SSH를 설치합니다.
-   이어서 GNOME 원격 데스크톱을 켭니다(`grdctl rdp enable`, `disable-view-only`). 예전 인증서는 `~/.local/share/gnome-remote-desktop/certs`에 있습니다.
-   ⚠️ 자동 로그인이면 열쇠고리가 잠겨 있어서 `grdctl rdp set-credentials`가 저장에 실패합니다.
-   먼저 seahorse에서 "로그인" 열쇠고리 비번을 빈칸으로 바꾸세요. mstsc에서 사용자명은 `.\free4tak`입니다.
-9. 시작: `./bot.sh start`. 상태 확인: `./bot.sh status`.
-   youtube-live가 실패하면 `ffmpeg`가 설치됐는지 확인하세요.
+## 4. 시나리오 C — 듀얼 서버(Active / Standby) 구축 및 장애 전환
 
-## 2026-11-09 복구 때 실제로 터진 것
+> **⚠️ 듀얼 운영 절대 철칙 (이중 매매·토큰 충돌 원천 차단):**  
+> 주 서버(ACTIVE)와 예비 서버(STANDBY)에서 `sbot`·`daybot`·`lina`가 **절대 동시에 돌아가면 안 됩니다.**  
+> 동시 실행 시 ① 같은 종목 2배 중복 주문 ② 키움 `8005` 토큰 상호 무효화 ③ 디스코드 봇 중복 응답 ④ Healthchecks 생존신고 오탐이 발생합니다.
 
-| 증상 | 원인 | 지금은 |
+### 역할 비교표
+
+| 구분 | 주 서버 (ACTIVE) | 예비 서버 (STANDBY) |
 |---|---|---|
-| 리나 무한 재시작 | venv에 yfinance 등 12개 누락 | requirements.txt를 pip freeze로 고정 |
-| sbot/daybot `websocket-client 없음` | 위와 같음 | 위와 같음 |
-| youtube-live 시작 실패 | ffmpeg(apt), yt-dlp 없음 | restore.sh가 apt로 설치, yt-dlp는 requirements에 포함 |
-| 재부팅하면 봇이 안 켜짐 | 서비스가 전부 disabled | restore.sh가 enable과 watchdog 등록 |
-| systemd 경고 `StartLimitIntervalSec` | `[Service]` 섹션에 있었음 | deploy/systemd 사본에서는 `[Unit]`으로 옮김 |
+| **잠금 파일** | `.standby_lock` 없음 | `~/k-bot/stock_bot/.standby_lock` 존재 |
+| **매매·관제 봇** (`sbot`·`daybot`·`lina`·`kiki`·`sector`·`youtube-live`) | 정상 실행 + 워치독 ON | **전부 정지·비활성화** (`bot.sh start` 쳐도 자동 차단!) |
+| **대시보드 (`:5000`) · VBT (`:5200`)** | 정상 실행 | **실행 가능** (읽기 확인 · VBT 연구소 분산 활용!) |
+| **생존신고 (`heartbeat.sh`)** | 5분마다 Healthchecks.io 핑 | **자동 차단** (주 서버 장애 알림 방해 X) |
+| **데이터 동기화** | 토요일 자동 백업 (`backup.sh`) | `failover.sh sync-from`으로 주 서버 백업을 주기적으로 끌어와 스테이징 |
 
-## 클라우드 이중 백업 (구글 드라이브, 암호화) — 2026-11-14
+### 1) 예비 서버 처음 세팅 (백업본으로 웜 스탠바이 구축)
+```bash
+# 방법 A: 백업본으로 데이터까지 맞춰서 예비 서버 세팅 (추천)
+bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz \
+  --data-archive ~/yeongam9_data_XXXX.tar.gz \
+  --mode standby --primary 100.81.218.118
 
-**왜 필요한가**: `/mnt/old` 백업은 같은 PC 안에 있는 디스크야. 화재·도난·전원사고·랜섬웨어가 나면 원본과 함께 사라져.
-그래서 `backup.sh`가 끝날 때 `offsite_upload.sh`가 최신 백업을 **서버에서 암호화한 뒤** 구글 드라이브에 올리고, 클라우드에는 최근 4개만 남겨.
-백업 안에 .env(키·계좌·토큰)가 들어 있으니 **암호화하지 않은 채 올리는 건 금지**야.
+# 상태 확인
+~/k-bot/stock_bot/deploy/failover.sh status
 
-**처음 설정 (대장이 원격 화면 터미널에서 한 번만)**
-1. rclone 설치: `sudo apt install -y rclone`
-2. `rclone config`을 실행해서 구글 드라이브 원격을 만들어.
-   - `n` → 이름 `gdrive` → 저장소 종류 `drive`
-   - client_id와 client_secret은 빈칸으로 둬(엔터).
-   - scope는 **`drive.file`**을 골라. rclone이 직접 만든 파일만 만질 수 있는 권한이라, 혹시 열쇠가 새어도 나머지 드라이브는 안전해.
-   - 나머지는 기본값으로 두고, auto config는 `y`야. 브라우저가 뜨면 구글 계정으로 로그인하고 허용해.
-3. 이어서 같은 `rclone config`에서 암호화 원격을 만들어.
-   - `n` → 이름 **`gcrypt`** → 종류 `crypt` → remote에 `gdrive:yeongam9_crypt`
-   - filename_encryption은 `standard`, directory_name_encryption은 `true`
-   - password는 `y`를 고르고 **직접 정한 비밀번호**를 넣어.
-   - password2(salt)도 `y`를 고르고 **두 번째 비밀번호**를 직접 정해.
-4. ⚠️ **비밀번호 두 개를 종이에 적어서 서버와 떨어진 곳에 보관해.** 잃어버리면 구글도, 누리도 백업을 열 수 없어.
-   이 비밀번호는 `~/.config/rclone/rclone.conf`에 들어 있는데, 이 파일은 백업에 포함되지 않아. 새 PC에서는 종이에 적어 둔 비밀번호로 위 2~3번을 다시 하면 돼.
-5. 첫 업로드 시험: `deploy/offsite_upload.sh` → "✅ 클라우드 백업 완료 … 크기 일치"가 나오면 성공이야.
-6. 구글 계정 **2단계 인증**을 반드시 켜 둬.
+# 예비 서버에서 VBT 연구소(:5200) + 읽기용 대시보드(:5000)만 켜기
+cd ~/k-bot/stock_bot && ./bot.sh start dashboard
+sudo systemctl start vbt-web
+```
 
-**복구할 때**
-`rclone copy gcrypt:yeongam9/<파일명> ~/` → `sha256sum -c <파일명>.sha256`으로 확인 → 이 문서의 "복구" 순서대로 진행해.
-목록 보기: `rclone lsf gcrypt:yeongam9`. 구글 웹 화면에서는 파일 이름까지 암호화돼서 알아볼 수 없는 게 정상이야.
+### 2) 평시 백업 동기화 (예비 서버에서 실행)
+주 서버의 최신 토요일 백업을 Tailscale SSH로 끌어와 예비 서버에 미리 반영해 둡니다(매매 봇 잠금은 그대로 유지).
+```bash
+# 예비 서버에서 수동 실행 (또는 예비 서버 crontab에 매주 토요일 05:00 등록)
+~/k-bot/stock_bot/deploy/failover.sh sync-from free4tak@100.81.218.118 --include-data --apply-standby
+```
 
-## 연구·분봉 자료 백업 (VBT + M.2 분봉) — 2026-12-31
+### 3) 주 서버 장애 발생 시 → 예비 서버를 주 서버(ACTIVE)로 승격!
+```bash
+cd ~/k-bot/stock_bot
+
+# 1단계: 현재 상태 확인
+deploy/failover.sh status
+
+# 2단계: ACTIVE 승격 (주 서버가 살아 있으면 Split-Brain 방지로 자동 거부됨!)
+#        주 서버가 진짜 꺼진 걸 확인한 뒤 PROMOTE-ACTIVE 입력
+deploy/failover.sh promote-active --primary 100.81.218.118
+
+# 3단계: 공인 IP가 바뀌었다면 키움 REST API 허용 IP 등록!
+#        (같은 집 공유기/회선이면 공인 IP가 같아 그대로 통과)
+
+# 4단계: 관제 먼저 켜고 보유 종목 대조 후 매매 봇 가동
+./bot.sh start dashboard && ./bot.sh start kiki && ./bot.sh start lina
+# 대시보드(:5000)에서 실제 잔고·포지션 확인 뒤:
+./bot.sh start
+```
+
+### 4) 주 서버 수리 후 원복 (예비 서버 강등)
+예비 서버에서 먼저 `demote-standby`를 실행해 매매 봇을 완전히 내린 뒤, 최신 DB를 백업해 주 서버로 옮깁니다.
+```bash
+# 예비 서버에서 실행:
+cd ~/k-bot/stock_bot
+deploy/backup.sh ~/backups
+deploy/failover.sh demote-standby --primary 100.81.218.118
+```
+
+---
+
+## 5. 클라우드 암호화 백업 (`rclone` + 구글 드라이브) 재설정 안내
+
+`~/.config/rclone/rclone.conf`는 보안상 백업 파일에 들어 있지 않습니다. 새 서버에서는 종이에 적어 둔 암호 2개로 다시 연결합니다.
+
+1. `sudo apt-get install -y rclone`
+2. `rclone config` 실행 → 구글 드라이브 원격 생성:
+   - `n` → 이름 `gdrive` → 종류 `drive` → `client_id`·`client_secret` 엔터 → `scope` = **`drive.file`** → `auto config` = `y` (구글 로그인)
+3. 암호화 원격 생성:
+   - `n` → 이름 **`gcrypt`** → 종류 `crypt` → remote `gdrive:yeongam9_crypt`
+   - `filename_encryption` = `standard`, `directory_name_encryption` = `true`
+   - `password` = 종이에 적은 1번 암호 / `password2`(salt) = 2번 암호
+4. 연결 확인:
+   ```bash
+   rclone lsf gcrypt:yeongam9
+   rclone lsf gcrypt:yeongam9_data
+   ```
+
+---
+
+## 6. 과거 복구 실전 교훈 (2026-11-09 & 2026-12-31 점검)
+
+| 과거 이슈 | 원인 | 현재 조치 |
+|---|---|---|
+| 리나·봇 무한 재시작 (`yfinance`, `websocket-client` 누락) | 수동 설치 패키지 누락 | `requirements.txt` 고정 + `restore.sh` 자동 설치 |
+| `youtube-live` 실패 | `ffmpeg` 미설치 | `restore.sh` apt 목록에 포함 |
+| `다운로드/아라`·`다운로드/대장` 복구 누락 & `_다운로드_대장/*.db` 에러 | `backup.sh(12-22)` 변경이 `restore.sh(11-17)`에 미반영 | **`restore.sh(12-31)`에서 경로 분기 복원 + 자동 테스트(`test_deploy_kit.py`)로 고정** |
+| VBT(`~/virtual_bt`) & M.2 분봉(`/mnt/old/data`) 미복원 | `backup_data.sh(12-31)` 신설 전 스크립트 | `restore.sh --data-archive`로 일괄 복원 + `vbt-web` Tailscale IP 자동 치환 |
+| `crontab` 구버전(은퇴 코인 크론 포함) 덮어쓰기 | 정적 `deploy/crontab.txt`만 참조 | 백업본 `system/crontab.txt` 우선 복원 + STANDBY 모드 크론 차단 |
+
+---
+
+## 부록 — 연구·분봉 자료 백업 세부 (누리 12-31)
 - **왜:** 전체 백업(`~/k-bot`)엔 `~/virtual_bt`와 M.2 `/mnt/old/data`가 없었음 → 분봉(1년만 남음)·LS 수급(750일) 등 **다시 못 받는 자료**
 - **무엇:** `deploy/backup_data.sh` — `~/virtual_bt` 코드·문서(venv·data 원본 빼고) + 두 곳 DB의 sqlite 일관 사본(`db_snapshots/vbt_data`, `db_snapshots/m2_data`)
 - **언제·어디:** 토요일 `backup.sh` 끝(7번)에 자동 · 로컬 `/mnt/old/home/free4tak/bk_bot/data` 최근 2개 · 구글 드라이브 `gcrypt:yeongam9_data` 최근 4개 · **USB SSD엔 안 넣음**(용량)
 - **복구:** `rclone copy gcrypt:yeongam9_data/<파일> ~/` → `sha256sum -c` → `tar xzf` → `db_snapshots/vbt_data/*` → `~/virtual_bt/data/`, `db_snapshots/m2_data/*` → `/mnt/old/data/` (M.2 폴더는 `sudo mkdir -p /mnt/old/data && sudo chown free4tak: /mnt/old/data` 먼저) · VBT 코드는 tar 안 `virtual_bt/`
 - 12-31 첫 회: DB 17개 1.7GB → 528MB
 
-## 참고
-
-- `deploy/systemd/`, `deploy/crontab.txt`는 2026-11-09 현재 PC의 설정입니다.
-  유닛이나 cron을 바꾸면 이 사본도 같이 갱신하세요.
-  (`backup.sh`는 백업할 때마다 그 시점의 실제 설정을 따로 저장합니다.)
-- 패키지를 새로 설치했다면 `venv/bin/pip freeze > requirements.txt`로 목록을 갱신하세요.
-- `yeongam9.target`(설치돼 있다면)은 예전 구성(nbot/ebot/cbot)이라 쓰지 않습니다. 은퇴 봇 서비스(sbo2·cbot)·워치독은 12-12에 지웠습니다.
+- ⚠️ **자료 백업(`yeongam9_data_*`)은 외장 SSD(SSD0)엔 없음** — 외장 SSD로 전체 복구한 뒤 자료는 M.2 `/mnt/old/home/free4tak/bk_bot/data` 또는 구글 드라이브 `gcrypt:yeongam9_data`에서 받기
