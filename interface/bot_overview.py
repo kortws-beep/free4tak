@@ -182,7 +182,7 @@ def engines_html() -> str:
             .replace("<h1>🧭 봇 지도</h1>", "<h1>🏁 엔진 대항전</h1>")
             .replace('<div class="tabs">', '<div class="tabs" style="display:none">')
             .replace("__MAPCSS__", "").replace("__MAP__", "").replace("__MAPJS__", "")
-            .replace("let __t=1;try{__t=localStorage.getItem('bots_tab')=='2'?2:1}catch(e){};tab(__t);", "tab(3);"))
+            .replace("let __t=1;try{__t=localStorage.getItem('bots_tab')=='2'?2:1}catch(e){};tab(__t);", "tab(3);setV(ev);"))
 
 
 NAV = """<nav class="nav" aria-label="메뉴">
@@ -247,6 +247,12 @@ HTML = """<!DOCTYPE html>
  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chip{padding:5px 10px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--sub);font-size:13px}
  .mapbar{position:sticky;top:64px;z-index:4;background:var(--bg);padding:6px 0}.mapbar .chip{font-size:14px;padding:7px 13px;cursor:pointer}
  .mapbar .chip.on{color:#fff;font-weight:700;border-color:transparent;background:linear-gradient(135deg,#0ea5e9,#6366f1)}
+ .vbar .chip{font-size:15px;padding:8px 16px;cursor:pointer}.vbar .chip.on{color:#fff;font-weight:700;border-color:transparent;background:linear-gradient(135deg,#2563eb,#7c3aed)}
+ .tg2{display:block}@media (min-width:1100px){.tg2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}}
+ .th3{font-size:16px;margin:14px 0 6px}.tt{width:100%;border-collapse:collapse;font-size:14px}.tt td,.tt th{padding:6px 5px;border-bottom:1px solid var(--bd);text-align:left}
+ .tt th{color:var(--sub);font-weight:500;font-size:13px}.tmute{color:var(--sub);font-size:13px}.tsh{color:#c4b5fd;font-size:13px}.trl{color:#93c5fd;font-size:13px}
+ .ch.tun{border-left-color:#3b82f6}.ch.tun.shadow{border-left-color:#7c3aed;background:#1b1830}.tline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .tb{color:#ef4444;font-weight:700}.tw{color:#facc15;font-weight:700}.ts2{color:#94a3b8;font-weight:700}
  .chip.on{color:var(--tx);border-color:var(--tx)}
  .bot{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin:8px 0;overflow:hidden}
  .bh{display:flex;justify-content:space-between;align-items:center;padding:12px;cursor:pointer}
@@ -273,8 +279,15 @@ HTML = """<!DOCTYPE html>
 <div id="p1">__MAP__</div>
 <div id="p2" style="display:none"><div class="chips" id="cf"></div><div id="cl"></div>
  <details><summary>🛠️ 개발 기록(git, 최근 14일)</summary><div id="gl"></div></details></div>
-<div id="p3" style="display:none"><div class="chips" id="ep"></div><div class="sub" id="es"></div><div id="el"></div>
+<div id="p3" style="display:none">
+ <div class="chips vbar"><button class="chip" id="vb-e" onclick="setV('e')">🏁 엔진 대항전</button><button class="chip" id="vb-t" onclick="setV('t')">🚇 매수 터널</button></div>
+ <div id="p3e"><div class="chips" id="ep"></div><div class="sub" id="es"></div><div id="el"></div>
  <div class="sub" style="margin-top:10px">sbot·daybot은 '산 곳', cbot은 '판 이유'별 · 금액은 매수·매도가 차이×수량(수수료 전) · 리나는 수량 기록이 없어 수익률만</div></div>
+ <div id="p3t" style="display:none"><div class="chips" id="tp"></div><div class="chips" id="tk"></div><div class="sub" id="ts"></div>
+  <div class="tg2"><div><h3 class="th3">📊 판정별 그 뒤 성적</h3><div id="tgr"></div></div><div><h3 class="th3">🚧 관문별 — 막은 종목 그 뒤</h3><div id="tga"></div></div></div>
+  <h3 class="th3">📜 판정 목록</h3><div id="tl"></div>
+  <div class="sub" style="margin-top:10px">실제 = 봇이 사려던 순간 터널 판정 · 👻 그림자 = 칸이 없어 못 산 후보를 판정만(주문 0, 12-31~) · 성적 = 사려던 값 대비 당일·D+1·D+5·D+10 종가 수익(리나 20:45 채점 — D+5는 1주일 뒤부터) · 1-28쯤 이 숫자로 관문 조이기</div></div>
+</div>
 __MAPJS__
 <script>
 let D=null,fc='전체',openSet=new Set();
@@ -296,6 +309,44 @@ async function loadE(){
  }catch(e){document.getElementById('el').innerHTML='<div class="er">⚠️ 불러오기 실패</div>'}
 }
 function setE(k){ep=k;try{localStorage.setItem('bots_ep',k)}catch(e){};loadE()}
+// ★ 12-31 대장 "그림자 판정 결과물도 확인" — 대항전 안 '🚇 매수 터널' 보기
+let ev='e',tpp='all',tkk='all';try{ev=localStorage.getItem('eng_view')||'e';tpp=localStorage.getItem('tun_p')||'all';tkk=localStorage.getItem('tun_k')||'all'}catch(e){}
+const TP={day:'오늘',week:'이번 주',all:'터널 시작(12-28)부터'},TK={all:'전체',real:'실제',shadow:'👻 그림자'};
+const pc2=v=>v==null?'<span class="tmute">-</span>':`<span style="color:${v>0?'#ef4444':(v<0?'#4dabf7':'inherit')}">${v>0?'+':''}${(+v).toFixed(2)}%</span>`;
+function setV(k){ev=k;try{localStorage.setItem('eng_view',k)}catch(e){};
+ document.getElementById('p3e').style.display=k=='e'?'':'none';document.getElementById('p3t').style.display=k=='t'?'':'none';
+ document.getElementById('vb-e').classList.toggle('on',k=='e');document.getElementById('vb-t').classList.toggle('on',k=='t');
+ if(k=='t')loadT();else loadE()}
+function setT(a,k){if(a=='p')tpp=k;else tkk=k;try{localStorage.setItem('tun_p',tpp);localStorage.setItem('tun_k',tkk)}catch(e){};loadT()}
+async function loadT(){
+ document.getElementById('tp').innerHTML=Object.entries(TP).map(([k,v])=>`<button class="chip ${tpp==k?'on':''}" onclick="setT('p','${k}')">${v}</button>`).join('');
+ document.getElementById('tk').innerHTML=Object.entries(TK).map(([k,v])=>`<button class="chip ${tkk==k?'on':''}" onclick="setT('k','${k}')">${v}</button>`).join('');
+ try{const T=await (await fetch('api/tunnel?p='+tpp+'&t='+Date.now(),{cache:'no-store'})).json();
+  const keep=x=>tkk=='all'||(tkk=='shadow')==!!x.shadow;
+  const C=T.counts||{};
+  document.getElementById('ts').textContent=`${T.since}부터 · 실제 ${C.real||0}종목 · 👻 그림자 ${C.shadow||0}종목 · ${C.days||0}일`;
+  const kind=x=>x.shadow?'<span class="tsh">👻 그림자</span>':'<span class="trl">실제</span>';
+  const g=(T.grade||[]).filter(keep);
+  document.getElementById('tgr').innerHTML=g.length?`<table class="tt"><tr><th>구분</th><th>판정</th><th>종목</th><th>D+1</th><th>D+5</th><th>D+10</th><th>D+5 오름</th></tr>`+
+   g.map(r=>`<tr><td>${kind(r)}</td><td><b>${r.label}</b>${r.bought?` <span class="tmute">(산 것 ${r.bought})</span>`:''}</td><td>${r.n}</td><td>${pc2(r.d1)}</td><td>${pc2(r.d5)}${r.n5&&r.n5<r.n?` <span class="tmute">${r.n5}건</span>`:''}</td><td>${pc2(r.d10)}</td><td>${r.up5==null?'<span class="tmute">-</span>':r.up5+'%'}</td></tr>`).join('')+'</table>'
+   :'<div class="er">아직 판정 기록이 없어요 — 1-4(월) 10시 개장부터 쌓여요</div>';
+  const a=(T.gates||[]).filter(keep);
+  document.getElementById('tga').innerHTML=a.length?`<table class="tt"><tr><th>구분</th><th>막은 관문</th><th>종목</th><th>D+1</th><th>D+5</th><th>D+5 오름</th></tr>`+
+   a.map(r=>`<tr><td>${kind(r)}</td><td>${esc(r.gate)}</td><td>${r.n}</td><td>${pc2(r.d1)}</td><td>${pc2(r.d5)}</td><td>${r.up5==null?'<span class="tmute">-</span>':r.up5+'%'}</td></tr>`).join('')+'</table>'+
+   '<div class="tmute" style="margin-top:4px">D+5가 마이너스·오름 비율이 낮을수록 "잘 막은" 관문</div>'
+   :'<div class="er">skip한 종목이 아직 없어요</div>';
+  let day='',h='';
+  for(const x of (T.items||[]).filter(keep)){
+   if(x.day!=day){day=x.day;h+=`<div class="day">${day}</div>`;}
+   const cls=x.action=='buy'?'tb':(x.action=='wait'?'tw':'ts2');
+   h+=`<div class="ch tun ${x.shadow?'shadow':''}"><div class="tline"><span>${kind(x)} <b>${esc(x.name||x.code)}</b> <span class="tmute">${esc(x.code)} · ${x.bot} · ${esc(x.engine||'')}</span></span>`+
+    `<span class="${cls}">${({buy:x.bought?'✅ 삼':'통과',wait:'⏳ 대기로 끝',skip:'⛔ skip'})[x.action]||x.action}</span></div>`+
+    `<div class="tmute">${x.first}${x.last!=x.first?'~'+x.last:''} · 판정 ${x.n}번${x.waited&&x.action!='wait'?' (대기 거쳐)':''}${x.why?' · '+esc(x.why):''}${x.slot?' · 칸: '+esc(x.slot):''}</div>`+
+    `<div class="tmute">성적 당일 ${pc2(x.d0)} · D+1 ${pc2(x.d1)} · D+5 ${pc2(x.d5)} · D+10 ${pc2(x.d10)}</div></div>`;
+  }
+  document.getElementById('tl').innerHTML=h||'<div class="er">이 기간엔 판정 기록이 없어요</div>';
+ }catch(e){document.getElementById('tl').innerHTML='<div class="er">⚠️ 불러오기 실패</div>'}
+}
 function tab(n){if(n==3)loadE();[1,2,3].forEach(i=>{document.getElementById('p'+i).style.display=i==n?'':'none';document.getElementById('t'+i).classList.toggle('on',i==n)});
  if(n==1&&window.renderMaps)renderMaps();   // 지도는 보이는 상태에서 그려야 그림 크기가 맞음
  if(n!=3)try{localStorage.setItem('bots_tab',n)}catch(e){}}

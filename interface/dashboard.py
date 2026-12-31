@@ -1013,6 +1013,15 @@ def api_engines():
     return jsonify(engine_board.board(request.args.get("p", "week")))
 
 
+@app.route("/api/tunnel")
+def api_tunnel():
+    """★ 12-31 대항전 '🚇 터널' 탭 — 매수 터널 실제·👻 그림자 판정과 그 뒤 성적 (p=day|week|all, 읽기 전용)."""
+    import tunnel_board
+    r = jsonify(tunnel_board.board(request.args.get("p", "all")))
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 @app.route("/weather")
 def weather_page():
     """자금시장 날씨판(키키 관제)·분야 날씨·이벤트(2026-11-17)"""
