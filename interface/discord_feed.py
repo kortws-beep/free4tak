@@ -134,9 +134,9 @@ HTML = """<!DOCTYPE html>
  .tag.market{background:var(--market)}.tag.etc{background:var(--etc)}
  .tx{font-size:15px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
  .tx.cut{max-height:4.4em;overflow:hidden}.more{color:var(--sub);font-size:13px;margin-top:2px}
- /* ★ 12-31 대장: PC 2단 — 왼쪽 키키·리나(관제·매매) / 오른쪽 산야(리포트), 칸마다 따로 굴림 */
+ /* ★ 12-31 대장: PC — 왼쪽 절반 키키 | 리나, 오른쪽 절반 산야(리포트) · 칸마다 따로 굴림 */
  .cols{display:block}.col h3{font-size:15px;margin:10px 0 2px;color:var(--sub)}
- @media (min-width:1100px){.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}
+ @media (min-width:1100px){.cols{display:grid;grid-template-columns:1fr 1fr 2fr;gap:0 14px;align-items:start}
   .col .in{max-height:calc((100vh - 210px)/1.1);overflow:auto;padding-right:6px}}
 </style></head><body>
 <h1>🗂️ 봇 메시지 모아보기</h1><div class="sub"><span id="at">불러오는 중…</span></div>
@@ -169,7 +169,9 @@ function block(list){
 function render(){
  const el=document.getElementById('list');
  if(fb=='all'&&window.innerWidth>=1100){   // PC 2단: 왼쪽 키키·리나 / 오른쪽 산야
-  el.innerHTML=`<div class="cols"><div class="col"><h3>🤖 키키 · 🌸 리나</h3><div class="in">${block(items.filter(x=>x.bot!='sanya'))}</div></div>`+
+  // ★ 12-31 대장 "키키 메시지가 꽤 돼" — 왼쪽 절반을 키키 | 리나 두 칸, 오른쪽 절반 큰 칸 = 산야
+  el.innerHTML=`<div class="cols"><div class="col"><h3>🤖 키키</h3><div class="in">${block(items.filter(x=>x.bot=='kiki'))}</div></div>`+
+   `<div class="col"><h3>🌸 리나</h3><div class="in">${block(items.filter(x=>x.bot=='lina'))}</div></div>`+
    `<div class="col"><h3>🔎 산야</h3><div class="in">${block(items.filter(x=>x.bot=='sanya'))}</div></div></div>`;
  } else el.innerHTML=block(items.filter(x=>fb=='all'||x.bot==fb));
 }

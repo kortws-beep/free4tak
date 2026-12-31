@@ -181,7 +181,7 @@ flowchart TB
 ### 4.4 공통 네비게이션 (`bot_overview.NAV`)
 - `interface/nav.py`는 없고 [bot_overview.py](file:///home/free4tak/k-bot/stock_bot/interface/bot_overview.py) 안에 `NAV` 상수로 정의돼 6개 화면(`/lina`, `/feed`, `/weather`, `/map`, `/picks`, `/calendar`)과 `/bots`·`/engines`에 붙어요.
 - ★ **12-31 개편(대장 "노안이라 한 포인트 크게·미래 지향적으로")**: 메뉴를 묶음으로 — 🌅 아침(날씨·테마·맵·후보·달력·종목) · 💼 계좌(CARE·메시지) · 🤖 봇(지도·대항전) · 🤝 협업(회의실·붙여넣기) · 🏡 생활(`/life` = 할 일·가계부·혈당 하위 탭) · 🌾 농업(`/agri` = 농사·스마트팜) · 🏠 홈. 유리 질감 상단 막대, `/map` 빼고 글자 1.1배(`body.z11`). 옛 주소 `/todo`·`/money`·`/sugar`·`/farm`·`/smartfarm`은 그대로 열림(묶음 화면의 해당 탭). 홈(`/`)은 맨 위 KPI 3칸(날씨·대장 키움 PIN·봇 오늘) → ⚡ 당일 부각·🧲 조용한 매집 → 🛰️ 지금 돌아가는 것 → 옛 봇 운영판은 접어 둠(`details.botops`).
-- ★ **12-31 화면별 개편(PC 기준, 1200~1300px↑에서 여러 단)**: `/care` 3단 · `/feed` 2단(키키·리나 / 산야) · `/bots` 지도 칩 = 하나씩 전환(`showMap`, localStorage `bots_map`, mermaid는 보이는 카드만 `renderMaps`) · `/weather` 3단(관제~2층 / 분야 공격 / 분야 그 밖) · `/theme` 4단(상승 이유 ①② / 상승 상위 / 하락 — 손님 화면도 같은 HTML) · `/picks` 당일 부각 아래 왼쪽 메뉴(`#pkm`)+오른쪽 한 카드(`#pkg`, localStorage `picks_pane`) · `/calendar` 달력 맨 위·미리 사기 창 표시 없음·아래 3단. 좁은 화면은 전부 한 줄로 쌓임.
+- ★ **12-31 화면별 개편(PC 기준, 1200~1300px↑에서 여러 단)**: `/care` 3단 · `/feed` 3칸(키키 | 리나 | 산야 큰 칸, 1:1:2) · `/bots` 지도 칩 = 하나씩 전환(`showMap`, localStorage `bots_map`, mermaid는 보이는 카드만 `renderMaps`) · `/weather` 3단(관제~2층 / 분야 공격 / 분야 그 밖) · `/theme` 4단(상승 이유 ①② / 상승 상위 / 하락 — 손님 화면도 같은 HTML) · `/picks` 당일 부각 아래 왼쪽 메뉴(`#pkm`)+오른쪽 한 카드(`#pkg`, localStorage `picks_pane`) · `/calendar` 달력 맨 위·미리 사기 창 표시 없음·아래 3단. 좁은 화면은 전부 한 줄로 쌓임.
 - (옛 설명) 9개 탭 + 단축키(`1~9` 번호키, `n`/`p` 이전·다음, 우측 하단 `◀`/`▶` 버튼, `?tv=1` 파라미터 유지): `lina → feed → bots → engines → weather → map → picks → calendar → 🏠 홈(/)` (12-09 홈 추가).
 
 ---
