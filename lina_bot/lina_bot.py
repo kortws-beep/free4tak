@@ -3006,6 +3006,15 @@ async def fair_value_loop():
                 print(f"🧲 [키움 통합 수급 아침 보강] {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']} · 최근일 외국인 0 비율 {z}")
             except Exception as e:
                 print(f"⚠️ [키움 통합 수급 아침 보강] 오류: {e}")
+        # ★ 12-31 대장 "매수는 일봉과 분봉을 같이 봐야 시점이 나와" — 터널 판정·신호·당일 부각 종목 1분봉을 LS로 M.2에(애프터 20:00 끝난 뒤)
+        if _fv_state.get("ls_minute") != today and hhmm >= "2025":
+            _fv_state["ls_minute"] = today
+            try:
+                import ls_minute
+                r = await asyncio.to_thread(ls_minute.run, today)
+                print(f"⏱️ [분봉 쌓기] {r}" if r.get("ok") else f"⚠️ [분봉 쌓기] {r.get('msg')}")
+            except Exception as e:
+                print(f"⚠️ [분봉 쌓기] 오류: {e}")
         # ★ 12-25 매수 터널 판정 뒤 성적 채점(당일·D+1·D+5·D+10) — 일봉 수집(20:10~20:3x) 뒤 · 1달 평가 재료(만들기 누리)
         if _fv_state.get("tunnel_follow") != today and hhmm >= "2045":
             _fv_state["tunnel_follow"] = today
