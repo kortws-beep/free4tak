@@ -118,3 +118,6 @@ done
 
 # 6) ★ 11-25 외장 SSD(라벨 SSD0) 세 번째 사본 — 안 꽂혀 있으면 조용히 건너뜀
 "$(dirname "$0")/usb_copy.sh" "$DEST" || true
+
+# 7) ★ 12-31 연구·분봉 '자료' 백업(VBT + M.2 분봉) — 따로 묶어 로컬 2개·구글 드라이브 4개(USB엔 안 넣음)
+"$(dirname "$0")/backup_data.sh" || true

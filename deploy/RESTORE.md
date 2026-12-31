@@ -88,6 +88,13 @@ bash k-bot/stock_bot/deploy/restore.sh ~/yeongam9_full_XXXX.tar.gz
 `rclone copy gcrypt:yeongam9/<파일명> ~/` → `sha256sum -c <파일명>.sha256`으로 확인 → 이 문서의 "복구" 순서대로 진행해.
 목록 보기: `rclone lsf gcrypt:yeongam9`. 구글 웹 화면에서는 파일 이름까지 암호화돼서 알아볼 수 없는 게 정상이야.
 
+## 연구·분봉 자료 백업 (VBT + M.2 분봉) — 2026-12-31
+- **왜:** 전체 백업(`~/k-bot`)엔 `~/virtual_bt`와 M.2 `/mnt/old/data`가 없었음 → 분봉(1년만 남음)·LS 수급(750일) 등 **다시 못 받는 자료**
+- **무엇:** `deploy/backup_data.sh` — `~/virtual_bt` 코드·문서(venv·data 원본 빼고) + 두 곳 DB의 sqlite 일관 사본(`db_snapshots/vbt_data`, `db_snapshots/m2_data`)
+- **언제·어디:** 토요일 `backup.sh` 끝(7번)에 자동 · 로컬 `/mnt/old/home/free4tak/bk_bot/data` 최근 2개 · 구글 드라이브 `gcrypt:yeongam9_data` 최근 4개 · **USB SSD엔 안 넣음**(용량)
+- **복구:** `rclone copy gcrypt:yeongam9_data/<파일> ~/` → `sha256sum -c` → `tar xzf` → `db_snapshots/vbt_data/*` → `~/virtual_bt/data/`, `db_snapshots/m2_data/*` → `/mnt/old/data/` (M.2 폴더는 `sudo mkdir -p /mnt/old/data && sudo chown free4tak: /mnt/old/data` 먼저) · VBT 코드는 tar 안 `virtual_bt/`
+- 12-31 첫 회: DB 17개 1.7GB → 528MB
+
 ## 참고
 
 - `deploy/systemd/`, `deploy/crontab.txt`는 2026-11-09 현재 PC의 설정입니다.
