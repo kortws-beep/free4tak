@@ -45,9 +45,15 @@ def window(phase: int, now: datetime.datetime = None) -> tuple:
     now = now or datetime.datetime.now()
     d = now.date()
     if phase == 1:
-        p = d - datetime.timedelta(days=1)
-        while p.weekday() >= 5:
-            p -= datetime.timedelta(days=1)
+        # ★ 12-31 대장 "우리장은 쉬지만 미장은 해": 직전 '평일'이 아니라 직전 '우리 장 날' 12:00부터 — 1-4(월)이면 12-30 12:00
+        #   (예전 셈법이면 1-1 12:00부터라 12-30 오후~12-31 미국 장 뉴스가 빠졌음). 평소엔 어제(월요일이면 금요일) 그대로.
+        try:
+            import saveticker_files
+            p = saveticker_files.last_kr_day(d)
+        except Exception:
+            p = d - datetime.timedelta(days=1)
+            while p.weekday() >= 5:
+                p -= datetime.timedelta(days=1)
         return datetime.datetime.combine(p, datetime.time(12, 0)), \
             datetime.datetime.combine(d, datetime.time(7, 0))
     return datetime.datetime.combine(d, datetime.time(7, 0)), datetime.datetime.combine(d, datetime.time(11, 30))

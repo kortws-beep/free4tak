@@ -83,6 +83,37 @@ def prev_us_day(day: datetime.date) -> datetime.date:
     return d
 
 
+MW_DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "money_weather.db")
+MAX_SESSIONS = 4
+
+
+def last_kr_day(day: datetime.date, db: str = None) -> datetime.date:
+    """★ 12-31 대장 "우리장은 쉬지만 미장은 오늘도 해 — 1-4 날씨판은 12-30·12-31 장전·마감 리포트를 다 봐야": 한국 day 전의 마지막 우리 장 날.
+    날씨판 DB 코스피 일봉(^KS11 — 12-30~ LS t1514로 채움) 중 day 앞 마지막 날(7일 안) · 못 읽으면 직전 평일(예전 셈법)."""
+    try:
+        import sqlite3
+        c = sqlite3.connect(f"file:{db or MW_DB}?mode=ro", uri=True, timeout=5)
+        r = c.execute("SELECT MAX(date) FROM global_daily WHERE symbol='^KS11' AND date<? AND date>=?",
+                      (day.isoformat(), (day - datetime.timedelta(days=7)).isoformat())).fetchone()
+        c.close()
+        if r and r[0]:
+            return datetime.date.fromisoformat(r[0])
+    except Exception:
+        pass
+    return prev_us_day(day)
+
+
+def us_sessions(day: datetime.date, db: str = None) -> list:
+    """한국 day 아침까지 우리 장이 쉬는 사이 열렸을 수 있는 미국 장 날짜들(오래된 순) = 직전 우리 장 날 ~ 어제의 평일, 최대 4개.
+    평소엔 [어제](월요일이면 [금요일]) — 예전과 같음. 미국 휴장일은 파일이 없어 저절로 빠짐."""
+    d, out = last_kr_day(day, db), []
+    while d < day:
+        if d.weekday() < 5:
+            out.append(d)
+        d += datetime.timedelta(days=1)
+    return out[-MAX_SESSIONS:] or [prev_us_day(day)]
+
+
 def latest_close(day: datetime.date, pdf_dir: str = PDF_DIR, within: int = 4):
     """한국 day 아침에 볼 마감 리포트 = 어젯밤 미국 장(prev_us_day) 것만. (날짜, 경로) 또는 None.
     ★ 12-02 버그: 'within일 안 가장 최근'이라 11-30 마감 파일이 없던 12-01 아침에 11-27(4일 전) 마감을 오늘 것처럼 읽음
@@ -131,19 +162,26 @@ def archive_preopen(pdf_dir: str = PDF_DIR, archive: str = None) -> int:
     return n
 
 
-def morning_material(day: datetime.date = None, pdf_dir: str = PDF_DIR, limit: int = 3500) -> str:
-    """날씨판 1차 재료: 마감 리포트(앞부분 시황 위주) + 장전 리포트 PDF(앞부분). 없으면 ''."""
+def morning_material(day: datetime.date = None, pdf_dir: str = PDF_DIR, limit: int = 3500, db: str = None) -> str:
+    """날씨판 1차 재료: 마감 리포트(앞부분 시황 위주) + 장전 리포트 PDF(앞부분). 없으면 ''.
+    ★ 12-31 대장: 우리 장이 쉰 사이 미국 장이 여러 번이면(연휴) 그 장마다 장전·마감을 오래된 순으로 다 넣음(us_sessions) —
+      1-4(월) 아침 = 12-30·12-31 미국 장(1-1은 미국도 휴장 → 파일 없음). 여러 장이면 장마다 글자 수를 나눠 줄임."""
     day = day or datetime.date.today()
+    sessions = us_sessions(day, db)
+    lim = limit if len(sessions) <= 1 else max(1500, int(limit * 2 / len(sessions)))
+    closes = {d: p for d, p in close_files(pdf_dir)}
     parts = []
-    lc = latest_close(day, pdf_dir)
-    if lc:
-        t = re.sub(r"\n{3,}", "\n\n", text_of(lc[1]))
-        parts.append(f"[세이브티커 마감 리포트 — 미국 {lc[0].month}/{lc[0].day} 장]\n{t[:limit]}")
-    # ★ 12-10 대장 "장전은 22:30~23:00에 나와(미장 시작 전), 마감은 06~08:30 — 장전은 1차, 마감은 최종 판정에": 'D일' 장전 PDF는
-    #   D일 밤에 나오는데 예전엔 아침에 '오늘(D+1) 날짜' PDF를 찾아 늘 없었음(장전이 날씨판에 한 번도 안 들어감) → 어젯밤(전 거래일) 것
-    pd = prev_us_day(day)
-    pre = preopen_pdf(pd, pdf_dir)
-    if pre:
-        t = re.sub(r"[ \t]{2,}", " ", re.sub(r"\n{2,}", "\n", text_of(pre)))
-        parts.append(f"[세이브티커 장전 리포트 — {pd.month}/{pd.day} 밤 발행(미국 장 시작 전)]\n{t[:limit]}")
+    for sd in sessions:
+        # ★ 12-10 대장 "장전은 22:30~23:00에 나와(미장 시작 전), 마감은 06~08:30": 'D일' 장전 PDF = D일 밤(미국 D장 시작 전)
+        pre = preopen_pdf(sd, pdf_dir)
+        if pre:
+            t = re.sub(r"[ \t]{2,}", " ", re.sub(r"\n{2,}", "\n", text_of(pre)))
+            parts.append(f"[세이브티커 장전 리포트 — {sd.month}/{sd.day} 밤 발행(미국 장 시작 전)]\n{t[:lim]}")
+        cp = closes.get(sd)
+        if cp:
+            t = re.sub(r"\n{3,}", "\n\n", text_of(cp))
+            parts.append(f"[세이브티커 마감 리포트 — 미국 {sd.month}/{sd.day} 장]\n{t[:lim]}")
+    if len(sessions) > 1 and parts:
+        parts.insert(0, f"※ 우리 장이 {last_kr_day(day, db).month}/{last_kr_day(day, db).day} 뒤 쉬는 동안 열린 미국 장 "
+                        + "·".join(f"{d.month}/{d.day}" for d in sessions) + "의 리포트를 오래된 순으로 붙임(휴장인 날은 파일 없음)")
     return "\n\n".join(parts)
