@@ -25,6 +25,24 @@
 #   정확히 yeongam9-youtube-live라 정상 동작).
 BOTS="sbot daybot kiki sector dashboard lina youtube-live"   # ★ 12-06 cbot 접음
 KNOWN="$BOTS"          # ★ 12-12 은퇴 2단계: sbo2 개별 지정도 뺌(서비스는 대장이 disable)
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STANDBY_LOCK="$SCRIPT_DIR/.standby_lock"
+
+# ★ 2026-12-31 듀얼 서버 안전장치: STANDBY(예비 서버) 잠금이 있으면 매매·알림 봇 기동 차단
+check_standby_guard() {
+  local action="$1"
+  local target_list="$2"
+  [ -f "$STANDBY_LOCK" ] || return 0
+  for b in $target_list; do
+    if [ "$b" != "dashboard" ]; then
+      echo "⛔ STANDBY(예비 서버) 잠금 상태입니다! ($STANDBY_LOCK)"
+      echo "   이중 주문·키움 8005 토큰 충돌 방지를 위해 '$action $b' 실행을 막았습니다."
+      echo "   (예비 서버에서는 './bot.sh start dashboard'만 허용됩니다.)"
+      echo "   주 서버 장애로 전환하려면: deploy/failover.sh promote-active"
+      exit 2
+    fi
+  done
+}
 
 # start/stop/restart 대상: 이름 없음·all → 전체($BOTS), 아는 이름 → 그 봇만, 그 외 → 에러로 종료
 pick_targets() {
@@ -42,6 +60,7 @@ case "$1" in
 
   start)
     pick_targets "$2"
+    check_standby_guard "start" "$TARGETS"
     echo "🚀 영암9 ${SCOPE} 시작..."
     [ "$SCOPE" = "전체" ] && sudo systemctl daemon-reload   # 비밀번호 필요 — 개별 시작 땐 생략
     for bot in $TARGETS; do
@@ -74,6 +93,7 @@ case "$1" in
 
   restart)
     pick_targets "$2"
+    check_standby_guard "restart" "$TARGETS"
     if [ "$SCOPE" = "전체" ]; then
       echo "🔄 영암9 전체 재시작..."
       "$0" stop all
@@ -93,6 +113,9 @@ case "$1" in
 
   status)
     echo "📊 영암9 봇 상태"
+    if [ -f "$STANDBY_LOCK" ]; then
+      echo "🛡️  모드: STANDBY (예비 서버 — 매매 봇 잠금)"
+    fi
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     for bot in $BOTS; do
       status=$(systemctl is-active yeongam9-${bot} 2>/dev/null)
@@ -129,6 +152,7 @@ case "$1" in
     ;;
 
   enable)
+    check_standby_guard "enable" "$BOTS"
     echo "🔧 부팅 자동시작 등록..."
     for bot in $BOTS; do
       sudo systemctl enable yeongam9-${bot}
@@ -157,6 +181,7 @@ case "$1" in
   watchdog)
     case "$2" in
       start)
+        check_standby_guard "watchdog start" "sbot daybot"
         echo "🐕 watchdog 시작..."
         sudo systemctl daemon-reload
         sudo systemctl start yeongam9-watchdog-sbot.timer
