@@ -189,7 +189,7 @@ NAV = """<nav class="nav" aria-label="메뉴">
 <span class="ng"><a href="./" data-p="" title="홈" class="home">🏠</a></span>
 <span class="ng"><i>🌅 아침</i><a href="weather" data-p="weather">🌦️ 날씨</a><a href="theme" data-p="theme">🧭 테마</a><a href="map" data-p="map">🗺️ 맵</a><a href="picks" data-p="picks">🎯 후보</a><a href="calendar" data-p="calendar">📅 달력</a><a href="stocknews" data-p="stocknews">📰 종목</a></span>
 <span class="ng"><i>💼 계좌</i><a href="care" data-p="care">🛡️ KIWOOM CARE</a><a href="feed" data-p="feed">🗂️ 메시지</a></span>
-<span class="ng"><i>🤖 봇</i><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a></span>
+<span class="ng"><i>🤖 봇</i><a href="bots" data-p="bots">🧭 봇 지도</a><a href="engines" data-p="engines">🏁 대항전</a><a class="ext" data-vbt="1" data-p="_vbt" href="http://100.81.218.118:5200/" title="가상 백테스터 연구소(:5200, Tailscale)">🧪 VBT ↗</a></span>
 <span class="ng"><i>🤝 협업</i><a href="meeting" data-p="meeting">💬 회의실</a><a href="paste" data-p="paste">📥 붙여넣기</a></span>
 <span class="ng"><i>🏡 생활</i><a href="life" data-p="life todo money sugar">🏡 생활</a><a href="agri" data-p="agri farm smartfarm">🌾 농업</a></span></nav>
 <style>/* ★ 12-31 대장 대시보드 개편: 메뉴 묶음(아침·계좌·봇·협업·생활) · 글자 한 단계(1.1배, 맵 빼고) · 시인성·미래 느낌 */
@@ -201,7 +201,9 @@ NAV = """<nav class="nav" aria-label="메뉴">
 .nav .ng i{font-style:normal;font-size:11px;color:#64748b;letter-spacing:.3px;margin-right:2px;white-space:nowrap}
 .nav .ng+.ng{border-left:1px solid rgba(148,163,184,.22);padding-left:10px}
 @media (max-width:1900px){.nav .ng i{display:none}.nav{gap:6px 8px}.nav a{padding:7px 9px}.nav .ng+.ng{padding-left:8px}}
-.nav a.home{font-size:15px;padding:6px 10px}   /* PC 한 줄 — 묶음은 세로 칸막이로 */
+.nav a.home{font-size:15px;padding:6px 10px}
+@media (max-width:1600px){.nav{gap:6px 6px}.nav a{padding:7px 8px}.nav .ng{gap:4px}.nav .ng+.ng{padding-left:6px}}
+.nav a.ext{border-style:dashed;border-color:#7c3aed88;color:#c4b5fd}.nav a.ext:hover{border-color:#a78bfa;color:#ede9fe}   /* PC 한 줄 — 묶음은 세로 칸막이로 */
 .nav a{text-align:center;padding:7px 11px;white-space:nowrap;border-radius:10px;border:1px solid var(--bd,#2a2d3a);color:var(--sub,#94a3b8);
  text-decoration:none;font-size:13px;background:var(--card,#1a1d27);transition:all .15s}
 .nav a:hover{color:#e2e8f0;border-color:#60a5fa;box-shadow:0 0 0 1px rgba(96,165,250,.25)}
@@ -209,14 +211,15 @@ NAV = """<nav class="nav" aria-label="메뉴">
 .subtab{display:flex;gap:8px;margin:0 0 14px}.subtab a{padding:9px 18px;border-radius:12px;border:1px solid #2a2d3a;background:#1a1d27;color:#94a3b8;
  text-decoration:none;font-size:15px;font-weight:600}.subtab a.on{color:#fff;background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent;box-shadow:0 0 12px rgba(14,165,233,.4)}
 </style>
-<script>document.querySelectorAll('.nav a').forEach(a=>{const ps=(a.dataset.p||'').split(' ');
+<script>document.querySelectorAll('.nav a[data-vbt]').forEach(a=>{if(location.hostname)a.href=location.protocol+'//'+location.hostname+':5200/'});   // ★ 12-31 대장 'VBT로 넘나들게' — 지금 서버 이름 그대로 :5200
+document.querySelectorAll('.nav a').forEach(a=>{const ps=(a.dataset.p||'').split(' ');
  if(ps.some(p=>p?location.pathname.endsWith('/'+p):/\/$/.test(location.pathname)))a.classList.add('on')});
 if(document.body&&!/\/map$/.test(location.pathname))document.body.classList.add('z11');   // ★ 12-31 글자 한 단계(맵 빼고)
 // ★ 11-26 대장 "맵에서 n 누르면 다음 화면으로" — n 다음 · p 이전 · 1~8 바로 가기(11-28 📅 달력 추가). 한글 입력 상태여도 되게 키 자리(e.code)로 봄,
 //   입력칸(리나 PIN 등)에서 칠 땐 꺼짐. 큰 화면 모드(?tv=1)는 넘어가도 유지
 // ★ 11-28 대장 "노트북 덮어 두고 마우스로" — 오른쪽 아래 ◀ ▶ 버튼(평소 흐리게, 마우스 올리면 진하게, 큰 화면 모드에서도 보임)
 if(!window.__navKeys){window.__navKeys=1;
- const go=d=>{const L=[...document.querySelectorAll('.nav a')];if(!L.length)return;let i=L.findIndex(a=>a.classList.contains('on'));if(i<0)i=0;
+ const go=d=>{const L=[...document.querySelectorAll('.nav a:not(.ext)')];if(!L.length)return;let i=L.findIndex(a=>a.classList.contains('on'));if(i<0)i=0;
   const j=typeof d==='string'?+d:(i+d+L.length)%L.length;if(j===i||j<0||j>=L.length)return;
   const tv=new URLSearchParams(location.search).has('tv')||document.body.classList.contains('tv');location.href=L[j].getAttribute('href')+(tv?'?tv=1':'')};
  document.addEventListener('keydown',e=>{
