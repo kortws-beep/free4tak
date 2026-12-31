@@ -98,7 +98,7 @@ ITEMS = [
      "SELECT MAX(updated_at) FROM flow", None, True),
     ("📒 키움 장부", "대장 실현손익(20:05)", None, ("intelligence", "manual_daily.db"), "SELECT MAX(created_at) FROM daily_total", None, True),
     ("📢 공시", "KIND 공시 수집", None, ("intelligence", "kind_disclosure.db"), "SELECT MAX(date || ' ' || time) FROM disc", 30, False),
-    ("🧪 가상 리그", "연구소 계좌 4개(21:15)", None, None, None, None, True),
+    ("🧪 가상 리그", "연구소 계좌 5개(21:15, 🚇 터널 쌍둥이 포함)", None, None, None, None, True),
 ]
 
 

@@ -170,6 +170,7 @@ HTML = """<!DOCTYPE html>
   .task-msg { font-size: 12px; color: var(--sub); text-align: center; padding: 14px 6px; }
   .home-main { min-width: 0; }
   /* ★ 12-31 홈 개편 — 유리판·은은한 빛·큰 숫자 */
+  .nav-tile.vbt-tile { border-style: dashed; border-color: #7c3aed88; color: #c4b5fd; }
   .nav-group { font-size: 11px; color: #64748b; font-weight: 700; letter-spacing: .4px; margin: 12px 4px 6px; }
   .home-tile { margin-bottom: 4px; }
   .hero { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
@@ -243,6 +244,7 @@ HTML = """<!DOCTYPE html>
     <div class="nav-grid">
       <a class="nav-tile" href="bots" data-p="bots"><span class="ico">🧭</span><span>봇 지도</span></a>
       <a class="nav-tile" href="engines" data-p="engines"><span class="ico">🏁</span><span>대항전</span></a>
+      <a class="nav-tile vbt-tile" data-vbt="1" href="http://100.81.218.118:5200/" title="가상 백테스터 연구소(:5200, Tailscale)"><span class="ico">🧪</span><span>VBT 연구소 ↗</span></a>
     </div>
     <div class="nav-group">🤝 협업</div>
     <div class="nav-grid">
@@ -707,6 +709,7 @@ document.getElementById('dtodo-title').addEventListener('keydown', e => { if (e.
 const _won = v => (v>0?'+':'') + Math.round(v).toLocaleString() + '원';
 const _e = s => String(s ?? '').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const _pc = v => v==null ? '-' : `<span class="${v>0?'up':(v<0?'dn':'')}">${v>0?'+':''}${(+v).toFixed(1)}%</span>`;
+document.querySelectorAll('a[data-vbt]').forEach(a=>{if(location.hostname)a.href=location.protocol+'//'+location.hostname+':5200/'});   // ★ 12-31 대장 '홈에도 VBT'
 async function homeBoard() {
   try {
     const H = await fetch('/api/home', {cache:'no-store'}).then(r=>r.json());
