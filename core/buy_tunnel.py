@@ -648,7 +648,8 @@ def summary(day: str = None, db: str = None) -> str:
     day = day or datetime.date.today().isoformat()
     try:
         c = _conn(db)
-        rows = c.execute("SELECT bot, code, action, why, factors, bought_qty FROM tunnel_log WHERE day=?", (day,)).fetchall()
+        rows = c.execute("SELECT bot, code, action, why, factors, bought_qty FROM tunnel_log WHERE day=? ORDER BY ts",   # ★ 12-31 아라: '마지막 판정'이 시각 순이게
+                         (day,)).fetchall()
         c.close()
     except Exception:
         return ""
