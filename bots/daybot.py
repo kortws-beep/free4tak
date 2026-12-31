@@ -915,6 +915,8 @@ class DayBot:
         elif defend:
             main_free = 0                                  # 보통·상승장의 방어: 반작용(대칭점)만
         if main_free <= 0 and ctr_free <= 0:
+            _m, _c = swing_pick.candidates(picks, breadth)
+            self._swing_shadow(_c + _m)                    # ★ 12-31 그림자 판정(칸 없어 못 사는 후보 — 판정만, 주문 0)
             self._swing_heartbeat(
                 f"스윙 대기 — 빈 슬롯 없음(보유 {len(self.positions)}/{MAX_POSITIONS}, 날씨 {'방어' if defend else '정상'})"
             )
@@ -932,6 +934,9 @@ class DayBot:
         total_bought = 0
         for lst, free in ((ctr, ctr_free), (main, main_free)):
             bought = 0
+            if free <= 0:
+                self._swing_shadow(lst)                    # ★ 12-31 이 목록만 칸이 없음(예: 방어 → 주 슬롯 0) — 그림자 판정만
+                continue
             for code, name, src in lst:
                 if bought >= free:
                     break
@@ -1131,6 +1136,42 @@ class DayBot:
         if ta > 0:
             amount = min(ta, psbl_cash) if res["factors"].get("high_price") else min(amount, ta)
         return True, amount
+
+    def _swing_shadow(self, lst, top: int = 6):
+        """★ 12-31 대장 "매수 터널이 쉬고 있어 곤란" — 칸이 없어(날씨 방어로 주 슬롯 0 포함) 못 사는 스윙 후보를 터널에 '그림자'로만 통과.
+        buy_tunnel.shadow()가 'daybot_shadow'로 따로 적음(대기 목록·재시도·매수와 안 섞임) · 주문 0 · 종목당 하루 1번(대기는 10분 뒤 다시)."""
+        try:
+            import buy_tunnel
+            if buy_tunnel.mode() == "off":
+                return
+            st, n = None, 0
+            for code, name, src in (lst or [])[:top]:
+                if code in self.positions or code in self.sold_today or not buy_tunnel.shadow_due("daybot", code):
+                    continue
+                price = self._get_current_price(code)
+                if price <= 0:
+                    md = self.api.get_market_data(code) or {}
+                    try:
+                        price = float(md.get("stck_prpr") or 0)
+                    except (TypeError, ValueError):
+                        price = 0
+                if price <= 0:
+                    continue
+                if st is None:
+                    st = _read_state()
+                    with self._positions_lock:
+                        held = list(self.positions) + [c for c in self._pending_orders if c not in self.positions]
+                        pos = {c: {"engine": "buyback" if (self.positions.get(c) or {}).get("buy_tag") == buyback_signal.TAG else
+                                   (self.positions.get(c) or {}).get("buy_tag", "")} for c in held}
+                res = buy_tunnel.shadow(
+                    "daybot", code, name, price, swing_pick.TAG, positions=pos, other_codes=buy_tunnel.held_codes("sbot"),
+                    state=st, psbl_cash=0, seed=st.get("seed_total") or 0, quote=buy_tunnel.quote_of(self.api, code),
+                    rest_buys_today=buy_tunnel.rest_buys_today("daybot"), sub=src)
+                n += 1 if res else 0
+            if n:
+                print(f"👻 [daybot] 그림자 판정 {n}종목(칸 없어 판정만 — buy_tunnel.db daybot_shadow)")
+        except Exception as e:
+            print(f"⚠️ [daybot] 그림자 판정 오류(매매엔 영향 없음): {e}")
 
     def _tunnel_retry(self):
         """★ 12-25 터널에서 '대기'된 종목을 1분마다 다시 판정 — 스윙 엔진은 10시에 닫혀 대기 종목이 그대로 버려지던 것.

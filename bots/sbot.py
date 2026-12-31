@@ -776,6 +776,35 @@ class SBot:
             amount = ta if res["factors"].get("high_price") else min(amount, ta)
         return True, amount
 
+    def _tunnel_shadow(self, cands: list, top: int = 8):
+        """★ 12-31 대장 "매수 터널이 쉬고 있어 곤란 — sbot은 풀슬롯" → 관찰 기록(30분마다) 후보 위 8개를 터널에 '그림자'로만 통과.
+        buy_tunnel.shadow()가 'sbot_shadow'로 따로 적음(대기 목록·재시도·매수와 안 섞임) · 주문 0 · 오류는 매매에 영향 없음."""
+        try:
+            import buy_tunnel
+            if buy_tunnel.mode() == "off":
+                return
+            st, n = None, 0
+            for cnd in (cands or [])[:top]:
+                code, price = cnd.get("code"), float(cnd.get("curr") or 0)
+                if not code or price <= 0 or code in self.positions or not buy_tunnel.shadow_due("sbot", code):
+                    continue
+                if st is None:
+                    st = _read_state()
+                    held = list(self.positions) + [c for c in self._pending_orders if c not in self.positions]
+                    pos = {c: {"engine": self.code_tag_map.get(c, "")} for c in held}
+                res = buy_tunnel.shadow(
+                    "sbot", code, self._name(code), price, cnd.get("grade") or "pool", positions=pos,
+                    other_codes=buy_tunnel.held_codes("daybot"), state=st, psbl_cash=getattr(self, "_last_psbl_cash", 0) or 0,
+                    seed=st.get("seed_total") or 0, quote=buy_tunnel.quote_of(self.api, code),
+                    rest_buys_today=buy_tunnel.rest_buys_today("sbot"),
+                    active_reserved=["lowpbr"] if getattr(self, "_lowpbr_today", False) else [],
+                    restricted=getattr(self, "_tunnel_restricted", ""))
+                n += 1 if res else 0
+            if n:
+                print(f"👻 [SWING] 그림자 판정 {n}종목(칸 없어 판정만 — buy_tunnel.db sbot_shadow)")
+        except Exception as e:
+            print(f"⚠️ [SWING] 그림자 판정 오류(매매엔 영향 없음): {e}")
+
     def _do_buy(self, code: str, price: float, amount: int,
                 is_second: bool = False, engine: str = "") -> bool:
         """
@@ -2883,6 +2912,7 @@ class SBot:
                         try:
                             obs = self._get_unified_candidates(now_t, score_enter, psbl_cash)
                             print(f"👀 [SWING] 관찰 기록: 후보 {len(obs)}개(매수 안 함)")
+                            self._tunnel_shadow(obs)       # ★ 12-31 그림자 판정(칸 없어 못 사는 후보 — 판정만, 주문 0)
                         except Exception as e:
                             print(f"⚠️ 관찰 기록 실패: {e}")
                         finally:

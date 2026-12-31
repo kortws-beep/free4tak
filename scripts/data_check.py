@@ -31,7 +31,7 @@ CATALOG = [
     ("intelligence/low_pbr_watch.db", "picks2", "week", 10, "💰 저PBR2 주간 목록(중소형 저PBR × 영업이익 70%↑, 월요일 16:40)"),
     ("intelligence/prop_watch.db", "picks", "date", 4, "🏔️ 버팀목 vs 김태성표 매일 목록(나란히 쌓기, 12-28~ 06:00) — 1월 말 D+5·D+20 비교"),
     ("intelligence/theme_ledger.db", "theme_daily", "date", 4, "테마 장부 v1 — 키움 테마 전부 하루 한 줄(강15·약5, 일봉 기준, 2026-01~ 소급, 리나 21:00)"),
-    ("intelligence/buy_tunnel.db", "tunnel_log", "day", None, "매수 터널 판정 기록(12-28~ 실전, 산 것·대기·skip 전부 — 1달 뒤 조이기)"),
+    ("intelligence/buy_tunnel.db", "tunnel_log", "day", None, "매수 터널 판정 기록(12-28~ 실전, 산 것·대기·skip 전부 + 12-31~ 👻 그림자(칸 없어 판정만, bot=*_shadow) — 1달 뒤 조이기)"),
     ("daybot_trade_history.db", "candidate_log", "ts", 5, "daybot 후보"),
     # ── 리나 관찰·시장 ──
     ("lina_bot/three_month_leader_log.db", "leader_obs", "date", None, "주도주검색식3 파이썬판 통과/탈락 — ★ 12-03 daybot 단기 스윙 전환으로 옛 엔진 끔(OLD_ENGINES=0) → 12-04에 멈춤(의도)"),

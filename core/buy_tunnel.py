@@ -287,11 +287,12 @@ def card_today(code: str, day: str, db: str = None) -> str:
 def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: datetime.datetime = None,
           positions: dict = None, other_codes=(), state: dict = None, psbl_cash: float = 0, seed: float = 0,
           quote: dict = None, rest_buys_today: int = 0, active_reserved=None, waited_min: float = 0,
-          restricted: str = "", paths: dict = None, sub: str = "") -> dict:
+          restricted: str = "", paths: dict = None, sub: str = "", shadow: bool = False) -> dict:
     """→ {"action": "buy"|"wait"|"skip", "why": [...], "factors": {...}, "amount": 원}
     positions = 이 봇 보유(대기 주문 포함) {code: {"engine": ...}}, other_codes = 다른 봇 보유 종목(7-a 분야 셈).
     quote = 한투 복수시세 한 종목 {"prev_close","volume","ask_rsqn","bid_rsqn","open"}(없으면 그 관문은 통과·기록).
-    sub = 엔진 안 세부 출처(데이봇 스윙: rubber·semi·counter) — 고무공 갭 대기에 씀."""
+    sub = 엔진 안 세부 출처(데이봇 스윙: rubber·semi·counter) — 고무공 갭 대기에 씀.
+    shadow = ★ 12-31 그림자 판정(칸이 없어 못 사는 후보) — 칸 부족은 skip 대신 f["shadow_slot"]에 적고 나머지 관문을 끝까지 봄."""
     now = now or datetime.datetime.now()
     paths = paths or {}
     hm = now.strftime("%H%M")
@@ -338,7 +339,9 @@ def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: dat
     ok, reason, info = slot_check(bot, engine, positions, word, psbl_cash, active_reserved)
     f["slot"] = info
     if not ok:
-        return out("skip", reason)
+        if not shadow:
+            return out("skip", reason)
+        f["shadow_slot"] = reason                  # 그림자: 칸이 있었다면 어땠을지 — 나머지 관문 계속
     if not seed or seed <= 0:                      # ★ 아라 #30②: 08:30 전·조회 실패면 시드 0 → 고가주 전부 막혔음 → 기본 시드
         try:
             import seed_ladder
@@ -485,6 +488,61 @@ def log(bot: str, res: dict, code: str, name: str, price: float, now: datetime.d
         print(f"⚠️ [매수 터널] 기록 오류(매수엔 영향 없음): {e}")
 
 
+SHADOW_SUFFIX = "_shadow"
+SHADOW_REJUDGE_MIN = 10
+
+
+def _shadow_state(bot: str, code: str, now: datetime.datetime, db: str = None) -> tuple:
+    """→ (지금 그림자 판정할 차례?, 첫 판정 뒤 흐른 분). 정규장 밖 · 오늘 이미 판정(대기 아님) · 대기 10분 안 = 차례 아님."""
+    if not (SESSION[0] <= now.strftime("%H%M") < WAIT_END):
+        return False, 0.0
+    try:
+        c = _conn(db)
+        rows = c.execute("SELECT ts, action FROM tunnel_log WHERE day=? AND bot=? AND code=? ORDER BY ts",
+                         (now.strftime("%Y-%m-%d"), bot + SHADOW_SUFFIX, code)).fetchall()
+        c.close()
+    except Exception:
+        return False, 0.0
+    if rows:
+        last_ts, last_act = rows[-1]
+        if last_act != "wait" or (now - datetime.datetime.fromisoformat(last_ts)).total_seconds() < SHADOW_REJUDGE_MIN * 60:
+            return False, 0.0
+    return True, ((now - datetime.datetime.fromisoformat(rows[0][0])).total_seconds() / 60 if rows else 0.0)
+
+
+def shadow_due(bot: str, code: str, now: datetime.datetime = None, db: str = None) -> bool:
+    """봇이 시세·호가를 받기 전에 묻는 가벼운 확인(DB만) — 한투 호출 아끼기."""
+    return _shadow_state(bot, code, now or datetime.datetime.now(), db)[0]
+
+
+
+def shadow(bot: str, code: str, name: str, price: float, engine: str, now: datetime.datetime = None, db: str = None,
+           **judge_kw):
+    """★ 12-31 대장 "매수 터널이 쉬고 있어 곤란" — 칸이 없어 못 사는 후보도 판정만 기록(주문 0).
+    · 봇 이름을 '<봇>_shadow'로 적음 → 대기 목록(wait_list)·대기 시간·재시도(pending)·하루 매수 수·매수 표시와 절대 안 섞임
+      (wait_list에 들어가면 재시도 루프가 실제로 사니까 — 여기선 wait_list를 아예 안 씀)
+    · 종목당 하루 한 번 · 다만 '대기'였던 종목은 10분 뒤 다시(실제 터널도 대기는 다시 봄, 잔량비 30분 넘김 반영)
+    · 정규장 밖은 안 함 · 오류는 조용히 None(매매엔 영향 없음) → 판정 dict 또는 None"""
+    now = now or datetime.datetime.now()
+    key, day, ts = bot + SHADOW_SUFFIX, now.strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        due, waited = _shadow_state(bot, code, now, db)
+        if not due:
+            return None
+        c = _conn(db)
+        judge_kw.pop("waited_min", None)
+        res = judge(bot, code, name, price, engine, now=now, waited_min=waited, shadow=True, **judge_kw)
+        c.execute("INSERT INTO tunnel_log VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)",
+                  (ts, day, key, res["factors"].get("engine", ""), code, name, price, res["action"], " · ".join(res.get("why") or []),
+                   json.dumps(res["factors"], ensure_ascii=False, default=str), int(res.get("amount") or 0), "shadow"))
+        c.commit()
+        c.close()
+        return res
+    except Exception as e:
+        print(f"⚠️ [매수 터널] 그림자 판정 오류(매매엔 영향 없음): {e}")
+        return None
+
+
 def mark_bought(bot: str, code: str, qty: int, price: float, now: datetime.datetime = None, db: str = None) -> None:
     now = now or datetime.datetime.now()
     try:
@@ -599,6 +657,14 @@ def summary(day: str = None, db: str = None) -> str:
     lines = [f"🚇 **매수 터널 {day[5:]}**"]
     for bot in ("sbot", "daybot"):
         r = [x for x in rows if x[0] == bot]
+        sh = [x for x in rows if x[0] == bot + SHADOW_SUFFIX]
+        if sh:                                     # ★ 12-31 그림자(칸 없어 못 산 후보 — 판정만)
+            fin = {}
+            for _b, code, act, why, _f, _q in sh:
+                fin[code] = (act, why)
+            nb = sum(1 for a, _w in fin.values() if a == "buy")
+            ns = sum(1 for a, _w in fin.values() if a == "skip")
+            lines.append(f"· {bot} 👻 그림자(칸 없어 판정만): {len(fin)}종목 — 통과 {nb} · 대기로 끝 {len(fin) - nb - ns} · skip {ns}")
         if not r:
             continue
         final = {}
