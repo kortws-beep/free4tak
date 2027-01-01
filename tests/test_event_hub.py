@@ -54,15 +54,17 @@ class Hub(unittest.TestCase):
         with open(os.path.join(d, "2026-11-27_전문가.txt"), "w", encoding="utf-8") as f:
             f.write("x")
         fake = lambda p: "설명\n" + json.dumps([
-            {"date": "2026-12-09", "title": "美 12월 FOMC", "kind": "통화정책", "recurrence": "oneoff", "sectors": "", "quote": "12월 9일 FOMC"},
+            {"date": "2026-12-16", "title": "美 12월 FOMC", "kind": "통화정책", "recurrence": "oneoff", "sectors": "", "quote": "12월 16일 FOMC"},
+            {"date": "2026-12-02", "title": "美 11월 ISM", "kind": "경제지표", "recurrence": "monthly", "sectors": "", "quote": "다음 주 ISM"},
             {"date": None, "title": "젠슨 황 청문회", "kind": "돌발", "recurrence": "oneoff", "sectors": "반도체", "quote": "청문회"},
             {"date": "2026-12-01", "title": "출처 없는 것", "kind": "기타", "recurrence": "x"}], ensure_ascii=False)
         self.assertEqual(event_hub.pending_mtn_days(), ["2026-11-27"])
-        self.assertEqual(event_hub.ingest_mtn("2026-11-27", ask=fake), 2)          # quote 없는 건 버림
+        self.assertEqual(event_hub.ingest_mtn("2026-11-27", ask=fake), 2)          # quote 없는 건 버림 · ★ 01-01 2주 안(ISM 5일 뒤)은 안 받음
         self.assertEqual(event_hub.pending_mtn_days(), [])
         ev = {e["title"]: e for e in event_hub.calendar_data("2026-11-01", "2026-12-31")["events"]}
         self.assertEqual(ev["美 12월 FOMC"]["recurrence"], "monthly")              # AI '돌발' 실수 바로잡음
-        self.assertEqual(ev["젠슨 황 청문회"]["date"], "2026-11-27")                 # 날짜 없으면 방송 날
+        self.assertNotIn("美 11월 ISM", ev)                                          # ★ 01-01 대장: MTN은 2주 넘는 장기 일정만(가까운 건 세이브·인포스탁)
+        self.assertEqual(ev["젠슨 황 청문회"]["date"], "2026-11-27")                 # 날짜 없는 건 '돌발' 뉴스만 방송 날로
         self.assertIn("MTN 아침 2026-11-27", ev["젠슨 황 청문회"]["source"])
 
     def test_mtn_chunks_and_undated_twin(self):          # ★ 12-14 긴 받아쓰기는 나눠 뽑고, 날짜 없는 같은 일정은 오늘로 넣지 않음
@@ -76,15 +78,38 @@ class Hub(unittest.TestCase):
         def fake(p):
             calls.append(len(p))
             if len(calls) == 1:
-                return json.dumps([{"date": "2026-12-19", "title": "BOJ 금리 결정", "kind": "통화정책", "recurrence": "monthly", "quote": "금요일 비오제이"}], ensure_ascii=False)
+                return json.dumps([{"date": "2027-01-23", "title": "BOJ 금리 결정", "kind": "통화정책", "recurrence": "monthly", "quote": "1월 비오제이"}], ensure_ascii=False)
             return json.dumps([{"date": None, "title": "일본은행 금리 결정", "kind": "통화정책", "recurrence": "monthly", "quote": "비오제이 금리 결정"},
+                               {"date": None, "title": "CES 2027", "kind": "학회·전시", "recurrence": "yearly", "quote": "CES 기대감"},
                                {"date": None, "title": "AI 에이전트 국내 출시", "kind": "기타", "recurrence": "oneoff", "quote": "AI 에이전트 출시"}], ensure_ascii=False)
         event_hub.ingest_mtn("2026-12-14", ask=fake)
         self.assertEqual(len(calls), 3)                                    # 4.5만 자 → 2만 자씩 3번
-        ev = event_hub.calendar_data("2026-12-01", "2026-12-31")["events"]
+        ev = event_hub.calendar_data("2026-12-01", "2027-01-31")["events"]
         boj = [e["date"] for e in ev if "금리 결정" in e["title"]]
-        self.assertEqual(boj, ["2026-12-19"])                              # 오늘(12-14)로 잘못 안 들어감
-        self.assertIn("2026-12-14", [e["date"] for e in ev if e["title"] == "AI 에이전트 국내 출시"])
+        self.assertEqual(boj, ["2027-01-23"])                              # 오늘(12-14)로 잘못 안 들어감
+        # ★ 2027-01-01 대장: 날짜 없는 언급은 방송 날로 넣지 않음(CES 2027이 언급된 날마다 찍혔던 것)
+        self.assertNotIn("2026-12-14", [e["date"] for e in ev if e["title"] in ("AI 에이전트 국내 출시", "CES 2027")])
+
+    def test_archive_mtn_near(self):                     # ★ 2027-01-01 예전 규칙으로 들어온 MTN 2주 안 일정 → 보관 표(지우지 않음)
+        import sqlite3
+        db = os.path.join(_tmp, "arch.db")
+        c = sqlite3.connect(db)
+        c.execute("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, time_kst TEXT, kind TEXT, title TEXT, scope TEXT, impact TEXT, "
+                  "source TEXT, created_at TEXT, recurrence TEXT DEFAULT '', sectors TEXT DEFAULT '', origin TEXT DEFAULT '', detail TEXT DEFAULT '', "
+                  "stars TEXT DEFAULT '', reaction TEXT DEFAULT '')")
+        rows = [("2026-12-17", "학회·전시", "CES 2027", "MTN 아침 2026-12-17: \"CES\"", "MTN"),           # 방송 날 = 날짜 → 옮김
+                ("2026-12-20", "실적", "마이크론 실적", "MTN 아침 2026-12-14: \"마이크론\"", "MTN"),         # 6일 뒤 → 옮김
+                ("2027-01-06", "학회·전시", "CES 2027 개막", "MTN 아침 2026-11-28: \"CES\"", "MTN"),        # 39일 뒤 장기 → 둠
+                ("2026-12-02", "돌발", "워렌버핏 별세", "MTN 아침 2026-12-03: \"버핏\"", "MTN"),            # 돌발 → 둠
+                ("2026-12-17", "경제지표", "美 PPI", "세이브티커 장전", "세이브티커")]                       # 다른 출처 → 둠
+        c.executemany("INSERT INTO events (date, kind, title, source, origin) VALUES (?,?,?,?,?)", rows)
+        c.commit(); c.close()
+        self.assertEqual(event_hub.archive_mtn_near(db), 2)
+        c = sqlite3.connect(db)
+        self.assertEqual(sorted(r[0] for r in c.execute("SELECT title FROM events")), ["CES 2027 개막", "美 PPI", "워렌버핏 별세"])
+        self.assertEqual(sorted(r[0] for r in c.execute("SELECT title FROM events_mtn_archive")), ["CES 2027", "마이크론 실적"])
+        c.close()
+        self.assertEqual(event_hub.archive_mtn_near(db), 0)                # 두 번 해도 그대로
 
     def test_windows_ces(self):
         w = [x for x in event_hub.windows(datetime.date(2026, 11, 28)) if x["event"] == "CES" and x["sector"] == "반도체"][0]

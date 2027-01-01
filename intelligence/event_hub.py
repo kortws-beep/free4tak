@@ -333,6 +333,34 @@ def parse_items(raw: str) -> list:
     return [x for x in items if isinstance(x, dict) and x.get("title") and x.get("quote")]
 
 
+MTN_MIN_AHEAD = 14          # ★ 2027-01-01 대장: MTN은 2주 넘는 장기 일정만
+
+
+def archive_mtn_near(db: str = None) -> int:
+    """★ 2027-01-01 예전 규칙으로 들어온 MTN '2주 안' 일정(돌발 빼고)을 events_mtn_archive로 옮김(지우지 않음 — 되돌릴 수 있게).
+    방송 날 = 기준(source 'MTN 아침 YYYY-MM-DD'), 그날~13일 뒤 날짜. 지난 뉴스·장기 일정·다른 출처는 그대로."""
+    c = sqlite3.connect(db, timeout=30) if db else _conn()
+    try:
+        c.execute("CREATE TABLE IF NOT EXISTS events_mtn_archive AS SELECT *, '' AS archived_at, '' AS why FROM events WHERE 0")
+        rows = c.execute("SELECT rowid, date, kind, source FROM events WHERE origin='MTN' AND kind<>'돌발'").fetchall()
+        ids = []
+        for rid, date, kind, src in rows:
+            m = re.search(r"MTN 아침 (\d{4}-\d{2}-\d{2})", src or "")
+            if not m:
+                continue
+            gap = (datetime.date.fromisoformat(date) - datetime.date.fromisoformat(m.group(1))).days
+            if 0 <= gap < MTN_MIN_AHEAD:
+                ids.append(rid)
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        for rid in ids:
+            c.execute("INSERT INTO events_mtn_archive SELECT *, ?, 'MTN 2주 안 일정(2027-01-01 규칙)' FROM events WHERE rowid=?", (now, rid))
+            c.execute("DELETE FROM events WHERE rowid=?", (rid,))
+        c.commit()
+        return len(ids)
+    finally:
+        c.close()
+
+
 def ingest_mtn(day: str, ask=None) -> int:
     files = [f for f in glob.glob(os.path.join(MTN_DIR, f"{day}*.txt")) if "전문가" not in f]
     if not files:
@@ -351,10 +379,18 @@ def ingest_mtn(day: str, ask=None) -> int:
     dated = [x for x in items if x.get("date")]
     items = dated + [x for x in items if not x.get("date") and not any(_same(x, y) for y in dated)]
     n = 0
+    d0 = datetime.date.fromisoformat(day)
     for x in items:
-        date = x.get("date") or day
-        if not re.match(r"\d{4}-\d{2}-\d{2}$", str(date)):
+        # ★ 2027-01-01 대장 "MTN은 받아쓰기라 그 일정이 올 때까지 매일 언급 → 산만·부정확 — MTN은 2주 넘는 장기 일정, 세이브는 월요일 1주·당일, 인포스탁은 다음 날":
+        #   ① 날짜 못 뽑은 항목은 버림(예전엔 '방송 날'로 넣어 CES 2027이 언급된 날 7곳에 찍혔음) — 돌발 뉴스만 그날로
+        #   ② 2주 안 일정은 안 받음(세이브·인포스탁 몫) — 돌발(이미 난 뉴스)은 계속 받음(대장 "얘 때문에 달리는구나" 참조용)
+        date = x.get("date")
+        if not date or not re.match(r"\d{4}-\d{2}-\d{2}$", str(date)):
+            if x.get("kind") != "돌발":
+                continue
             date = day
+        if x.get("kind") != "돌발" and 0 <= (datetime.date.fromisoformat(date) - d0).days < MTN_MIN_AHEAD:
+            continue
         rec = x.get("recurrence") if x.get("recurrence") in REC else "oneoff"
         if x.get("kind") in ("경제지표", "통화정책") and any(re.search(p, str(x["title"])) for p, _ in ECON_REC):
             rec = _econ_rec(str(x["title"]))      # FOMC·CPI·고용 같은 정기 지표를 AI가 '돌발'로 붙이는 실수 바로잡기
