@@ -14,6 +14,7 @@ buy_tunnel.py — 매수 터널: 봇이 '사려는 순간' 한 번 더 거르는
     · 7-c 손실·본절로 판 지 30일 안 · 7-b 그날·다음 거래일 물량 일정(추가상장·보호예수 해제·CB 전환·감자)
     · 7-a 두 봇 합쳐 같은 분야 2종목(관심그룹 '대분류_소분류'의 대분류 — 반도체 전·후공정·소재는 한 분야)
     · 4-a 과열: 사려는 값이 전일 종가 +5% 이상(아라 B3 — 누리·아라 교차 검증 5~12월 -417만 → -217만)
+    · ★ 01-01 4-b 과열(전날 종가): 20일선 이격 +15%↑ · 5일 +20%↑ · 전날 회전율 10%↑ (아라 #53 VBT 8년 + sbot 108건 — 자사주 예외) · 5일 +15~20%는 꼬리표만
   대기(조건 풀리면 그때 현재가로 — 가격 지정가 아님: 아라 '역선택 함정') · 15:20 지나면 skip
     · 09:00~09:10 · 장중 날씨 쉼(자사주 예외) · 코스피200·코스닥150·나스닥 선물 10분 등락 셋 다 -
     · 잔량비(매도÷매수 잔량) < 1.0 — 30분 기다려도 그대로면 통과하고 hoga_timeout 기록(아라)
@@ -48,6 +49,13 @@ REBUY_DAYS = 30                   # 7-c
 BREAKEVEN_PCT = 0.3               # 7-c '본절' = 수익률 이 % 이하
 SECTOR_MAX = 2                    # 7-a
 OVERHEAT_PCT = 5.0                # 4-a
+# ★ 2027-01-01 4-b 과열(전날 종가 기준) — 대장 "과열 종목 들어가면 안 됨, sbot이 가끔 산다" · 아라 #53 VBT 8년·3년 + sbot 실제 108건:
+#   20일선 이격 +15%↑ 17건 평균 -11.0%(나머지 -0.4%) · 5일 +20%↑ 6건 -7.1% · 전날 회전율 10%↑ 2건 -18.1% → 그날 skip(자사주 예외)
+OVERHEAT_MA20_PCT = 15.0
+OVERHEAT_RET5_PCT = 20.0
+OVERHEAT_TURNOVER_PCT = 10.0
+OVERHEAT_WATCH_RET5 = 15.0        # 5일 +15~20% = 막지 않고 '과열 주의' 꼬리표만(1-28 눌림 대기 vs skip 비교)
+MCAP_DB = os.path.join(_BASE, "intelligence", "low_pbr_watch.db")
 RUBBER_GAP_PCT = 2.0              # ★ 12-25 2차 ⑤-나②(대장 OK): 고무공은 전일 대비 +2%↑면 눌림 대기(아라 2년 검증 — 갭상승 +2~5% 날 +0.48% vs 갭하락 +1.98%)
 OPEN_WAIT_END = "0910"            # 고려1
 TRI_MIN = 10                      # 고려3 몇 분 등락
@@ -261,6 +269,31 @@ def position_factors(name: str, price: float, db: str = None) -> dict:
     return f
 
 
+def overheat_factors(code: str, name: str, day: str, db: str = None, mcap_db: str = None) -> dict:
+    """★ 2027-01-01 4-b — 전날까지 종가로: 20일선 이격(%) · 5일 상승(%) · 전날 회전율(거래대금÷주간 시총, %). 못 읽으면 {}."""
+    try:
+        c = _ro(db or DAILY_DB)
+        rows = c.execute("SELECT date, close_price, trade_value FROM kr_stock_daily_data WHERE stock_name=? AND close_price>0 AND date<? "
+                         "ORDER BY date DESC LIMIT 20", (name, day)).fetchall()
+        c.close()
+    except Exception:
+        return {}
+    if len(rows) < 20:
+        return {}
+    closes = [r[1] for r in rows]
+    out = {"prev_ma20_disp": round((closes[0] / (sum(closes) / 20) - 1) * 100, 2),
+           "prev_ret5": round((closes[0] / closes[5] - 1) * 100, 2), "prev_day": rows[0][0]}
+    try:
+        m = _ro(mcap_db or MCAP_DB)
+        r = m.execute("SELECT mcap_eok FROM mcap WHERE code=? AND week<=? ORDER BY week DESC LIMIT 1", (code, day)).fetchone()
+        m.close()
+        if r and r[0] and rows[0][2]:
+            out["prev_turnover"] = round(float(rows[0][2]) / (float(r[0]) * 1e8) * 100, 2)
+    except Exception:
+        pass
+    return out
+
+
 def flow_factors(code: str, db: str = None) -> dict:
     try:
         c = _ro(db or FLOW_DB)
@@ -379,6 +412,21 @@ def judge(bot: str, code: str, name: str, price: float, engine: str, *, now: dat
             return out("skip", f"과열 전일 대비 {f['chg_vs_prev']:+.1f}%")
     else:
         f["chg_vs_prev"] = None
+    # ★ 2027-01-01 4-b 과열(전날 종가 기준) — 자사주 예외 · 자료 없으면 통과(fail-open, 기록)
+    oh = overheat_factors(code, name, day, paths.get("daily"), paths.get("mcap"))
+    f["overheat"] = oh or "미수집"
+    if oh and not is_bb:
+        why_oh = []
+        if oh.get("prev_ma20_disp") is not None and oh["prev_ma20_disp"] >= OVERHEAT_MA20_PCT:
+            why_oh.append(f"20일선 +{oh['prev_ma20_disp']:.1f}%")
+        if oh.get("prev_ret5") is not None and oh["prev_ret5"] >= OVERHEAT_RET5_PCT:
+            why_oh.append(f"5일 +{oh['prev_ret5']:.1f}%")
+        if oh.get("prev_turnover") is not None and oh["prev_turnover"] >= OVERHEAT_TURNOVER_PCT:
+            why_oh.append(f"회전율 {oh['prev_turnover']:.1f}%")
+        if why_oh:
+            return out("skip", "과열(전날) " + " · ".join(why_oh))
+        if oh.get("prev_ret5") is not None and oh["prev_ret5"] >= OVERHEAT_WATCH_RET5:
+            f["overheat_watch"] = True                 # 5일 +15~20% — 막지 않고 꼬리표만
     # 점수(기록만) — 실패해도 판정엔 영향 없음
     for fn in (lambda: position_factors(name, price, paths.get("daily")), lambda: flow_factors(code, paths.get("flow"))):
         try:
