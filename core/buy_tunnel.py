@@ -278,11 +278,21 @@ def overheat_factors(code: str, name: str, day: str, db: str = None, mcap_db: st
         c.close()
     except Exception:
         return {}
-    if len(rows) < 20:
+    if not rows:
+        return {}
+    # ★ 01-01 아라 사후 검토: 일봉 20개 미만이면 통째로 빠져 상장 6~19일차 신규주(과열 잦음)가 5일·회전율 검사를 건너뜀
+    #   → 지표마다 필요한 만큼만(5일 = 6개 · 회전율 = 1개 · 20일선 = 20개) · 마지막 일봉이 10일↑ 묵었으면(거래정지·수집 누락) 값 안 믿고 통과
+    try:
+        if (datetime.date.fromisoformat(day) - datetime.date.fromisoformat(rows[0][0])).days > 10:
+            return {}
+    except ValueError:
         return {}
     closes = [r[1] for r in rows]
-    out = {"prev_ma20_disp": round((closes[0] / (sum(closes) / 20) - 1) * 100, 2),
-           "prev_ret5": round((closes[0] / closes[5] - 1) * 100, 2), "prev_day": rows[0][0]}
+    out = {"prev_day": rows[0][0]}
+    if len(closes) >= 20:
+        out["prev_ma20_disp"] = round((closes[0] / (sum(closes) / 20) - 1) * 100, 2)
+    if len(closes) >= 6:
+        out["prev_ret5"] = round((closes[0] / closes[5] - 1) * 100, 2)
     try:
         m = _ro(mcap_db or MCAP_DB)
         r = m.execute("SELECT mcap_eok FROM mcap WHERE code=? AND week<=? ORDER BY week DESC LIMIT 1", (code, day)).fetchone()

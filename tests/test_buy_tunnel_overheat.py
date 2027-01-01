@@ -25,7 +25,7 @@ class Overheat(Base):
     def series(self, closes, tv_last=1e9, name="배"):
         """closes = 오래된 → 전날 순 20개. 전날 거래대금 tv_last(원)."""
         c = sqlite3.connect(self.p["daily"])
-        d0 = datetime.date(2026, 11, 20)
+        d0 = datetime.date(2026, 12, 5)             # 20일 → 12-24에 끝(시험 기준일 12-28과 4일 — 묵은 자료 가드 안 걸리게)
         for i, cl in enumerate(closes):
             d = (d0 + datetime.timedelta(days=i)).isoformat()
             c.execute("INSERT INTO kr_stock_daily_data VALUES (?,?,?,?,?)", (d, name, cl, cl, tv_last if i == len(closes) - 1 else 1e9))
@@ -67,6 +67,23 @@ class Overheat(Base):
         r = self.j2(10000)                                       # 일봉 없음 → fail-open
         self.assertEqual(r["factors"]["overheat"], "미수집")
         self.assertNotIn("과열(전날)", " ".join(r["why"]))
+
+    def test_new_listing_short_history(self):            # ★ 아라 사후 검토 ① 상장 8일차 — 20일선은 못 봐도 5일·회전율은 봄
+        c = sqlite3.connect(self.p["daily"])
+        for i, cl in enumerate([10000, 10500, 11000, 11500, 12000, 12500, 13000, 13500]):
+            c.execute("INSERT INTO kr_stock_daily_data VALUES (?,?,?,?,?)", (f"2026-12-{16 + i:02d}", "배", cl, cl, 1e9))
+        c.commit(); c.close()
+        r = self.j2(13500)
+        self.assertEqual(r["action"], "skip"); self.assertIn("5일 +", r["why"][0])
+        self.assertNotIn("prev_ma20_disp", r["factors"]["overheat"])
+
+    def test_stale_data_ignored(self):                   # ★ 아라 사후 검토 ③ 마지막 일봉이 10일↑ 묵음 → 안 믿고 통과
+        c = sqlite3.connect(self.p["daily"])
+        for i in range(20):
+            c.execute("INSERT INTO kr_stock_daily_data VALUES (?,?,?,?,?)", (f"2026-11-{i + 1:02d}", "배", 10000 if i < 19 else 13000, 0, 1e9))
+        c.commit(); c.close()
+        r = self.j2(13000)
+        self.assertEqual(r["factors"]["overheat"], "미수집"); self.assertNotIn("과열(전날)", " ".join(r["why"]))
 
     def test_calm_passes(self):
         self.series([10000 + i * 10 for i in range(20)])
