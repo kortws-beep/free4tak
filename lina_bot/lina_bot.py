@@ -2737,6 +2737,13 @@ async def market_flow_loop():
         print(await asyncio.to_thread(market_flow.collect, 0, market_flow.LOG_DB, market_flow._get_json, KisAPI.for_quotes()))
     except Exception as e:
         print(f"⚠️ [시장흐름 수집] 오류: {e}")
+    try:                                      # ★ 2027-01-02 LS 병행(KRX·NXT·통합) + 네이버(KRX만) 대조 — 대장 01-01 확정 ③ 3순위
+        import ls_market_flow
+        r = await asyncio.to_thread(ls_market_flow.run)
+        cm = await asyncio.to_thread(ls_market_flow.compare, kst_now.date().isoformat())
+        print(f"🔌 [LS 시장 수급 병행] {r} · 대조 {cm}")
+    except Exception as e:
+        print(f"⚠️ [LS 시장 수급 병행] 오류: {e}")
 
 
 @market_flow_loop.before_loop
