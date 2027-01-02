@@ -276,6 +276,7 @@ flowchart TB
 | **15:40** | 리나 루프 | `capitulation_alert` | 신저가 40%+ 투매 판정 (알림 없음) | `cap_alert_state.json`(`sbot`) |
 | **16:05 / 16:40 / 18:30** | 리나 루프 | `signal_minute` / `low_pbr` / `market_flow` | 분봉 / 저PBR 추적 / 지수·투자자·금투협 | `intraday/low_pbr/leader_log` |
 | **18:00~23:50 (10분)** | 리나 루프 | `scalp_regime_turn` | 국면 `≥35%` 회복 시 단타 등록 정리 알림 | **리나 채널** |
+| **15:45** ★01-02 | 리나 | `ls_theme_cmp.compare` | 🔌 섹터 테마 키움 ↔ LS 대조 한 줄(상위 10·3 겹침, 키움 1위가 LS 상위 5 안) — 1-16 무렵 LS 이관 판정 | `intelligence/ls_theme.db` cmp_day |
 | **18:00** ★01-02 | 리나 | `ls_flow.run_daily` + `compare` | 🔌 LS 통합 수급 병행(t1717 U, 약 1,300종목) · 직전 거래일 키움 대조 한 줄 — 20:10 이관 전 2주 | `intelligence/ls_flow.db` |
 | **20:10 / 20:30** | 크론 | `collect_daily` / `backfill` | 전 종목 일봉 & 30일 외인·기관 수급 갱신 | `kr_theme_finance.db` |
 | **20:25** ★12-31 | 리나 | `ls_minute.run` | ⏱️ 매수 타점 1분봉 — 터널(실제·👻그림자)·신호·당일 부각 종목 LS 1분봉(거래량 포함), 신호 날+2거래일, 휴장 건너뜀 | M.2 `/mnt/old/data/minute/ls_minute_1m.db` |

@@ -2984,6 +2984,15 @@ async def fair_value_loop():
             _fv_state["eod"] = today
             n = await asyncio.to_thread(fair_value.eod_fill, today)
             print(f"💎 [적정주가] {today} 봇 매수 종목 보충 {n}개")
+        # ★ 2027-01-02 섹터 테마 흐름 키움 ↔ LS 대조(대장 01-01 확정 ① — 1-16 무렵 판정) · 15:45(섹터 수집 15:30 끝난 뒤)
+        if _fv_state.get("ls_theme_cmp") != today and hhmm >= "1545":
+            _fv_state["ls_theme_cmp"] = today
+            try:
+                import ls_theme_cmp
+                cm = await asyncio.to_thread(ls_theme_cmp.compare, today)
+                print(f"🔌 [섹터 테마 키움↔LS 대조] {today} {cm or '자료 없음'}")
+            except Exception as e:
+                print(f"⚠️ [섹터 테마 키움↔LS 대조] 오류: {e}")
         # ★ 2027-01-02 20:10 수급 LS 이관 전 병행 수집(대장 01-01 확정 ②) — LS t1717 통합(U = KRX+NXT, 01-02 실측 K+N과 1주까지 같음)
         #   18:00(그날 외국인 15:37에 있음 · LS 장중 수집 끝난 뒤) · 직전 거래일은 키움(07:00 보강 끝난 값)과 대조해 cmp 한 줄
         if _fv_state.get("ls_flow") != today and hhmm >= "1800":           # 루프 자체가 장날만(_is_trading_day)
