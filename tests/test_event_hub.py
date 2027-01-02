@@ -113,7 +113,7 @@ class Hub(unittest.TestCase):
 
     def test_windows_ces(self):
         w = [x for x in event_hub.windows(datetime.date(2026, 11, 28)) if x["event"] == "CES" and x["sector"] == "반도체"][0]
-        self.assertEqual((w["date"], w["buy"], w["sell"], w["verdict"]), ("2027-01-06", "2026-12-03", "2026-12-29", "ok"))   # 표시 날짜는 한국 시간(美 1/5 → 1/6)
+        self.assertEqual((w["date"], w["buy"], w["sell"], w["verdict"]), ("2027-01-06", "2026-12-04", "2026-12-30", "ok"))   # 표시·창 모두 한국 시간(美 1/5 → 1/6) 기준 — ★ 01-02 창도 1/6부터 셈(12-25·31·1-1 휴장 빼기)
 
 
     def test_cluster_same_events(self):

@@ -436,7 +436,7 @@ def windows(today: datetime.date = None, ahead: int = 120) -> list:
         for d in evs.get(ev, []):
             if not (today - datetime.timedelta(days=5) <= d <= today + datetime.timedelta(days=ahead)):
                 continue
-            anchor = d
+            anchor = event_calendar.kst(ev, d)             # ★ 2027-01-02 美 행사는 한국 반응일(다음 날) 기준 — 전엔 현지 날짜라 창이 하루 일찍(VBT #56과 맞춤)
             if ev == "연말배당":
                 anchor = d - datetime.timedelta(days=1)
             out.append({"event": ev, "date": event_calendar.kst(ev, d).isoformat(), "sector": sec, "verdict": verdict, "why": why,
@@ -444,8 +444,14 @@ def windows(today: datetime.date = None, ahead: int = 120) -> list:
     return sorted(out, key=lambda x: x["buy"])
 
 
-# 한국장 쉬는 날(주말 외) — 미리 사기 창 날짜 계산용 근사. 새해 휴장일은 확정되면 추가.
-KR_CLOSED = {"2026-12-25", "2026-12-31", "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-01", "2027-05-05"}
+# 한국장 쉬는 날(주말 외) — 미리 사기 창 날짜 계산용. ★ 2027-01-02 2027년 전부 채움(대체공휴일 포함 — KRX 확정 공지 나오면 대조)
+KR_CLOSED = {"2026-12-25", "2026-12-31", "2027-01-01",
+             "2027-02-08", "2027-02-09",                  # 설(2/7 일) 연휴 월 + 대체 화
+             "2027-03-01", "2027-05-05", "2027-05-13",    # 삼일절 · 어린이날 · 부처님오신날(목)
+             "2027-08-16",                                # 광복절(일) 대체
+             "2027-09-14", "2027-09-15", "2027-09-16",    # 추석 연휴(화~목)
+             "2027-10-04", "2027-10-11",                  # 개천절(일)·한글날(토) 대체
+             "2027-12-27", "2027-12-31"}                  # 성탄절(토) 대체 · 연말 휴장
 
 
 def _shift(d: datetime.date, n: int) -> datetime.date:
