@@ -2984,6 +2984,19 @@ async def fair_value_loop():
             _fv_state["eod"] = today
             n = await asyncio.to_thread(fair_value.eod_fill, today)
             print(f"💎 [적정주가] {today} 봇 매수 종목 보충 {n}개")
+        # ★ 2027-01-02 20:10 수급 LS 이관 전 병행 수집(대장 01-01 확정 ②) — LS t1717 통합(U = KRX+NXT, 01-02 실측 K+N과 1주까지 같음)
+        #   18:00(그날 외국인 15:37에 있음 · LS 장중 수집 끝난 뒤) · 직전 거래일은 키움(07:00 보강 끝난 값)과 대조해 cmp 한 줄
+        if _fv_state.get("ls_flow") != today and hhmm >= "1800":           # 루프 자체가 장날만(_is_trading_day)
+            _fv_state["ls_flow"] = today
+            try:
+                import ls_flow
+                import kiwoom_flow
+                r = await asyncio.to_thread(ls_flow.run_daily, kiwoom_flow.universe_wide(), today)
+                pd = ls_flow.prev_trading_day(today)
+                cm = await asyncio.to_thread(ls_flow.compare, pd) if pd else {}
+                print(f"🔌 [LS 통합 수급 병행] {today} {r['codes']}종목 · {r['rows']}줄 · 실패 {r['fail']} · {r['sec']}초 · 대조({pd}) {cm}")
+            except Exception as e:
+                print(f"⚠️ [LS 통합 수급 병행] 오류: {e}")
         # ★ 12-17 대장 "자료는 키움에서 — 프리·애프터도 외국인·기관 움직임" → 키움 통합(KRX+NXT) 기관·외국인 수급(ka10045)
         #   NXT 애프터(~20:00) 끝난 뒤 20:10에 최근 10일치 덮어쓰기 · 🧲 수급 연속성(평가서)의 재료
         if _fv_state.get("kflow") != today and hhmm >= "2010":
