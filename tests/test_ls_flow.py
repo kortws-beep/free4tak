@@ -17,11 +17,12 @@ class FakeLS:
 
     def tr(self, path, tr_cd, body, cont_key="", cont=False):
         b = body["t1717InBlock"]
-        assert path == "/stock/frgr-itt" and tr_cd == "t1717" and b["gubun"] == "0" and b["exchgubun"] == "U"
-        self.calls.append(b["shcode"])
+        assert path == "/stock/frgr-itt" and tr_cd == "t1717" and b["gubun"] == "0" and b["exchgubun"] in ("U", "K")
+        self.calls.append((b["shcode"], b["exchgubun"]))
+        inst_now = self.inst if b["exchgubun"] == "U" else self.inst - 7          # K = KRX만(NXT 몫 빠짐)
         row = lambda d, inst: {"date": d, "close": "1000", "volume": "50", "tjj0018_vol": str(inst), "tjj0016_vol": "30",
                                "tjj0009_vol": "20", "tjj0006_vol": "-5", "tjj0000_vol": "7", "tjj0007_vol": "1"}
-        return {"t1717OutBlock": [row("20261230", self.inst), row("20261229", 40)]}, ""
+        return {"t1717OutBlock": [row("20261230", inst_now), row("20261229", 40)]}, ""
 
 
 class Flow(unittest.TestCase):
@@ -35,10 +36,11 @@ class Flow(unittest.TestCase):
 
     def test_fields_and_overwrite(self):
         r = L.run_daily(["A", "B"], day="2026-12-30", ls=FakeLS(), db=self.db)
-        self.assertEqual((r["codes"], r["rows"], r["fail"]), (2, 4, 0))
+        self.assertEqual((r["codes"], r["rows"], r["rows_k"], r["fail"]), (2, 4, 4, 0))
         c = sqlite3.connect(self.db)
         self.assertEqual(c.execute("SELECT inst, frgn_total, frgn_reg, pension, samo, etc_corp FROM flow WHERE date='2026-12-30' AND code='A'").fetchone(),
                          (100.0, 30.0, 20.0, -5.0, 7.0, 1.0))
+        self.assertEqual(c.execute("SELECT inst FROM flow_k WHERE date='2026-12-30' AND code='A'").fetchone()[0], 93.0)   # ★ K 따로
         c.close()
         L.run_daily(["A"], day="2026-12-30", ls=FakeLS(inst=111), db=self.db)      # 다음 날 다시 받으면 덮어씀
         c = sqlite3.connect(self.db)

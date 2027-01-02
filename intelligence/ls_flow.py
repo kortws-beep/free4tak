@@ -10,6 +10,8 @@ ls_flow.py — 20:10 통합 수급을 LS로 옮기기 전 '병행 수집 + 키�
   · 종목: 키움 20:10과 같은 목록(kiwoom_flow.universe_wide — 관심그룹·후보·S7 + 시총 1,000억↑, 약 1,300)
   · 언제: 리나 18:00(그날 외국인은 LS에 15:37이면 있음 · 당일 부각·테마 수집 끝난 뒤라 LS 호출 안 겹침) · 약 5~8분
   · 대조(cmp): 직전 거래일(키움도 07:00 보강이 끝난 값)을 종목별로 맞춰 '완전히 같은 비율' — 기관 / 외국인(키움 ↔ LS 등록 · LS 외인계)
+  · ★ 01-02 **KRX만(K)도 나란히** → 표 flow_k(칸 같음): 아라 #56 — 신호는 K가 D+20 조금 더 좋음(NXT 애프터 소량 매도가 정규장 기관 매수를
+    끊음) · 지금 키움 값도 KRX만이라 연속성 같음 → 이관 뒤 신호는 당분간 K, U는 나란히(#59 flow-k 2차로 확정) · 호출 2배(약 +5분)
 읽기 전용 TR만(주문 0) · 운영 매매엔 아직 안 씀(이관은 2주 대조 뒤, 대장 OK).
 """
 import datetime
@@ -32,6 +34,8 @@ def _conn(db: str = None):
     c = sqlite3.connect(db or DB, timeout=30)
     c.execute("CREATE TABLE IF NOT EXISTS flow (date TEXT, code TEXT, close REAL, volume REAL, " + ", ".join(f"{k} REAL" for k in COLS)
               + ", updated_at TEXT, PRIMARY KEY(date, code))")
+    c.execute("CREATE TABLE IF NOT EXISTS flow_k (date TEXT, code TEXT, close REAL, volume REAL, " + ", ".join(f"{k} REAL" for k in COLS)
+              + ", updated_at TEXT, PRIMARY KEY(date, code))")             # ★ 01-02 KRX만(exchgubun=K)
     c.execute("CREATE TABLE IF NOT EXISTS cmp (date TEXT PRIMARY KEY, n INT, inst_same REAL, frgn_reg_same REAL, frgn_total_same REAL, "
               "kw_frgn_zero REAL, created_at TEXT)")
     return c
@@ -44,10 +48,10 @@ def _f(v) -> float:
         return 0.0
 
 
-def fetch(ls, code: str, fromdt: str, todt: str) -> list:
-    """LS t1717 → [{date 'YYYY-MM-DD', close, volume, inst, frgn_total, ...}] (그날 순매수, 수량)."""
+def fetch(ls, code: str, fromdt: str, todt: str, exch: str = "U") -> list:
+    """LS t1717 → [{date 'YYYY-MM-DD', close, volume, inst, frgn_total, ...}] (그날 순매수, 수량). exch U=통합 · K=KRX만."""
     j, _ = ls.tr("/stock/frgr-itt", "t1717", {"t1717InBlock": {"shcode": code, "gubun": "0", "fromdt": fromdt, "todt": todt,
-                                                                "exchgubun": "U"}})
+                                                                "exchgubun": exch}})
     out = []
     for r in (j or {}).get("t1717OutBlock") or []:
         d = str(r.get("date") or "")
@@ -69,19 +73,23 @@ def run_daily(codes: list, day: str = None, back_days: int = 10, ls=None, db: st
         ls = LSApi(gap=0.25)
     c = _conn(db)
     now = datetime.datetime.now().isoformat(timespec="seconds")
-    n_rows, fail, t0 = 0, 0, time.time()
+    n_rows, n_k, fail, t0 = 0, 0, 0, time.time()
     for code in codes:
-        try:
-            rows = fetch(ls, code, fromdt, todt)
-        except Exception:
-            fail += 1
-            continue
-        c.executemany("INSERT OR REPLACE INTO flow VALUES (?,?,?,?," + ",".join("?" * len(COLS)) + ",?)",
-                      [(r["date"], code, r["close"], r["volume"], *[r[k] for k in COLS], now) for r in rows])
-        n_rows += len(rows)
+        for exch, table in (("U", "flow"), ("K", "flow_k")):
+            try:
+                rows = fetch(ls, code, fromdt, todt, exch)
+            except Exception:
+                fail += 1
+                continue
+            c.executemany(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?," + ",".join("?" * len(COLS)) + ",?)",
+                          [(r["date"], code, r["close"], r["volume"], *[r[k] for k in COLS], now) for r in rows])
+            if exch == "U":
+                n_rows += len(rows)
+            else:
+                n_k += len(rows)
     c.commit()
     c.close()
-    return {"codes": len(codes), "rows": n_rows, "fail": fail, "sec": round(time.time() - t0, 1)}
+    return {"codes": len(codes), "rows": n_rows, "rows_k": n_k, "fail": fail, "sec": round(time.time() - t0, 1)}
 
 
 def compare(day: str, db: str = None, kw_db: str = None) -> dict:
