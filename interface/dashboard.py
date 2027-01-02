@@ -965,8 +965,27 @@ def api_care():
                     x["overheat"] = {"stage": o[0], "why": o[1], "date": o[2]}
         except Exception:
             pass
+        try:                                           # ★ 2027-01-02 📝 매수 메모(buy_notes — 대장이 적는 왜 샀나·어디까지)
+            import buy_notes
+            buy_notes.attach(lina.get("rows") or [])
+        except Exception:
+            pass
         done = sorted([d for d in holdings_review.items(include_done=True) if d.get("done_at")], key=lambda d: d["done_at"], reverse=True)
         return jsonify({"ok": True, "lina": lina, "review": rv, "done": done})
+    except Exception as e:
+        return jsonify({"ok": False, "msg": str(e)[:200]})
+
+
+@app.route("/api/care/note", methods=["POST"])
+def api_care_note():
+    """★ 2027-01-02 📝 매수 메모 저장 — PIN 필수(대장 개인 메모, git 밖 DB)."""
+    import buy_notes
+    data = request.get_json(silent=True) or {}
+    if not _pin_ok(data):
+        return jsonify({"ok": False, "pin": False, "msg": "❌ PIN이 틀렸거나 없어요"})
+    try:
+        return jsonify(buy_notes.save(data.get("code"), data.get("reg_at"), data.get("name"),
+                                      data.get("why"), data.get("target"), data.get("exit")))
     except Exception as e:
         return jsonify({"ok": False, "msg": str(e)[:200]})
 

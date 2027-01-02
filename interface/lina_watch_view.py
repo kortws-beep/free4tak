@@ -50,6 +50,7 @@ def row(key: str, w: dict, q: dict) -> dict:
          "entry": entry, "price": price, "chg": q.get("chg"), "qty": qty, "rate": None, "pnl": None,
          "stage": stage, "status": "", "line": None, "gap": None, "near": False,
          "registered": (w.get("registered_at") or "")[5:16],
+         "reg_at": w.get("registered_at") or "",             # ★ 2027-01-02 매수 메모(buy_notes) 짝 키
          "danta": bool(w.get("danta_cut")),                 # ★ 12-17 ⚡단타 체크 → 평단 -8% 자동 손절
          "style": w.get("style") or "", "style_why": w.get("style_why") or "",   # ★ 12-17 리나 성향 판정(추천 — 대장 판단 우선)
          "cut_line": round(entry * (1 - A.DANTA_CUT_PCT / 100)) if entry else None}

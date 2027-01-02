@@ -49,6 +49,10 @@ HTML = """<!DOCTYPE html>
  .chips button.on{color:var(--tx);border-color:var(--tx);font-weight:700}.split-badge{color:var(--y);font-size:13px;font-weight:700}
  table{width:100%;border-collapse:collapse;font-size:13px}td{border-top:1px solid var(--bd);padding:5px 4px;vertical-align:top}
  .msg{margin:8px 0;font-size:14px}.bad{color:var(--r)}
+ .memo{margin-top:8px;font-size:14px;line-height:1.55;background:#0b0d14;border:1px solid var(--bd);border-radius:8px;padding:6px 8px;position:relative}
+ .memo .mini-b{position:absolute;top:4px;right:4px;padding:2px 6px;font-size:13px}.memo.quiet{color:var(--sub);font-size:13px;cursor:pointer;border-style:dashed}
+ .memo.empty{color:var(--y);cursor:pointer;border-color:var(--y);border-style:dashed}.memo.edit label{display:block;font-size:13px;color:var(--sub);margin-top:4px}
+ .memo textarea{width:100%;box-sizing:border-box;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;font-size:14px;padding:4px;margin-top:2px}
 </style></head><body>
 <h1>🛡️ KIWOOM CARE</h1>
 <div class="sub">대장 키움 보유 = 리나 등록 — 종목마다 한 카드에 실시간(리나) + 평가·대응(누리·아라). 목적: 이무기 생산 줄이기 · 지금 이무기 대응. PIN은 열 때마다.</div>
@@ -69,12 +73,12 @@ const f=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
 const sp=(n,d=2)=>n==null?'-':(n>0?'+':'')+n.toFixed(d)+'%';
 const c=n=>n==null?'':(n>0?'up':n<0?'dn':'');
 const MODE={paper:'🧪 연습(주문 X)',live:'💰 실제 매도',off:'🔔 알림만'};
-let PIN='',D=null,F='all',SO='near',CARDS=[],timer=null;
+let PIN='',D=null,F='all',SO='near',CARDS=[],timer=null,EDIT=false;
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return {ok:false,msg:'서버 연결 실패('+e+')'}}}
 function lock(m){PIN='';clearInterval(timer);$('main').style.display='none';$('gate').style.display='';$('gm').innerHTML='<span class="bad">'+esc(m||'PIN이 틀렸어요')+'</span>'}
 async function load(){const d=await post('api/care',{pin:PIN});if(!d.ok){lock(d.msg);return}D=d;$('gate').style.display='none';$('main').style.display='';render()}
 $('go').onclick=()=>{PIN=$('pin').value.trim();$('pin').value='';if(!PIN){$('gm').innerHTML='<span class="bad">PIN을 넣어 주세요</span>';return}
- $('gm').textContent='확인 중…';load().then(()=>{clearInterval(timer);timer=setInterval(()=>{if(PIN&&!document.querySelector('details.ev[open]'))load()},15000)})};
+ $('gm').textContent='확인 중…';load().then(()=>{clearInterval(timer);timer=setInterval(()=>{if(PIN&&!EDIT&&!document.querySelector('details.ev[open]'))load()},15000)})};
 $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
 function cls(t){t=t||'';return t.includes('정리')&&t.includes('반등')?'t-반등':t.includes('정리')?'t-정리':t.includes('재료')?'t-재료':'t-'+t}
 function side(t){t=t||'';return t.includes('정리')?-1:(t.includes('보유')||t.includes('본전권')||t.includes('재료'))?1:0}
@@ -88,8 +92,9 @@ function merge(){const rv={},out=[];D.review.forEach(r=>rv[r.code]=r);const seen
  D.review.forEach(r=>{if(!seen[r.code])out.push({x:null,i:-1,r})});
  out.forEach(o=>{const x=o.x,r=o.r;o.code=(x||r).code;o.name=(x||r).name;o.rate=x&&x.rate!=null?x.rate:(r&&r.avg&&r.px?(r.px/r.avg-1)*100:null);
   o.split=!!(r&&r.split);o.cut=!!(r&&(side(r.nuri_tag)<0||side(r.ara_tag)<0));o.keep=!!(r&&side(r.nuri_tag)>0&&side(r.ara_tag)>0);
-  o.credit=!!(r&&r.credit);o.danta=!!(x&&x.danta);o.near=!!(x&&x.near);o.oh=(x&&x.overheat)||null});return out}
-const FL=[['all','전체',o=>1],['oh','🔥 과열',o=>o.oh&&o.oh.stage>=2],['split','⚡ 의견 갈림',o=>o.split],['cut','🔴 정리 쪽',o=>o.cut],['keep','🟢 둘 다 들고 감',o=>o.keep],['credit','신용',o=>o.credit],['danta','⚡단타 체크',o=>o.danta],['near','⚠️ 매도선 근접',o=>o.near]];
+  o.credit=!!(r&&r.credit);o.danta=!!(x&&x.danta);o.near=!!(x&&x.near);o.oh=(x&&x.overheat)||null;o.note=(x&&x.note)||null;
+  o.nonote=!!(x&&!o.note&&x.reg_at&&(Date.now()-new Date(x.reg_at.slice(0,10)+'T00:00:00'))/864e5<=3)});return out}
+const FL=[['all','전체',o=>1],['oh','🔥 과열',o=>o.oh&&o.oh.stage>=2],['nonote','📝 메모 없음',o=>o.nonote],['split','⚡ 의견 갈림',o=>o.split],['cut','🔴 정리 쪽',o=>o.cut],['keep','🟢 둘 다 들고 감',o=>o.keep],['credit','신용',o=>o.credit],['danta','⚡단타 체크',o=>o.danta],['near','⚠️ 매도선 근접',o=>o.near]];
 const SL=[['near','근접·수익 순',(a,b)=>(b.near-a.near)||((b.rate??-999)-(a.rate??-999))],['low','손실 큰 순',(a,b)=>(a.rate??999)-(b.rate??999)],['name','이름순',(a,b)=>a.name.localeCompare(b.name,'ko')]];
 function card(o,k){const x=o.x,r=o.r;
  const price=x?x.price:(r&&r.px),qty=x&&x.qty?x.qty:(r&&r.qty),avg=x?x.entry:(r&&r.avg);
@@ -103,9 +108,23 @@ function card(o,k){const x=o.x,r=o.r;
   ${r?`<div class="row"><span class="who">누리</span><span class="tag ${cls(r.nuri_tag)}">${esc(r.nuri_tag)}</span>${esc(r.nuri)}</div>
   <div class="row"><span class="who">아라</span>${r.ara_tag?`<span class="tag ${cls(r.ara_tag)}">${esc(r.ara_tag)}</span>`:''}${esc(r.ara||'-')}</div>`:'<div class="row small">평가 없음(새 종목 — 다음 분석 때 들어가요)</div>'}
   ${x&&x.style?`<div class="row"><span class="who">리나</span>🧭 <b>${esc(x.style)}</b>${x.style_why?' — '+esc(x.style_why):''}</div>`:''}
+  ${x?noteBox(o):''}
   ${ev.length?`<details class="ev"><summary>근거 보기${r?' · 분석 '+esc(r.base_date):''}</summary><ul class="evl">${ev.map(t=>'<li>'+t+'</li>').join('')}</ul></details>`:''}
   ${x?`<label class="danta"><input type="checkbox" ${x.danta?'checked':''} onchange="danta(${o.i},this)"> ⚡단타 — 평단 -8%${x.cut_line?' ('+f(x.cut_line)+'원)':''} 아래 2분이면 리나가 전량 손절</label>`:''}
   <div class="btns">${x?`<button class="red" onclick="act(${o.i},'sell')">전량 매도</button><button class="ghost" onclick="act(${o.i},'release')">해제만</button>`:''}${r?`<button class="ghost" onclick="doneIt('${esc(o.code)}','${esc(o.name)}')">🧹 정리</button>`:''}</div></div>`}
+// ★ 2027-01-02 📝 매수 메모 — 대장이 적는 왜 샀나·어디까지 보나·나갈 조건(판 뒤에도 남음 → 나중에 이유별 성적)
+function noteBox(o){const n=o.note,i=o.i;
+ const view=n?`<div class="memo">${n.why?`<div>📝 <b>왜</b> ${esc(n.why)}</div>`:''}${n.target?`<div>🎯 <b>어디까지</b> ${esc(n.target)}</div>`:''}${n.exit?`<div>🚪 <b>나갈 때</b> ${esc(n.exit)}</div>`:''}<button class="ghost mini-b" onclick="noteEdit(${i})">✏️</button></div>`
+  :`<div class="memo ${o.nonote?'empty':'quiet'}" onclick="noteEdit(${i})">${o.nonote?'📝 메모 없음 — 산 이유·어디까지 볼지 적어 두세요 ✏️':'✏️ 매수 메모 적기'}</div>`;
+ return `<div id="nb-${i}">${view}</div>`}
+function noteEdit(i){const x=D.lina.rows[i],n=x.note||{};EDIT=true;
+ $('nb-'+i).innerHTML=`<div class="memo edit"><label>📝 왜 샀나<textarea id="nw-${i}" rows="2" placeholder="예: 원전 순환 2등주 · 대장주 먼저 감 · 잔량비 3배">${esc(n.why||'')}</textarea></label>
+ <label>🎯 어디까지 보나<textarea id="nt-${i}" rows="2" placeholder="예: +8~10% 또는 실적 발표 전까지">${esc(n.target||'')}</textarea></label>
+ <label>🚪 나갈 조건(선택)<textarea id="ne-${i}" rows="2" placeholder="예: 대장주 꺾이면 · 어떤 가격 깨지면">${esc(n.exit||'')}</textarea></label>
+ <div class="btns"><button onclick="noteSave(${i})">저장</button><button class="ghost" onclick="EDIT=false;render()">취소</button></div></div>`;$('nw-'+i).focus()}
+async function noteSave(i){const x=D.lina.rows[i];
+ const d=await post('api/care/note',{pin:PIN,code:x.code,reg_at:x.reg_at,name:x.name,why:$('nw-'+i).value,target:$('nt-'+i).value,exit:$('ne-'+i).value});
+ if(d.pin===false){lock();return}if(!d.ok){alert(d.msg||'저장 실패');return}EDIT=false;load()}
 function render(){
  const S=D.lina.summary;CARDS=merge();
  $('pnl').innerHTML=`<span class="${c(S.pnl)}">${(S.pnl>0?'+':'')+f(S.pnl)}원 (${sp(S.rate)})</span>`;

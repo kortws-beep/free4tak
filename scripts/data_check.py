@@ -32,6 +32,7 @@ CATALOG = [
     ("intelligence/prop_watch.db", "picks", "date", 4, "🏔️ 버팀목 vs 김태성표 매일 목록(나란히 쌓기, 12-28~ 06:00) — 1월 말 D+5·D+20 비교"),
     ("intelligence/theme_ledger.db", "theme_daily", "date", 4, "테마 장부 v1 — 키움 테마 전부 하루 한 줄(강15·약5, 일봉 기준, 2026-01~ 소급, 리나 21:00)"),
     ("intelligence/buy_tunnel.db", "tunnel_log", "day", None, "매수 터널 판정 기록(12-28~ 실전, 산 것·대기·skip 전부 + 12-31~ 👻 그림자(칸 없어 판정만, bot=*_shadow) — 1달 뒤 조이기)"),
+    ("intelligence/buy_notes.db", "notes", "updated_at", None, "📝 대장 매수 메모(CARE ✏️ — 적은 날만 늘어남, 없어도 정상)"),
     ("intelligence/hold_overheat.db", "alerts", "date", None, "🔥 보유 과열 단계 기록(리나 21:05, 1단계↑만 — 없는 날 0줄 정상)"),
     ("intelligence/ls_market_flow.db", "market_investor", "date", 4, "🔌 LS 시장 투자자 수급 병행(t1665 K·N·U, 리나 18:30) — 네이버(KRX만) 이관 전(01-02~)"),
     ("intelligence/ls_flow.db", "flow", "date", 4, "🔌 LS 통합 수급 병행(t1717 U = KRX+NXT, 외인계·기관·연기금 등, 리나 18:00) — 20:10 키움 이관 전 2주 대조(01-02~)"),
