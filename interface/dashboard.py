@@ -955,6 +955,16 @@ def api_care():
             r = by.get(x.get("code"))
             if r:
                 x["review"] = {k: r.get(k) for k in ("nuri_tag", "ara_tag", "split", "credit")}
+        try:                                           # ★ 2027-01-02 🔥 보유 과열(hold_overheat — 리나 21:05, 최근 3일 안 것만)
+            import hold_overheat
+            oh = hold_overheat.latest()
+            fresh = lambda d: d and (datetime.date.today() - datetime.date.fromisoformat(d)).days <= 3
+            for x in lina.get("rows") or []:
+                o = oh.get(x.get("code"))
+                if o and fresh(o[2]):
+                    x["overheat"] = {"stage": o[0], "why": o[1], "date": o[2]}
+        except Exception:
+            pass
         done = sorted([d for d in holdings_review.items(include_done=True) if d.get("done_at")], key=lambda d: d["done_at"], reverse=True)
         return jsonify({"ok": True, "lina": lina, "review": rv, "done": done})
     except Exception as e:

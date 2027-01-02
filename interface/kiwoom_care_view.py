@@ -33,6 +33,7 @@ HTML = """<!DOCTYPE html>
  .card.near{border-color:var(--y)}.card.split{border-color:var(--y)}
  .r1,.r2{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.r2{font-size:14px;color:var(--sub);margin-top:3px}
  .nm{font-size:16px;font-weight:700}.tg{font-size:12px;color:var(--sub);border:1px solid var(--bd);border-radius:6px;padding:0 4px;margin-left:4px}
+ .oh{font-size:12px;border-radius:6px;padding:0 5px;margin-left:4px;border:1px solid;font-weight:700}.oh3{color:#f87171;border-color:#f87171}.oh2{color:#fb923c;border-color:#fb923c}.oh1{color:#facc15;border-color:#facc1588;font-weight:400}
  .cr{font-size:12px;color:var(--o);border:1px solid var(--o);border-radius:6px;padding:0 4px;margin-left:4px}
  .up{color:var(--r)}.dn{color:var(--b)}.rate{font-weight:700;font-size:16px}.small{font-size:13px;color:var(--sub)}
  .st{font-size:13px;color:var(--sub);margin-top:6px}.badge{color:var(--y);font-weight:700}
@@ -87,15 +88,15 @@ function merge(){const rv={},out=[];D.review.forEach(r=>rv[r.code]=r);const seen
  D.review.forEach(r=>{if(!seen[r.code])out.push({x:null,i:-1,r})});
  out.forEach(o=>{const x=o.x,r=o.r;o.code=(x||r).code;o.name=(x||r).name;o.rate=x&&x.rate!=null?x.rate:(r&&r.avg&&r.px?(r.px/r.avg-1)*100:null);
   o.split=!!(r&&r.split);o.cut=!!(r&&(side(r.nuri_tag)<0||side(r.ara_tag)<0));o.keep=!!(r&&side(r.nuri_tag)>0&&side(r.ara_tag)>0);
-  o.credit=!!(r&&r.credit);o.danta=!!(x&&x.danta);o.near=!!(x&&x.near)});return out}
-const FL=[['all','전체',o=>1],['split','⚡ 의견 갈림',o=>o.split],['cut','🔴 정리 쪽',o=>o.cut],['keep','🟢 둘 다 들고 감',o=>o.keep],['credit','신용',o=>o.credit],['danta','⚡단타 체크',o=>o.danta],['near','⚠️ 매도선 근접',o=>o.near]];
+  o.credit=!!(r&&r.credit);o.danta=!!(x&&x.danta);o.near=!!(x&&x.near);o.oh=(x&&x.overheat)||null});return out}
+const FL=[['all','전체',o=>1],['oh','🔥 과열',o=>o.oh&&o.oh.stage>=2],['split','⚡ 의견 갈림',o=>o.split],['cut','🔴 정리 쪽',o=>o.cut],['keep','🟢 둘 다 들고 감',o=>o.keep],['credit','신용',o=>o.credit],['danta','⚡단타 체크',o=>o.danta],['near','⚠️ 매도선 근접',o=>o.near]];
 const SL=[['near','근접·수익 순',(a,b)=>(b.near-a.near)||((b.rate??-999)-(a.rate??-999))],['low','손실 큰 순',(a,b)=>(a.rate??999)-(b.rate??999)],['name','이름순',(a,b)=>a.name.localeCompare(b.name,'ko')]];
 function card(o,k){const x=o.x,r=o.r;
  const price=x?x.price:(r&&r.px),qty=x&&x.qty?x.qty:(r&&r.qty),avg=x?x.entry:(r&&r.avg);
  const pnl=x&&x.pnl!=null?x.pnl:(qty&&avg&&price?qty*(price-avg):null);
  const w=x&&x.gap!=null?Math.max(0,Math.min(100,100-x.gap*20)):0,ev=r?evid(r.evidence):[];
  return `<div class="card${o.near?' near':o.split?' split':''}" id="c-${esc(o.code)}">
-  <div class="r1"><div><span class="nm">${esc(o.name)}</span>${o.credit?'<span class="cr">신용</span>':''}${o.split?' <span class="split-badge">⚡ 의견 갈림</span>':''}</div><div class="rate ${c(o.rate)}">${sp(o.rate)}</div></div>
+  <div class="r1"><div><span class="nm">${esc(o.name)}</span>${o.credit?'<span class="cr">신용</span>':''}${o.split?' <span class="split-badge">⚡ 의견 갈림</span>':''}${o.oh&&o.oh.stage>=2?` <span class="oh oh${o.oh.stage}" title="${esc(o.oh.why)} (${esc(o.oh.date)} 종가)">${o.oh.stage>=3?'🔴':'🟠'} 과열 ${o.oh.stage}단계</span>`:(o.oh&&o.oh.stage==1?` <span class="oh oh1" title="${esc(o.oh.why)}">🟡 주의</span>`:'')}</div><div class="rate ${c(o.rate)}">${sp(o.rate)}</div></div>
   <div class="r2"><span>${f(price)}원${x&&x.chg!=null?` <span class="${c(x.chg)}">(오늘 ${sp(x.chg)})</span>`:''}</span><span class="${c(pnl)}">${pnl==null?'-':(pnl>0?'+':'')+f(pnl)+'원'}</span></div>
   <div class="r2"><span>평단 ${f(avg)} · ${qty||'-'}주</span><span>${x?'등록 '+esc(x.registered):'<span class="bad">리나 미등록</span>'}</span></div>
   ${x?`<div class="st">${x.near?'<span class="badge">⚠️ 매도선 근접 </span>':''}${esc(x.status)}</div>${x.stage>0&&x.gap!=null?`<div class="bar"><i style="width:${w}%"></i></div>`:''}`:''}

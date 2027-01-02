@@ -3053,6 +3053,21 @@ async def fair_value_loop():
                 print(f"🚇 [매수 터널 채점] {today} {k}줄")
             except Exception as e:
                 print(f"⚠️ [매수 터널 채점] 오류: {e}")
+        # ★ 2027-01-02 🔥 보유 과열 경보(아이디어 #31 · 아라 #53 과열 3단계) — 일봉 수집(20:10~20:4x) 끝난 뒤 그날 종가로 · 🟠·🔴만 리나 채널
+        if _fv_state.get("hold_oh") != today and hhmm >= "2105":
+            _fv_state["hold_oh"] = today
+            try:
+                import hold_overheat
+                import lina_watch_view
+                rows = (await asyncio.to_thread(lina_watch_view.build) or {}).get("rows") or []
+                hold = [(r["code"], r["name"], r.get("rate")) for r in rows if r.get("code")]
+                r = await asyncio.to_thread(hold_overheat.run, hold, today)
+                print(f"🔥 [보유 과열] {today} {len(hold)}종목 중 2·3단계 {r['n']}")
+                if r["msg"]:
+                    channel = await client.fetch_channel(REPORT_CHANNEL_ID)
+                    await send_safe_message(channel, r["msg"])
+            except Exception as e:
+                print(f"⚠️ [보유 과열] 오류: {e}")
         # ★ 12-25 2차 ⑤-가 테마 장부 v1 — 일봉 수집(20:10~20:4x) 끝난 뒤 키움 테마 전부 한 줄 저장(theme_ledger.db) · 쉬는 날은 0줄
         if _fv_state.get("theme_ledger") != today and hhmm >= "2100":
             _fv_state["theme_ledger"] = today
