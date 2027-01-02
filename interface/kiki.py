@@ -1009,6 +1009,20 @@ def _read_txt(path: str) -> str:
         return ""
 
 
+HOLIDAY_EVE_HHMM = "2000"
+
+
+def _kr_closed(d: datetime.date) -> bool:
+    """우리 장 쉬는 날(주말 · event_hub.KR_CLOSED 휴장일)."""
+    if d.weekday() >= 5:
+        return True
+    try:
+        import event_hub
+        return d.isoformat() in event_hub.KR_CLOSED
+    except Exception:
+        return False
+
+
 async def _weather_pipeline(day: str, final: bool = False):
     """날씨판 한 바퀴: 글로벌 지표 → 1차 뉴스 → 날씨판 → AI 검토(조이기만) → 기록 → 봇 태세. 07:10·08:55(최종) 공용.
     → (뉴스, 날씨판, AI 검토, 봇 행동). 대장 !날씨해제는 weather_control.apply가 그날 유지."""
@@ -1062,6 +1076,15 @@ async def money_weather_collector():
                     await send_long(ch, money_weather.format_midday(m) + "\n" + news_weather.format_news(nw2) + "\n"
                                     + weather_ai.format_review(rv2, 2))
             today = now.date().isoformat()
+            # ★ 2027-01-02 대장 "휴일에도 날씨 판정 — 봇은 안 움직여도 세이브 속보·네이버 중심으로 흐름이 안 끊기게"(토요일 이란 공격 계기)
+            #   우리 장 쉬는 날(주말·휴장일) 20:00에 그날 07:00~지금 뉴스 판정(3차) — 기록·표시만, 봇 태세 안 바꿈. 개장일 1차가 이 흐름을 이어 읽음.
+            if now.strftime("%H%M") >= HOLIDAY_EVE_HHMM and _kr_closed(now.date()):
+                import news_weather
+                if not news_weather.today_score(today, 3):
+                    nw3 = await asyncio.to_thread(news_weather.run, 3)
+                    ch = bot.get_channel(CHANNEL_ID)
+                    if ch:
+                        await send_long(ch, "🌙 **휴일 저녁 날씨(기록만 — 봇 태세 그대로)**\n" + news_weather.format_news(nw3))
             if (now.weekday() < 5 and now.strftime("%H%M") >= FINAL_WEATHER_HHMM and now.strftime("%H%M") < "1000"
                     and done_day == today and final_day != today):
                 # ★ 12-02 대장 — 08:55 최종 판정(07:10 뒤 들어온 세이브 마감 리포트·뉴스 반영). 07:10이 돈 날만.

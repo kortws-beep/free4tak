@@ -29,6 +29,7 @@ _BASE = os.path.dirname(_HERE)
 MW_DB = os.path.join(_HERE, "money_weather.db")
 FEATURE_DB = os.path.join(_HERE, "feature_news.db")
 MTN_DB = os.path.join(_HERE, "mtn_morning.db")
+SAVE_DB = os.path.join(_HERE, "save_alerts.db")      # ★ 2027-01-02 세이브 속보(리나가 크롬 알림에서 받아 둔 것)
 MODEL = os.getenv("NEWS_WEATHER_MODEL", "claude-haiku-5-5")
 KST = datetime.timezone(datetime.timedelta(hours=9))   # 모든 창·시각은 한국시간(대장: "가끔 미국 기준으로 넣어 문제")
 # ★ 12-12 아라 발견: 하루 600~670건을 모으는데 앞에서 220건만 AI에 넣어, 키워드 순서상 뒤쪽(엔비디아·반도체·관세·전쟁…)과
@@ -44,6 +45,8 @@ def window(phase: int, now: datetime.datetime = None) -> tuple:
       → 1차 시작 = 직전 평일 12:00(월요일이면 금요일 — saveticker_files.prev_us_day와 같은 셈법)."""
     now = now or datetime.datetime.now()
     d = now.date()
+    if phase == 3:                       # ★ 2027-01-02 휴일 저녁(20:00) — 그날 07:00 ~ 지금(기록·표시만, 봇 태세 X)
+        return datetime.datetime.combine(d, datetime.time(7, 0)), now.replace(second=0, microsecond=0)
     if phase == 1:
         # ★ 12-31 대장 "우리장은 쉬지만 미장은 해": 직전 '평일'이 아니라 직전 '우리 장 날' 12:00부터 — 1-4(월)이면 12-30 12:00
         #   (예전 셈법이면 1-1 12:00부터라 12-30 오후~12-31 미국 장 뉴스가 빠졌음). 평소엔 어제(월요일이면 금요일) 그대로.
@@ -103,6 +106,49 @@ def feature_news(start, end) -> list:
         return []
 
 
+def save_news(start, end, db: str = None) -> list:
+    """★ 2027-01-02 대장 "이런 빅 뉴스(토요일 이란 공격)를 놓치면 정규장 시작 때 날씨에서 놓친다 — 세이브 속보와 네이버 뉴스 중심으로":
+    세이브 속보(kind='뉴스', 세이브 자체 리포트 알림은 뺌) 제목 → [(MM-DD HH:MM, 제목, '', '세이브 속보')]. '(카더라)'는 제목 그대로."""
+    try:
+        c = sqlite3.connect(f"file:{db or SAVE_DB}?mode=ro", uri=True, timeout=5)
+        rows = c.execute("SELECT ts, coalesce(headline, summary) FROM alerts WHERE kind='뉴스' AND ts>=? AND ts<? ORDER BY ts",
+                         (start.strftime("%Y-%m-%dT%H:%M"), end.strftime("%Y-%m-%dT%H:%M"))).fetchall()
+        c.close()
+    except Exception:
+        return []
+    out, seen = [], set()
+    for ts, t in rows:
+        k = re.sub(r"\W", "", t or "")[:40]
+        if k and k not in seen:
+            seen.add(k)
+            out.append((str(ts)[5:16].replace("T", " "), t, "", "세이브 속보"))
+    return out
+
+
+def holiday_flow(day: datetime.date, db: str = None) -> str:
+    """★ 2027-01-02 대장 "휴일에도 날씨 판정 — 흐름이 끊기지 않게": 직전 우리 장 날 다음 ~ 어제까지(휴일·주말) 이미 한 뉴스 판정 요약 줄.
+    평소(어제가 장 날)엔 ''. 개장일 1차 판정에 '휴일 동안 흐름'으로 붙임."""
+    try:
+        import saveticker_files
+        last = saveticker_files.last_kr_day(day)
+    except Exception:
+        return ""
+    if (day - last).days <= 1:
+        return ""
+    try:
+        c = sqlite3.connect(f"file:{db or MW_DB}?mode=ro", uri=True, timeout=5)
+        rows = c.execute("SELECT date, phase, score, summary FROM news_board WHERE date>? AND date<? ORDER BY date, phase",
+                         (last.isoformat(), day.isoformat())).fetchall()
+        c.close()
+    except Exception:
+        return ""
+    if not rows:
+        return ""
+    ph = {1: "아침", 2: "낮", 3: "저녁"}
+    return "휴일 동안 날씨 흐름(이미 판정한 것 — 시간순):\n" + "\n".join(
+        f"- {d[5:]} {ph.get(p, p)} {s:+d}: {(sm or '')[:220]}" for d, p, s, sm in rows)
+
+
 def mtn_summary(day: str) -> str:
     try:
         c = sqlite3.connect(f"file:{MTN_DB}?mode=ro", uri=True, timeout=5)
@@ -113,9 +159,9 @@ def mtn_summary(day: str) -> str:
         return ""
 
 
-def judge(items: list, mtn: str, phase: int, start, end, save: str = "") -> dict:
+def judge(items: list, mtn: str, phase: int, start, end, save: str = "", flow: str = "") -> dict:
     """Claude Haiku로 영향 판단 → dict. 실패하면 {"score": 0, "error": ...}."""
-    if not items and not mtn and not save:
+    if not items and not mtn and not save and not flow:
         return {"score": 0, "summary": "창 안 뉴스 없음", "events": [], "hot": [], "cold": []}
     lines = "\n".join(f"- [{t}] {title}" + (f" — {d}" if d else "") + f" ({src})" for t, title, d, src in items[:MAX_ITEMS])
     today = datetime.date.today()
@@ -125,12 +171,14 @@ def judge(items: list, mtn: str, phase: int, start, end, save: str = "") -> dict
 - 점수: -2(분명한 큰 악재: 전쟁·폭락·긴급 규제·대형 쇼크) · -1(악재 우세) · 0(혼재·영향 작음) · +1(호재 우세) · +2(분명한 큰 호재)
 - 현 연준 의장은 케빈 워시(파월 아님). 오늘 새벽에 이미 나온 결과(FOMC·실적 등)는 '앞으로 볼 일'이 아니라 결과로 판단해.
 - 개별 종목 소식은 시장 전체 영향이 클 때만. 스포츠·연예 등 무관한 뉴스는 무시. 뉴스에 없는 내용은 지어내지 마.
+- '(세이브 속보)'는 속보 알림 제목이라 빠르고 굵직한 사건 위주 — 제목에 '(카더라)'가 붙은 건 확인 안 된 말로 낮게 봐.
+- 오늘이 한국 휴장일·주말이면 '다음 개장일'에 미칠 영향으로 판단해. '휴일 동안 날씨 흐름'이 있으면 그 흐름을 이어서(새 사건이 더 커졌나·풀렸나) 봐.
 JSON만 답해: {{"score": 정수, "summary": "한두 문장", "events": [{{"title": "핵심 사건", "impact": "+ 또는 -", "source": "뉴스 출처 표기 그대로"}}] (최대 5개),
 "hot": ["오늘 주목받을 분야"] (최대 4), "cold": ["약할 분야"] (최대 4)}}
 
 뉴스:
 {lines}
-""" + (f"\nMTN 아침 방송 요약:\n{mtn}\n" if mtn else "") + (f"\n{save}\n" if save else "")
+""" + (f"\nMTN 아침 방송 요약:\n{mtn}\n" if mtn else "") + (f"\n{save}\n" if save else "") + (f"\n{flow}\n" if flow else "")
     try:
         import anthropic
         res = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=4000, output_config={"effort": "medium"},
@@ -157,7 +205,7 @@ def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> di
     start, end = window(phase, now)
     if upto_now and now > end:
         end = now
-    items = sort_items(naver_news(start, end) + feature_news(start, end), start)
+    items = sort_items(naver_news(start, end) + feature_news(start, end) + save_news(start, end), start)
     mtn = mtn_summary(now.date().isoformat()) if phase == 1 else ""
     save = ""
     if phase == 1:
@@ -168,10 +216,11 @@ def run(phase: int, now: datetime.datetime = None, upto_now: bool = False) -> di
             saveticker_files.archive_preopen()
         except Exception as e:
             print(f"⚠️ 세이브티커 자료 읽기 실패(빼고 진행): {e}")
-    d = judge(items, mtn, phase, start, end, save)
+    flow = holiday_flow(now.date()) if phase == 1 else ""
+    d = judge(items, mtn, phase, start, end, save, flow)
     d.update(phase=phase, start=start.strftime("%m-%d %H:%M"), end=end.strftime("%m-%d %H:%M"), n=len(items),
              sources=sorted({s.split("(")[0] for *_, s in items} | ({"MTN 아침 요약"} if mtn else set())
-                            | ({"세이브티커 리포트"} if save else set())))
+                            | ({"세이브티커 리포트"} if save else set()) | ({"휴일 흐름"} if flow else set())))
     try:
         c = sqlite3.connect(MW_DB, timeout=10)
         c.execute("CREATE TABLE IF NOT EXISTS news_board (date TEXT, phase INTEGER, win TEXT, score INTEGER, summary TEXT, "
@@ -229,5 +278,5 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.join(_BASE, "core"))
     from dotenv import load_dotenv
     load_dotenv(os.path.join(_BASE, ".env"))
-    ph = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] in ("1", "2") else 1
+    ph = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] in ("1", "2", "3") else 1
     print(format_news(run(ph)))

@@ -3494,12 +3494,16 @@ async def daily_news_report():
     save_lines = ""
     try:
         import sqlite3 as _sq
-        _since = (kst_now - datetime.timedelta(days=3 if kst_now.weekday() == 0 else 1)).strftime("%Y-%m-%dT15:30")
+        try:                                       # ★ 2027-01-02 휴장일 낀 개장일(1-4 = 12-30 15:30부터)도 빠짐없이 — 직전 '우리 장 날' 기준
+            import saveticker_files as _stf
+            _since = _stf.last_kr_day(kst_now.date()).strftime("%Y-%m-%dT15:30")
+        except Exception:
+            _since = (kst_now - datetime.timedelta(days=3 if kst_now.weekday() == 0 else 1)).strftime("%Y-%m-%dT15:30")
         _c = _sq.connect(os.path.join(_INTEL_DIR, "save_alerts.db"), timeout=5)
         _rows = _c.execute("SELECT substr(ts,6,11), headline FROM alerts WHERE ts >= ? AND kind = '뉴스' ORDER BY ts",
                            (_since,)).fetchall()
         _c.close()
-        save_lines = "\n".join(f"- [{t.replace('T', ' ')}] {h}" for t, h in _rows[:120])
+        save_lines = "\n".join(f"- [{t.replace('T', ' ')}] {h}" for t, h in _rows[-120:])     # ★ 01-02 길면 최신 120개(전엔 오래된 것부터 잘림)
     except Exception as e:
         print(f"⚠️ [아침뉴스] 세이브 알림 읽기 실패: {e}")
     prompt = (
